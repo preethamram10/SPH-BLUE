@@ -108,22 +108,6 @@ export default function RequestFormScreen() {
       >
         {/* New Request Card */}
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Submit New Medical Request</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Delivery Address (Optional)"
-            placeholderTextColor="#94a3b8"
-            value={address}
-            onChangeText={setAddress}
-          />
-          <TextInput
-            style={[styles.input, { minHeight: 70, textAlignVertical: "top" }]}
-            placeholder="Notes / Medicine details..."
-            placeholderTextColor="#94a3b8"
-            multiline
-            value={notes}
-            onChangeText={setNotes}
-          />
           <Text style={styles.cardTitle}>Request Medical Certificate</Text>
           <TouchableOpacity
             style={[styles.submitBtn, submitting && { opacity: 0.65 }]}
@@ -133,7 +117,6 @@ export default function RequestFormScreen() {
             {submitting ? (
               <ActivityIndicator size="small" color="#ffffff" />
             ) : (
-              <Text style={styles.submitBtnText}>Send Request to Reception</Text>
               <Text style={styles.submitBtnText}>Send Request</Text>
             )}
           </TouchableOpacity>
