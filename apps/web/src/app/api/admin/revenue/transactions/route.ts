@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { appointmentService } from "@spiritualhomeo/database";
 
 export interface TransactionRecord {
@@ -378,5 +378,32 @@ export async function GET(req: Request) {
     return NextResponse.json(filtered);
   } catch (err: any) {
     return NextResponse.json([]);
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const id = req.nextUrl.searchParams.get("id")?.trim();
+    if (!id) {
+      return NextResponse.json({ success: false, error: "Transaction ID is required" }, { status: 400 });
+    }
+
+    const deleted = await appointmentService.permanentlyDeleteAppointment(id);
+    if (!deleted) {
+      return NextResponse.json(
+        { success: false, error: "Transaction / appointment record not found" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Transaction and appointment permanently deleted.",
+    });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err.message || "Failed to delete transaction" },
+      { status: 500 }
+    );
   }
 }

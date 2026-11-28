@@ -528,33 +528,30 @@ function MedicalRequestsContent() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("pending")}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    activeTab === "pending"
-                      ? "bg-amber-600 text-white"
-                      : "bg-amber-50 text-amber-800 hover:bg-amber-100"
-                  }`}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === "pending"
+                    ? "bg-amber-600 text-white"
+                    : "bg-amber-50 text-amber-800 hover:bg-amber-100"
+                    }`}
                 >
                   Pending ({requests.filter((r) => (r.status || "pending") === "pending").length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("completed")}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    activeTab === "completed"
-                      ? "bg-emerald-600 text-white"
-                      : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                  }`}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === "completed"
+                    ? "bg-emerald-600 text-white"
+                    : "bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                    }`}
                 >
                   Completed ({requests.filter((r) => r.status === "completed").length})
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("rejected")}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    activeTab === "rejected"
-                      ? "bg-rose-600 text-white"
-                      : "bg-rose-50 text-rose-800 hover:bg-rose-100"
-                  }`}
+                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${activeTab === "rejected"
+                    ? "bg-rose-600 text-white"
+                    : "bg-rose-50 text-rose-800 hover:bg-rose-100"
+                    }`}
                 >
                   Rejected ({requests.filter((r) => r.status === "rejected").length})
                 </button>
@@ -665,8 +662,8 @@ function MedicalRequestsContent() {
                             <td className="py-3 px-4 text-center">
                               <span
                                 className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border ${isCompleted
-                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                    : "bg-amber-50 text-amber-700 border-amber-200"
+                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                  : "bg-amber-50 text-amber-700 border-amber-200"
                                   }`}
                               >
                                 {isCompleted ? "COMPLETED" : "PENDING"}
@@ -916,8 +913,8 @@ function MedicalRequestsContent() {
               {totalAmount > 0 && (
                 <div
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl mb-4 text-xs font-bold border transition ${medicinesSum === totalAmount
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                      : "bg-amber-50 border-amber-200 text-amber-800"
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : "bg-amber-50 border-amber-200 text-amber-800"
                     }`}
                 >
                   {medicinesSum === totalAmount ? (

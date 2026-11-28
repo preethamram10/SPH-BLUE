@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -21,6 +22,8 @@ export default function RequestFormScreen() {
   const [requests, setRequests] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [address, setAddress] = useState("");
+  const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const loadRequests = useCallback(async () => {
@@ -59,10 +62,14 @@ export default function RequestFormScreen() {
           phone: profile.phone,
           branchName: profile.branch || "KPHB Branch",
           registrationId: profile.registrationId,
+          deliveryAddress: address.trim(),
+          notes: notes.trim(),
         }),
       });
       if (res?.success) {
         Alert.alert("Submitted", "Medical request sent to Reception.");
+        setAddress("");
+        setNotes("");
         await loadRequests();
       } else {
         Alert.alert("Error", res?.error || "Could not submit medical request.");
@@ -101,6 +108,22 @@ export default function RequestFormScreen() {
       >
         {/* New Request Card */}
         <View style={styles.card}>
+          <Text style={styles.cardTitle}>Submit New Medical Request</Text>
+          <TextInput
+            style={styles.input}
+            placeholder="Delivery Address (Optional)"
+            placeholderTextColor="#94a3b8"
+            value={address}
+            onChangeText={setAddress}
+          />
+          <TextInput
+            style={[styles.input, { minHeight: 70, textAlignVertical: "top" }]}
+            placeholder="Notes / Medicine details..."
+            placeholderTextColor="#94a3b8"
+            multiline
+            value={notes}
+            onChangeText={setNotes}
+          />
           <Text style={styles.cardTitle}>Request Medical Certificate</Text>
           <TouchableOpacity
             style={[styles.submitBtn, submitting && { opacity: 0.65 }]}
@@ -110,6 +133,7 @@ export default function RequestFormScreen() {
             {submitting ? (
               <ActivityIndicator size="small" color="#ffffff" />
             ) : (
+              <Text style={styles.submitBtnText}>Send Request to Reception</Text>
               <Text style={styles.submitBtnText}>Send Request</Text>
             )}
           </TouchableOpacity>

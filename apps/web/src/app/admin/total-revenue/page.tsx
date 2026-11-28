@@ -17,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   RefreshCw,
+  Trash2,
 } from "lucide-react";
 
 // --- Type Definitions ---
@@ -120,6 +121,37 @@ export default function AdminTotalRevenuePage() {
   // Pagination
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [rowsPerPage, setRowsPerPage] = useState<number>(25);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const handleDeleteTransaction = async (t: TransactionRecord) => {
+    const firstConfirm = window.confirm(
+      `Delete transaction for ${t.patientName} (₹${t.totalAmount.toLocaleString("en-IN")})?\n\nThis will delete the visit & appointment record.`
+    );
+    if (!firstConfirm) return;
+
+    const secondConfirm = window.confirm(
+      `FINAL CONFIRMATION: Are you sure you want to permanently delete this record?\n\nThe patient will have no visit/appointment recorded, and ₹${t.totalAmount.toLocaleString("en-IN")} will be removed from Total Revenue and Branch Targets.`
+    );
+    if (!secondConfirm) return;
+
+    try {
+      setDeletingId(t.id);
+      const res = await fetch(`/api/admin/revenue/transactions?id=${encodeURIComponent(t.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTransactions((prev) => prev.filter((item) => item.id !== t.id));
+        fetchRevenueData();
+      } else {
+        alert(data.error || "Failed to delete transaction.");
+      }
+    } catch (err: any) {
+      alert(err.message || "Network error while deleting transaction.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   // --- Fetch Transactions from REST API ---
   const fetchRevenueData = async () => {
@@ -1328,13 +1360,14 @@ export default function AdminTotalRevenuePage() {
                       </div>
                     </th>
                     <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-center">Delete</th>
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-slate-100 text-slate-700 text-[11px]">
                   {paginatedTransactions.length === 0 ? (
                     <tr>
-                      <td colSpan={12} className="py-9 text-center text-slate-400 text-xs">
+                      <td colSpan={13} className="py-9 text-center text-slate-400 text-xs">
                         No transactions found matching your criteria. Click <b>Reset</b> to view all.
                       </td>
                     </tr>
@@ -1403,6 +1436,18 @@ export default function AdminTotalRevenuePage() {
                           <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full">
                             <CheckCircle2 className="w-2.5 h-2.5" /> {t.status}
                           </span>
+                        </td>
+                        <td className="py-2 px-3 text-center">
+                          <button
+                            type="button"
+                            disabled={deletingId === t.id}
+                            onClick={() => handleDeleteTransaction(t)}
+                            title="Delete Transaction & Appointment"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10.5px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>{deletingId === t.id ? "Deleting..." : "Delete"}</span>
+                          </button>
                         </td>
                       </tr>
                     ))
