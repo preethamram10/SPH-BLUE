@@ -135,6 +135,7 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
       title: "MARKETING & SYSTEM",
       items: [
         { label: "Manage Banners", href: "/hr/manage-banners", icon: ImageIcon },
+        { label: "Rewards Points", href: "/hr/rewards", icon: Crown },
         { label: "Delete Profiles (Phone)", href: "/hr/delete-profiles", icon: Trash2 },
       ],
     },

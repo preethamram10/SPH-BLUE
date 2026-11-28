@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Spiritual Homeopathy",
+    "slug": "spiritualhomeo-patient",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/1.png",
+    "scheme": "spiritualhomeo-patient",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/Noti icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "bundleIdentifier": "com.spiritualhomeopatientstaff",
+      "icon": "./assets/1.png"
+    },
+    "android": {
+      "package": "com.spiritualhomeopatientstaff",
+      "usesCleartextTraffic": true,
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/1.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

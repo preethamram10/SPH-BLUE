@@ -97,6 +97,42 @@ export async function POST(req: NextRequest) {
       : parseFloat(discount) || 0;
 
     const finalMethod = (paymentMethod || paymentMode || "Counter UPI") as any;
+    const isSendToApp =
+      String(finalMethod).trim().toLowerCase() === "send pay to app" ||
+      String(finalMethod).trim().toUpperCase() === "SEND_TO_APP";
+
+    if (isSendToApp) {
+      const pendingAppt = await appointmentService.sendBillToPatientApp(appointmentId, {
+        paymentType: paymentType || (hasPackage ? "package" : "consult_and_med"),
+        consultationFee: typeof consultationFee === "number" ? consultationFee : parseFloat(consultationFee) || 0,
+        medicineFee: typeof medicineFee === "number" ? medicineFee : parseFloat(medicineFee) || 0,
+        dietPlanFee: effectiveDietFee,
+        otherCharges: typeof otherCharges === "number" ? otherCharges : parseFloat(otherCharges) || 0,
+        discount: effectiveDiscount,
+        discountApproved: effectiveDiscount,
+        discountReason: discountReason || discountNotes || "",
+        discountNotes: discountNotes || discountReason || "",
+        discountStatus: discountStatus || (effectiveDiscount > 0 ? "APPROVED" : "NONE"),
+        totalAmountDue: typeof totalAmountDue === "number" ? totalAmountDue : parseFloat(totalAmountDue) || 0,
+        medicinesList: effectiveMedicines,
+        medicines: effectiveMedicines,
+        medicineDuration: medicineDuration || "1 Month",
+      });
+
+      if (!pendingAppt) {
+        return NextResponse.json(
+          { success: false, error: "Failed to send bill to Patient App." },
+          { status: 500 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        pendingAppPayment: true,
+        message: `Bill of ₹${pendingAppt.totalAmountDue || totalAmountDue || 0} sent to Patient App!`,
+        appointment: pendingAppt,
+      });
+    }
 
     const updated = await appointmentService.recordAppointmentPayment(appointmentId, {
       paymentType: paymentType || (hasPackage ? "package" : "consult_and_med"),

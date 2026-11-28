@@ -11,6 +11,7 @@
     "build:web": "npm run build --workspace=apps/web",
     "dev:web": "npm run dev --workspace=apps/web",
     "dev:staff": "npm run start --workspace=apps/staff",
+    "dev:patient": "npm run start --workspace=apps/patient",
     "db:generate": "npm run db:generate --workspace=@spiritualhomeo/database",
     "db:push": "npm run db:push --workspace=@spiritualhomeo/database",
     "db:studio": "npm run db:studio --workspace=@spiritualhomeo/database",

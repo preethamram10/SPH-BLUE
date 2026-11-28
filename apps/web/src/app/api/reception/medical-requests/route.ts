@@ -47,6 +47,46 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    // 1B. Accept / Complete & Send Medical Request PDF to Patient App
+    if (body.action === "UPDATE_AND_SEND_TO_APP") {
+      const { id, duration, totalAmount, medicines, notes, sendToApp } = body;
+      if (!id) {
+        return NextResponse.json(
+          { success: false, error: "Missing request id." },
+          { status: 400 }
+        );
+      }
+      const validMeds = Array.isArray(medicines)
+        ? medicines.filter((m: any) => m && m.name && m.name.trim().length > 0)
+        : undefined;
+
+      const updated = await medicineRequestService.updateRequest(id, {
+        ...(duration !== undefined ? { duration: String(duration).trim() } : {}),
+        ...(totalAmount !== undefined
+          ? { totalAmount: typeof totalAmount === "number" ? totalAmount : parseFloat(totalAmount) || 0 }
+          : {}),
+        ...(validMeds ? { medicines: validMeds } : {}),
+        ...(notes !== undefined ? { notes: String(notes).trim() } : {}),
+        status: "completed",
+        ...(sendToApp
+          ? { sentToApp: true, sentToAppAt: new Date().toISOString() }
+          : {}),
+      });
+
+      if (!updated) {
+        return NextResponse.json(
+          { success: false, error: "Medical request not found." },
+          { status: 404 }
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: sendToApp ? "Medical request sent to Patient App & completed!" : "Medical request completed!",
+        request: updated,
+      });
+    }
+
     // 2. Delete Action
     if (body.action === "DELETE") {
       const { id } = body;
@@ -75,6 +115,9 @@ export async function POST(req: NextRequest) {
       medicines,
       deliveryAddress,
       notes,
+      source,
+      appointmentId,
+      registrationId,
     } = body;
 
     if (!patientName || !patientName.trim()) {
@@ -96,7 +139,7 @@ export async function POST(req: NextRequest) {
       ? medicines.filter((m: any) => m && m.name && m.name.trim().length > 0)
       : [];
 
-    if (validMedicines.length === 0) {
+    if (validMedicines.length === 0 && source !== "PATIENT_APP") {
       return NextResponse.json(
         { success: false, error: "At least one prescribed medicine remedy is required." },
         { status: 400 }
@@ -109,11 +152,14 @@ export async function POST(req: NextRequest) {
       gender: gender || "Mr.",
       age: age ? String(age).trim() : undefined,
       branchName: branchName || "KPHB Branch",
-      duration: duration || "1 Month",
+      duration: duration || (source === "PATIENT_APP" ? "" : "1 Month"),
       totalAmount: typeof totalAmount === "number" ? totalAmount : parseFloat(totalAmount) || 0,
       medicines: validMedicines,
       deliveryAddress: deliveryAddress ? deliveryAddress.trim() : undefined,
       notes: notes && typeof notes === "string" ? notes.trim() : undefined,
+      source: source || "RECEPTION",
+      appointmentId: appointmentId ? String(appointmentId) : undefined,
+      registrationId: registrationId ? String(registrationId) : undefined,
       status: "pending",
     });
 

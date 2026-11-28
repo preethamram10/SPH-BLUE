@@ -3,6 +3,7 @@ import crypto from "crypto";
 const DEFAULT_REGION = "ap-south-1";
 const DEFAULT_PRESCRIPTION_BUCKET = "sph-prescriptions";
 const DEFAULT_CLEANING_BUCKET = "cleaning-branch-sph";
+const DEFAULT_MEDIA_BUCKET = "sph-banner-docotrs";
 
 function hmac(key: Buffer | string, data: string): Buffer {
   return crypto.createHmac("sha256", key).update(data, "utf8").digest();
@@ -416,4 +417,50 @@ export async function fetchPrescriptionPhotoFromS3(
   const arrayBuffer = await response.arrayBuffer();
   const contentType = response.headers.get("content-type") || "image/jpeg";
   return { buffer: Buffer.from(arrayBuffer), contentType };
+}
+
+/**
+ * Resolves dedicated Media S3 credentials for Patient App Banners, Branch Images, and Doctor Photos
+ */
+export function getMediaS3Credentials() {
+  const accessKeyId =
+    process.env.MEDIA_AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY_ID;
+  const secretAccessKey =
+    process.env.MEDIA_AWS_SECRET_ACCESS_KEY || process.env.AWS_SECRET_ACCESS_KEY;
+  const bucket =
+    process.env.MEDIA_AWS_S3_BUCKET_NAME || DEFAULT_MEDIA_BUCKET;
+  const region =
+    process.env.MEDIA_AWS_REGION || process.env.AWS_REGION || DEFAULT_REGION;
+
+  if (!accessKeyId || !secretAccessKey) {
+    throw new Error(
+      "Media S3 credentials missing. Please set MEDIA_AWS_ACCESS_KEY_ID and MEDIA_AWS_SECRET_ACCESS_KEY in .env."
+    );
+  }
+
+  return { accessKeyId, secretAccessKey, bucket, region };
+}
+
+/**
+ * Upload a banner, branch image, or doctor photo to the dedicated Media S3 bucket.
+ */
+export async function uploadMediaBufferToS3(
+  buffer: Buffer,
+  folder: "banners" | "branches" | "doctors",
+  fileName: string,
+  contentType: string
+): Promise<string> {
+  const creds = getMediaS3Credentials();
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const key = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}_${safeName}`;
+
+  return await uploadBufferToS3({
+    buffer,
+    key,
+    contentType,
+    bucket: creds.bucket,
+    region: creds.region,
+    accessKeyId: creds.accessKeyId,
+    secretAccessKey: creds.secretAccessKey,
+  });
 }

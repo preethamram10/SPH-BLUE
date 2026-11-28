@@ -57,6 +57,8 @@ declare global {
   var __sphPackageMembersLastMtime: number | undefined;
   // eslint-disable-next-line no-var
   var __sphLoginActivityStore: any[] | undefined;
+  // eslint-disable-next-line no-var
+  var __sphPatientAppUsersStore: PatientAppUserRecord[] | undefined;
 }
 
 export const prisma =
@@ -752,6 +754,7 @@ export interface EmployeeRecord {
   campaign?: string;
   qualification?: string;
   specialty?: string;
+  photoUrl?: string;
 }
 
 export const INITIAL_EMPLOYEES: EmployeeRecord[] = [];
@@ -1701,6 +1704,7 @@ export interface PatientRecord {
   name: string;
   phone: string;
   email?: string;
+  address?: string;
   diseases?: string;
   subject?: string;
   source?: string;
@@ -1931,6 +1935,7 @@ export interface AppointmentRecord {
   patientName: string;
   phone: string;
   email?: string;
+  address?: string;
   diseases?: string;
   marketingSource: string;
   consultationMode: string;
@@ -1968,6 +1973,12 @@ export interface AppointmentRecord {
   dietPlan?: string;
   isSentToReception?: boolean;
   isFeeCollected?: boolean;
+  pendingAppPayment?: boolean;
+  appPaymentSentAt?: string;
+  razorpayPaymentId?: string;
+  razorpayPaymentLinkId?: string;
+  bookedVia?: "PATIENT_APP" | "RECEPTION" | string;
+  rewardPointsSnapshot?: number;
   medicineFee?: number;
   dietPlanFee?: number;
   totalAmountDue?: number;
@@ -3093,6 +3104,19 @@ export const appointmentService = {
     return list.map((a) => decorateAppointmentWithVisitInfo(a, allStore, patients, pkgStore));
   },
 
+  async getAppointmentsByPhone(phone: string, decorate = false): Promise<AppointmentRecord[]> {
+    const clean10 = normalizePhone(phone).slice(-10);
+    if (clean10.length !== 10) return [];
+    const allStore = getAppointmentsStore();
+    const matched = allStore.filter(
+      (a) => !a.isDeleted && normalizePhone(a.phone || "").slice(-10) === clean10
+    );
+    if (!decorate) return matched;
+    const patients = getPatientsStore();
+    const pkgStore = getPackageMembersStore();
+    return matched.map((a) => decorateAppointmentWithVisitInfo(a, allStore, patients, pkgStore));
+  },
+
   async createAppointment(data: Omit<AppointmentRecord, "id" | "token" | "createdAt" | "status"> & {
     id?: string;
     token?: string;
@@ -3380,8 +3404,62 @@ export const appointmentService = {
         global.__sphPatientsStore = patients;
         savePatientsToDisk(patients);
       }
+      await rewardsService.awardForCompletedAppointment(appt);
     }
 
+    return decorateAppointmentWithVisitInfo(appt, store);
+  },
+
+  /**
+   * Saves a pending bill onto the appointment so the patient can pay via Razorpay in the Patient App.
+   * Keeps status as COLLECT_FEE until the patient completes payment.
+   */
+  async sendBillToPatientApp(
+    id: string,
+    data: {
+      paymentType?: string;
+      consultationFee?: number;
+      medicineFee?: number;
+      dietPlanFee?: number;
+      otherCharges?: number;
+      discount?: number;
+      discountApproved?: number;
+      discountReason?: string;
+      discountNotes?: string;
+      discountStatus?: string;
+      totalAmountDue?: number;
+      medicinesList?: Array<{ name: string; type: string; timing: string; amount: number }>;
+      medicines?: Array<{ name: string; type: string; timing: string; amount: number }>;
+      medicineDuration?: string;
+    }
+  ): Promise<AppointmentRecord | null> {
+    const store = getAppointmentsStore();
+    const appt = store.find((a) => a.id === id || a.token === id);
+    if (!appt) return null;
+
+    appt.status = "COLLECT_FEE";
+    appt.isFeeCollected = false;
+    appt.pendingAppPayment = true;
+    appt.appPaymentSentAt = new Date().toISOString();
+    appt.paymentMethod = "SEND_TO_APP";
+    (appt as any).paymentType = data.paymentType || (appt as any).paymentType || "consult_and_med";
+    if (typeof data.consultationFee === "number") appt.consultationFee = data.consultationFee;
+    if (typeof data.medicineFee === "number") appt.medicineFee = data.medicineFee;
+    if (typeof data.dietPlanFee === "number") appt.dietPlanFee = data.dietPlanFee;
+    if (typeof data.otherCharges === "number") (appt as any).otherCharges = data.otherCharges;
+    if (typeof data.discount === "number") (appt as any).discount = data.discount;
+    if (typeof data.discountApproved === "number") (appt as any).discountApproved = data.discountApproved;
+    if (data.discountReason !== undefined) (appt as any).discountReason = data.discountReason;
+    if (data.discountNotes !== undefined) (appt as any).discountNotes = data.discountNotes;
+    if (data.discountStatus !== undefined) (appt as any).discountStatus = data.discountStatus as any;
+    if (typeof data.totalAmountDue === "number") appt.totalAmountDue = data.totalAmountDue;
+    if (Array.isArray(data.medicinesList)) appt.medicinesList = data.medicinesList;
+    if (Array.isArray(data.medicines)) appt.medicines = data.medicines;
+    if (data.medicineDuration) (appt as any).medicineDuration = data.medicineDuration;
+    appt.updatedAt = new Date().toISOString();
+
+    global.__sphAppointmentsStore = store;
+    saveAppointmentsToDisk(store);
     return decorateAppointmentWithVisitInfo(appt, store);
   },
 
@@ -3480,6 +3558,7 @@ export const appointmentService = {
 
     appt.status = "COMPLETED";
     appt.isFeeCollected = true;
+    appt.pendingAppPayment = false;
     appt.isSentToReception = false;
     appt.paidAt = new Date().toISOString();
     appt.updatedAt = new Date().toISOString();
@@ -3588,6 +3667,8 @@ export const appointmentService = {
     } catch (err) {
       console.warn("Failed recording revenue metrics for appointment:", err);
     }
+
+    await rewardsService.awardForCompletedAppointment(appt);
 
     return decorateAppointmentWithVisitInfo(appt, store);
   },
@@ -5176,6 +5257,11 @@ export interface MedicineRequestRecord {
   medicines: MedicineRequestItem[];
   deliveryAddress?: string;
   notes?: string;
+  source?: "PATIENT_APP" | "RECEPTION" | string;
+  appointmentId?: string;
+  registrationId?: string;
+  sentToApp?: boolean;
+  sentToAppAt?: string;
   status: "pending" | "completed" | "dispatched" | "rejected";
   createdAt: string;
   updatedAt?: string;
@@ -5289,6 +5375,23 @@ export const medicineRequestService = {
     global.__sphMedicineRequestsStore = store;
     saveMedicineRequestsToDisk(store);
     return item;
+  },
+
+  async updateRequest(
+    id: string,
+    updates: Partial<MedicineRequestRecord>
+  ): Promise<MedicineRequestRecord | null> {
+    const store = getMedicineRequestsStore();
+    const idx = store.findIndex((r) => r.id === id || r.requestId === id);
+    if (idx === -1) return null;
+    store[idx] = {
+      ...store[idx],
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    };
+    global.__sphMedicineRequestsStore = store;
+    saveMedicineRequestsToDisk(store);
+    return store[idx];
   },
 
   async deleteRequest(id: string): Promise<boolean> {
@@ -9597,6 +9700,376 @@ export const loginActivityService = {
     global.__sphLoginActivityStore = filtered;
     saveLoginActivityToDisk(filtered);
     return { success: true, removedCount };
+  },
+};
+
+export interface PatientAppUserRecord {
+  id: string;
+  phone: string;
+  name: string;
+  address: string;
+  patientRegId?: string;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt?: string;
+}
+
+function getPatientAppUsersStorePath(): string {
+  const webCache = path.resolve(process.cwd(), "apps/web/node_modules/.cache");
+  if (fs.existsSync(path.join(webCache, "patient_app_users_store.json"))) {
+    return path.join(webCache, "patient_app_users_store.json");
+  }
+  const rootCache = path.resolve(process.cwd(), "node_modules/.cache");
+  if (fs.existsSync(path.join(rootCache, "patient_app_users_store.json"))) {
+    return path.join(rootCache, "patient_app_users_store.json");
+  }
+  if (fs.existsSync(webCache)) {
+    return path.join(webCache, "patient_app_users_store.json");
+  }
+  if (!fs.existsSync(rootCache)) {
+    try {
+      fs.mkdirSync(rootCache, { recursive: true });
+    } catch {
+      return path.resolve(process.cwd(), ".patient_app_users_store.json");
+    }
+  }
+  return path.join(rootCache, "patient_app_users_store.json");
+}
+
+function getPatientAppUsersStore(): PatientAppUserRecord[] {
+  if (global.__sphPatientAppUsersStore) {
+    return global.__sphPatientAppUsersStore;
+  }
+  try {
+    const file = getPatientAppUsersStorePath();
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (Array.isArray(parsed)) {
+        global.__sphPatientAppUsersStore = parsed;
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to read patient app users store:", err);
+  }
+  global.__sphPatientAppUsersStore = [];
+  return global.__sphPatientAppUsersStore;
+}
+
+function savePatientAppUsersToDisk(records: PatientAppUserRecord[]) {
+  try {
+    const file = getPatientAppUsersStorePath();
+    const dir = path.dirname(file);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(file, JSON.stringify(records, null, 2), "utf-8");
+  } catch (err) {
+    console.warn("Failed to save patient app users store:", err);
+  }
+}
+
+export const patientAppUserService = {
+  async findByPhone(phone: string): Promise<PatientAppUserRecord | null> {
+    const clean10 = String(phone || "").replace(/\D/g, "").slice(-10);
+    if (clean10.length !== 10) return null;
+    const store = getPatientAppUsersStore();
+    return (
+      store.find((u) => String(u.phone || "").replace(/\D/g, "").slice(-10) === clean10) ||
+      null
+    );
+  },
+
+  async findById(id: string): Promise<PatientAppUserRecord | null> {
+    const store = getPatientAppUsersStore();
+    return store.find((u) => u.id === id) || null;
+  },
+
+  async registerUser(params: {
+    phone: string;
+    name: string;
+    address: string;
+    patientRegId?: string;
+  }): Promise<PatientAppUserRecord> {
+    const clean10 = String(params.phone || "").replace(/\D/g, "").slice(-10);
+    const store = getPatientAppUsersStore();
+    const now = new Date().toISOString();
+
+    const existing = store.find(
+      (u) => String(u.phone || "").replace(/\D/g, "").slice(-10) === clean10
+    );
+    if (existing) {
+      existing.name = params.name.trim() || existing.name;
+      existing.address = params.address.trim() || existing.address;
+      if (params.patientRegId) existing.patientRegId = params.patientRegId;
+      existing.updatedAt = now;
+      existing.lastLoginAt = now;
+      savePatientAppUsersToDisk(store);
+      return existing;
+    }
+
+    const record: PatientAppUserRecord = {
+      id: `pa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      phone: clean10,
+      name: params.name.trim(),
+      address: params.address.trim(),
+      patientRegId: params.patientRegId,
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+    };
+    store.push(record);
+    savePatientAppUsersToDisk(store);
+    return record;
+  },
+
+  async touchLogin(id: string): Promise<PatientAppUserRecord | null> {
+    const store = getPatientAppUsersStore();
+    const found = store.find((u) => u.id === id);
+    if (!found) return null;
+    const now = new Date().toISOString();
+    found.lastLoginAt = now;
+    found.updatedAt = now;
+    savePatientAppUsersToDisk(store);
+    return found;
+  },
+};
+
+// ============================================================================
+// 19. PATIENT APP EXCLUSIVE REWARDS & WALLET SERVICE
+// ============================================================================
+
+export interface RewardLedgerEntry {
+  id: string;
+  appointmentId: string;
+  token?: string;
+  patientName: string;
+  doctorName?: string;
+  branch?: string;
+  points: number;
+  earnedAt: string;
+  expiresAt: string;
+}
+
+export interface PatientRewardWallet {
+  phone: string;
+  patientName: string;
+  registrationId?: string;
+  walletCode: string;
+  entries: RewardLedgerEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface RewardsStoreData {
+  pointsPerAppointment: number;
+  wallets: Record<string, PatientRewardWallet>;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sphRewardsStore: RewardsStoreData | undefined;
+}
+
+function getRewardsCachePath(): string {
+  const webCache = path.resolve(process.cwd(), "apps/web/node_modules/.cache");
+  if (fs.existsSync(path.join(webCache, "patient_rewards_store.json"))) {
+    return path.join(webCache, "patient_rewards_store.json");
+  }
+  const rootCache = path.resolve(process.cwd(), "node_modules/.cache");
+  if (fs.existsSync(path.join(rootCache, "patient_rewards_store.json"))) {
+    return path.join(rootCache, "patient_rewards_store.json");
+  }
+  if (fs.existsSync(webCache)) {
+    return path.join(webCache, "patient_rewards_store.json");
+  }
+  if (!fs.existsSync(rootCache)) {
+    try {
+      fs.mkdirSync(rootCache, { recursive: true });
+    } catch {
+      return path.resolve(process.cwd(), ".patient_rewards_store.json");
+    }
+  }
+  return path.join(rootCache, "patient_rewards_store.json");
+}
+
+function getRewardsStore(): RewardsStoreData {
+  if (global.__sphRewardsStore) return global.__sphRewardsStore;
+  const file = getRewardsCachePath();
+  if (fs.existsSync(file)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        global.__sphRewardsStore = {
+          pointsPerAppointment: Number(parsed.pointsPerAppointment) >= 0 ? Number(parsed.pointsPerAppointment) : 100,
+          wallets: parsed.wallets || {},
+        };
+        return global.__sphRewardsStore;
+      }
+    } catch {}
+  }
+  global.__sphRewardsStore = { pointsPerAppointment: 100, wallets: {} };
+  return global.__sphRewardsStore;
+}
+
+function saveRewardsStore(data: RewardsStoreData) {
+  global.__sphRewardsStore = data;
+  safeAtomicWrite(getRewardsCachePath(), data);
+}
+
+function generateUniqueWalletCode(existingWallets: Record<string, PatientRewardWallet>): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const used = new Set(Object.values(existingWallets).map((w) => w.walletCode));
+  for (let attempt = 0; attempt < 50; attempt++) {
+    let code = "SPH";
+    for (let i = 0; i < 7; i++) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    if (!used.has(code)) return code;
+  }
+  return `SPH${Date.now().toString(36).toUpperCase().slice(-7)}`;
+}
+
+function addFourMonths(date: Date): string {
+  const d = new Date(date.getTime());
+  d.setMonth(d.getMonth() + 4);
+  return d.toISOString();
+}
+
+export const rewardsService = {
+  async getConfig() {
+    const store = getRewardsStore();
+    return { pointsPerAppointment: store.pointsPerAppointment };
+  },
+
+  async setPointsPerAppointment(points: number) {
+    const store = getRewardsStore();
+    store.pointsPerAppointment = Math.max(0, Math.round(Number(points) || 0));
+    saveRewardsStore(store);
+    return { pointsPerAppointment: store.pointsPerAppointment };
+  },
+
+  async getWalletByPhone(phone: string, patientName?: string, registrationId?: string) {
+    const clean10 = normalizePhone(phone).slice(-10);
+    const store = getRewardsStore();
+    if (clean10.length !== 10) {
+      return {
+        phone: "",
+        walletCode: "",
+        activePoints: 0,
+        pointsPerAppointment: store.pointsPerAppointment,
+        entries: [],
+      };
+    }
+
+    let wallet = store.wallets[clean10];
+    if (!wallet) {
+      const now = new Date().toISOString();
+      wallet = {
+        phone: clean10,
+        patientName: patientName || "Patient",
+        registrationId: registrationId || undefined,
+        walletCode: generateUniqueWalletCode(store.wallets),
+        entries: [],
+        createdAt: now,
+        updatedAt: now,
+      };
+      store.wallets[clean10] = wallet;
+      saveRewardsStore(store);
+    }
+
+    const nowMs = Date.now();
+    const entries = (wallet.entries || []).map((e) => ({
+      ...e,
+      isExpired: new Date(e.expiresAt).getTime() <= nowMs,
+    }));
+    const activePoints = entries
+      .filter((e) => !e.isExpired)
+      .reduce((sum, e) => sum + Number(e.points || 0), 0);
+
+    return {
+      phone: wallet.phone,
+      patientName: wallet.patientName,
+      registrationId: wallet.registrationId,
+      walletCode: wallet.walletCode,
+      activePoints,
+      pointsPerAppointment: store.pointsPerAppointment,
+      entries,
+    };
+  },
+
+  async awardForCompletedAppointment(appt: AppointmentRecord) {
+    if (!appt || appt.isDeleted) return null;
+    if (String((appt as any).bookedVia || "").toUpperCase() !== "PATIENT_APP") {
+      return null;
+    }
+    const clean10 = normalizePhone(appt.phone).slice(-10);
+    if (clean10.length !== 10) return null;
+
+    const store = getRewardsStore();
+    const snapshot = (appt as any).rewardPointsSnapshot;
+    const pts = typeof snapshot === "number" ? snapshot : store.pointsPerAppointment;
+    if (pts <= 0) return null;
+
+    let wallet = store.wallets[clean10];
+    const nowDate = new Date();
+    const nowIso = nowDate.toISOString();
+
+    if (!wallet) {
+      wallet = {
+        phone: clean10,
+        patientName: appt.patientName || "Patient",
+        registrationId: appt.registrationId || undefined,
+        walletCode: generateUniqueWalletCode(store.wallets),
+        entries: [],
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      store.wallets[clean10] = wallet;
+    }
+
+    const alreadyAwarded = wallet.entries.some((e) => e.appointmentId === appt.id);
+    if (alreadyAwarded) return wallet;
+
+    wallet.entries.unshift({
+      id: `rw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      appointmentId: appt.id,
+      token: appt.token,
+      patientName: appt.patientName || wallet.patientName,
+      doctorName: appt.doctorName,
+      branch: appt.branch,
+      points: pts,
+      earnedAt: nowIso,
+      expiresAt: addFourMonths(nowDate),
+    });
+    wallet.patientName = appt.patientName || wallet.patientName;
+    if (appt.registrationId) wallet.registrationId = appt.registrationId;
+    wallet.updatedAt = nowIso;
+
+    saveRewardsStore(store);
+    return wallet;
+  },
+
+  async getAdminOverview() {
+    const store = getRewardsStore();
+    const nowMs = Date.now();
+    const patients = Object.values(store.wallets).map((w) => {
+      const activePoints = (w.entries || [])
+        .filter((e) => new Date(e.expiresAt).getTime() > nowMs)
+        .reduce((sum, e) => sum + Number(e.points || 0), 0);
+      return {
+        phone: w.phone,
+        patientName: w.patientName,
+        registrationId: w.registrationId || "",
+        walletCode: w.walletCode,
+        activePoints,
+      };
+    });
+    patients.sort((a, b) => b.activePoints - a.activePoints);
+    return {
+      pointsPerAppointment: store.pointsPerAppointment,
+      patients,
+    };
   },
 };
 

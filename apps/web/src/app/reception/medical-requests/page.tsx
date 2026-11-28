@@ -89,6 +89,8 @@ export interface MedicineRequestPayload {
   medicines: MedicineItem[];
   deliveryAddress?: string;
   notes?: string;
+  source?: string;
+  sentToApp?: boolean;
   status?: "pending" | "completed" | "dispatched" | "rejected";
   createdAt?: string;
 }
@@ -96,7 +98,10 @@ export interface MedicineRequestPayload {
 function MedicalRequestsContent() {
   const [currentBranch, setCurrentBranch] = useState("KPHB Branch");
   const [viewMode, setViewMode] = useState<"list" | "form">("list");
-  const [activeTab, setActiveTab] = useState<"ALL" | "pending" | "completed" | "dispatched" | "rejected">("ALL");
+  const [activeTab, setActiveTab] = useState<"pending" | "completed" | "rejected">("pending");
+  const [editingAppRequestId, setEditingAppRequestId] = useState<string | null>(null);
+  const [editingAppRequestSource, setEditingAppRequestSource] = useState<string | null>(null);
+  const [sendingToApp, setSendingToApp] = useState(false);
 
   // Requests List
   const [requests, setRequests] = useState<MedicineRequestPayload[]>([]);
@@ -237,6 +242,73 @@ function MedicalRequestsContent() {
     }
   };
 
+  const handleAcceptAppRequest = (reqItem: MedicineRequestPayload) => {
+    setEditingAppRequestId(reqItem.id || reqItem.requestId || null);
+    setEditingAppRequestSource(reqItem.source || "PATIENT_APP");
+    setPatientName(reqItem.patientName || "");
+    setPhone(reqItem.phone || "");
+    setAge(reqItem.age || "");
+    setGender(reqItem.gender || "Mr.");
+    setBranchName(reqItem.branchName || currentBranch);
+    setDuration("");
+    setTotalAmount(0);
+    setNotes(reqItem.notes || "");
+    setMedicines(
+      Array.isArray(reqItem.medicines) && reqItem.medicines.length > 0
+        ? reqItem.medicines
+        : [{ id: "1", name: "", type: "Pills", timing: "M - - N", amount: 0 }]
+    );
+    setViewMode("form");
+  };
+
+  const handleSendToPatientApp = async () => {
+    if (!editingAppRequestId || editingAppRequestSource !== "PATIENT_APP") return;
+    if (!duration.trim()) {
+      alert("Please select Medicine Course Duration.");
+      return;
+    }
+    if (!totalAmount || totalAmount <= 0) {
+      alert("Please enter Total Medicine Fee.");
+      return;
+    }
+    const validMeds = medicines.filter((m) => m.name.trim().length > 0);
+    if (validMeds.length === 0) {
+      alert("Please enter at least one prescribed medicine.");
+      return;
+    }
+    try {
+      setSendingToApp(true);
+      const res = await fetch("/api/reception/medical-requests", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "UPDATE_AND_SEND_TO_APP",
+          id: editingAppRequestId,
+          duration,
+          totalAmount,
+          medicines: validMeds,
+          notes,
+          sendToApp: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        alert("Medical Request sent to Patient App and marked Completed!");
+        setEditingAppRequestId(null);
+        setEditingAppRequestSource(null);
+        await fetchRequests();
+        setActiveTab("completed");
+        setViewMode("list");
+      } else {
+        alert(data.error || "Failed to send to Patient App");
+      }
+    } catch (e: any) {
+      alert(e.message || "Network error");
+    } finally {
+      setSendingToApp(false);
+    }
+  };
+
   // --- SHARE MEDICAL REQUEST HANDLER ---
   const handleShareMedicalRequest = () => {
     if (!patientName.trim()) {
@@ -359,9 +431,8 @@ function MedicalRequestsContent() {
   const filteredRequests = requests.filter((r) => {
     if (activeTab === "pending") return (r.status || "pending") === "pending";
     if (activeTab === "completed") return r.status === "completed";
-    if (activeTab === "dispatched") return r.status === "dispatched";
     if (activeTab === "rejected") return r.status === "rejected";
-    return true;
+    return false;
   });
 
   return (
@@ -427,6 +498,20 @@ function MedicalRequestsContent() {
                   <Share2 className="w-3.5 h-3.5" />
                   <span>Share Medical Request</span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={handleSendToPatientApp}
+                  disabled={editingAppRequestSource !== "PATIENT_APP" || sendingToApp || !isFeeMatched}
+                  title={
+                    editingAppRequestSource === "PATIENT_APP"
+                      ? "Send Medical Request PDF to Patient App"
+                      : "Only enabled for requests submitted from the Patient App"
+                  }
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-black text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-sm transition-all cursor-pointer active:scale-95"
+                >
+                  <span>{sendingToApp ? "Sending..." : "Send to Patient App"}</span>
+                </button>
               </div>
             )}
           </div>
@@ -440,17 +525,6 @@ function MedicalRequestsContent() {
             {/* Filter Tabs Bar */}
             <div className="bg-white border-b border-slate-200 px-6 py-2.5 flex items-center justify-between">
               <div className="flex items-center gap-2 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("ALL")}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    activeTab === "ALL"
-                      ? "bg-slate-900 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                  }`}
-                >
-                  All ({requests.length})
-                </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab("pending")}
@@ -472,17 +546,6 @@ function MedicalRequestsContent() {
                   }`}
                 >
                   Completed ({requests.filter((r) => r.status === "completed").length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("dispatched")}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition cursor-pointer ${
-                    activeTab === "dispatched"
-                      ? "bg-blue-600 text-white"
-                      : "bg-blue-50 text-blue-800 hover:bg-blue-100"
-                  }`}
-                >
-                  Dispatched ({requests.filter((r) => r.status === "dispatched").length})
                 </button>
                 <button
                   type="button"
@@ -550,6 +613,11 @@ function MedicalRequestsContent() {
                             <td className="py-3 px-4">
                               <span className="font-mono font-bold text-slate-900 block">
                                 {r.requestId || "MED-REQ"}
+                                {r.source === "PATIENT_APP" && (
+                                  <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[9px] font-black uppercase">
+                                    Patient App
+                                  </span>
+                                )}
                               </span>
                               <span className="text-[10px] text-slate-400">
                                 {r.createdAt ? new Date(r.createdAt).toLocaleDateString("en-GB") : "-"}
@@ -628,20 +696,44 @@ function MedicalRequestsContent() {
                                   <Printer className="w-3.5 h-3.5" />
                                   <span>PDF</span>
                                 </button>
-                                {isCompleted ? (
+                                {r.status === "rejected" ? (
+                                  <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200">
+                                    Rejected
+                                  </span>
+                                ) : isCompleted ? (
                                   <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200">
                                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
                                     <span>Completed</span>
                                   </span>
                                 ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleUpdateStatus(r.id || r.requestId!, "completed")}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition cursor-pointer"
-                                  >
-                                    <Check className="w-3.5 h-3.5" />
-                                    <span>Mark Completed</span>
-                                  </button>
+                                  <>
+                                    {r.source === "PATIENT_APP" ? (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleAcceptAppRequest(r)}
+                                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-sky-600 hover:bg-sky-700 shadow-xs transition cursor-pointer"
+                                      >
+                                        <Check className="w-3.5 h-3.5" />
+                                        <span>Accept</span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleUpdateStatus(r.id || r.requestId!, "completed")}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-xs transition cursor-pointer"
+                                      >
+                                        <Check className="w-3.5 h-3.5" />
+                                        <span>Mark Completed</span>
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleUpdateStatus(r.id || r.requestId!, "rejected")}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition cursor-pointer"
+                                    >
+                                      <span>Reject</span>
+                                    </button>
+                                  </>
                                 )}
                               </div>
                             </td>
@@ -775,6 +867,7 @@ function MedicalRequestsContent() {
                     onChange={(e) => setDuration(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
                   >
+                    <option value="">Select Duration...</option>
                     {DURATION_OPTIONS.map((d) => (
                       <option key={d} value={d}>
                         {d}

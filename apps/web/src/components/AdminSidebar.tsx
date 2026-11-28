@@ -133,6 +133,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
       title: "MARKETING & SETTINGS",
       items: [
         { label: "Manage Banners", href: "/admin/manage-banners", icon: ImageIcon },
+        { label: "Rewards Points", href: "/admin/rewards", icon: Crown },
         { label: "Delete Profiles (Phone)", href: "/admin/delete-profiles", icon: Trash2 },
         { label: "Clinic Settings", href: "/admin/settings", icon: Settings },
       ],
