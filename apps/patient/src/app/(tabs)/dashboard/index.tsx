@@ -545,10 +545,9 @@ export default function PatientDashboardScreen() {
                 <Text style={styles.sectionSub}>Select a clinic near you</Text>
               </View>
             </View>
-            <TouchableOpacity onPress={() => router.push("/(tabs)/book-appointment" as any)}>
-              <TouchableOpacity onPress={() => router.push("/branches" as any)}>
-                <Text style={styles.viewAllText}>View All</Text>
-              </TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push("/branches" as any)}>
+              <Text style={styles.viewAllText}>View All</Text>
+            </TouchableOpacity>
           </View>
 
           <ScrollView
