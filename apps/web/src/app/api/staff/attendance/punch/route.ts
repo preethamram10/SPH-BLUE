@@ -25,13 +25,44 @@ export async function POST(req: Request) {
       }
     }
 
+    let resolvedLocation = String(location || "").trim();
+    if (
+      (!resolvedLocation || resolvedLocation === "Clinic Location" || resolvedLocation.startsWith("GPS:")) &&
+      coords &&
+      typeof coords.lat === "number" &&
+      typeof coords.lng === "number"
+    ) {
+      try {
+        const geoRes = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.lat}&lon=${coords.lng}&addressdetails=1`,
+          { headers: { "User-Agent": "SpiritualHomeopathyWeb/1.0" } }
+        );
+        if (geoRes.ok) {
+          const geoData = await geoRes.json();
+          const addr = geoData.address || {};
+          const parts = [
+            addr.road || addr.neighbourhood || addr.suburb,
+            addr.suburb && addr.suburb !== addr.neighbourhood ? addr.suburb : addr.city_district,
+            addr.city || addr.town || addr.village,
+          ].filter(Boolean);
+          const place =
+            parts.length > 0
+              ? Array.from(new Set(parts)).slice(0, 3).join(", ")
+              : geoData.display_name?.split(",").slice(0, 3).join(",").trim();
+          if (place) {
+            resolvedLocation = `${place} (${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`;
+          }
+        }
+      } catch {}
+    }
+
     const record = await staffAttendanceService.recordPunch({
       staffId,
       staffName: staffName || "Staff Member",
       branch: branch || "KPHB Branch",
       type,
       photo: finalPhotoUrl,
-      location: location || "Clinic Location",
+      location: resolvedLocation || "Clinic Location",
       coords,
       shift,
     });

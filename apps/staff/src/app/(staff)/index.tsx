@@ -13,6 +13,7 @@ import {
   RefreshControl,
   Platform,
   Linking,
+  PermissionsAndroid,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -561,41 +562,87 @@ export default function MobileStaffDashboard() {
     setDetectingLocation(false);
   };
 
-  // Auto-Detect Location with high accuracy & IP fallback
-  const detectLocation = () => {
+  const resolveCoordsAddress = async (lat: number, lng: number) => {
+    setDetectedCoords({ lat, lng });
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1`,
+        {
+          headers: {
+            "User-Agent": "SpiritualHomeopathyStaffApp/1.0 (attendance)",
+            Accept: "application/json",
+          },
+        }
+      );
+      if (res.ok) {
+        const data = await res.json();
+        const addr = data.address || {};
+        const shortParts = [
+          addr.road || addr.neighbourhood || addr.suburb,
+          addr.suburb && addr.suburb !== addr.neighbourhood ? addr.suburb : addr.city_district,
+          addr.city || addr.town || addr.village,
+        ].filter(Boolean);
+        const name =
+          shortParts.length > 0
+            ? Array.from(new Set(shortParts)).slice(0, 3).join(", ")
+            : data.display_name?.split(",").slice(0, 3).join(",").trim();
+        if (name) {
+          setDetectedLocation(`${name} (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+          setDetectingLocation(false);
+          return;
+        }
+      }
+    } catch {}
+
+    setDetectedLocation(`GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+    setDetectingLocation(false);
+  };
+
+  // Auto-Detect Location with Android runtime permission + high-accuracy GPS + network fallback
+  const detectLocation = async () => {
     setDetectingLocation(true);
-    setDetectedLocation("Acquiring GPS coordinates...");
+    setDetectedLocation("Acquiring exact GPS location...");
+
+    if (Platform.OS === "android") {
+      try {
+        const granted = await PermissionsAndroid.requestMultiple([
+          PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION,
+          PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
+        ]);
+        const fineOk =
+          granted[PermissionsAndroid.PERMISSIONS.ACCESS_FINE_LOCATION] ===
+          PermissionsAndroid.RESULTS.GRANTED;
+        const coarseOk =
+          granted[PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION] ===
+          PermissionsAndroid.RESULTS.GRANTED;
+        if (!fineOk && !coarseOk) {
+          setDetectedLocation("Location permission denied - Tap Retry GPS");
+          setDetectedCoords(null);
+          setDetectingLocation(false);
+          return;
+        }
+      } catch {}
+    }
 
     if (typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        async (pos) => {
-          const lat = pos.coords.latitude;
-          const lng = pos.coords.longitude;
-          setDetectedCoords({ lat, lng });
-
-          try {
-            const res = await fetch(
-              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`
-            );
-            if (res.ok) {
-              const data = await res.json();
-              const name = data.display_name?.split(",").slice(0, 3).join(",").trim();
-              if (name) {
-                setDetectedLocation(`${name} (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-                setDetectingLocation(false);
-                return;
-              }
-            }
-          } catch {}
-
-          setDetectedLocation(`GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-          setDetectingLocation(false);
+        (pos) => {
+          resolveCoordsAddress(pos.coords.latitude, pos.coords.longitude);
         },
-        async (err) => {
-          console.warn("Geolocation API error, trying IP fallback:", err?.message);
-          await tryIpLocationFallback();
+        () => {
+          // Retry once with network/Wi-Fi location (works reliably indoors)
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              resolveCoordsAddress(pos.coords.latitude, pos.coords.longitude);
+            },
+            async (err2) => {
+              console.warn("Geolocation error, trying IP fallback:", err2?.message);
+              await tryIpLocationFallback();
+            },
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 15000 }
+          );
         },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
       );
       return;
     }
