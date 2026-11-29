@@ -1,6 +1,6 @@
 const SMS_API_BASE = "https://smslogin.co/v3/api.php";
 const SMS_USERNAME = process.env.SMS_USERNAME || "SPHOMEO";
-const SMS_API_KEY = process.env.SMS_API_KEY || "b93e415cf967f949dfff";
+const SMS_API_KEY = process.env.SMS_API_KEY || "a8d4619fdc029fd099a9";
 const SMS_SENDER_ID = process.env.SMS_SENDER_ID || "SPHMEO";
 
 export const SMS_TEMPLATE_IDS = {
