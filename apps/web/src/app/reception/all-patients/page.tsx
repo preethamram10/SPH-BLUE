@@ -464,9 +464,71 @@ export default function ReceptionAllPatientsPage() {
                             {cleanPhone ? `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : "No Mobile"}
                           </td>
                           <td className="px-6 py-3.5">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200">
-                              {patient.source || "Walk-in"}
-                            </span>
+                            <select
+                              value={patient.source || "Walk-in"}
+                              onChange={async (e) => {
+                                const nextSource = e.target.value;
+                                setPatients((prev) =>
+                                  prev.map((p) =>
+                                    p.id === patient.id
+                                      ? { ...p, source: nextSource }
+                                      : p
+                                  )
+                                );
+                                try {
+                                  await fetch("/api/reception/appointments", {
+                                    method: "PATCH",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                      action: "UPDATE_SOURCE",
+                                      regId: (patient as any).regId || patient.id,
+                                      phone: patient.phone,
+                                      patientName: patient.name,
+                                      source: nextSource,
+                                    }),
+                                  });
+                                } catch {}
+                              }}
+                              className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                            >
+                              {[
+                                "Old Patient",
+                                "Referral",
+                                "Google",
+                                "Google Search",
+                                "Youtube",
+                                "Walk-in",
+                                "Practo",
+                                "Facebook",
+                                "Instagram",
+                                "Patient App",
+                                "Friend / Family",
+                                "Clinic Banner",
+                                "Other",
+                                ...(patient.source &&
+                                ![
+                                  "Old Patient",
+                                  "Referral",
+                                  "Google",
+                                  "Google Search",
+                                  "Youtube",
+                                  "Walk-in",
+                                  "Practo",
+                                  "Facebook",
+                                  "Instagram",
+                                  "Patient App",
+                                  "Friend / Family",
+                                  "Clinic Banner",
+                                  "Other",
+                                ].includes(patient.source)
+                                  ? [patient.source]
+                                  : []),
+                              ].map((src) => (
+                                <option key={src} value={src}>
+                                  {src}
+                                </option>
+                              ))}
+                            </select>
                           </td>
                           <td className="px-6 py-3.5 text-slate-500 font-medium">{formatLastVisitDate(patient.lastVisit)}</td>
                           <td className="px-6 py-3.5 text-center font-bold text-slate-800">

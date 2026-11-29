@@ -640,9 +640,65 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                 </span>
                 <div className="flex items-center gap-1.5 font-bold text-slate-800">
                   <Users className="w-4 h-4 text-purple-600 shrink-0" />
-                  <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200">
-                    {patient.source || "Old Patient"}
-                  </span>
+                  <select
+                    value={patient.source || "Old Patient"}
+                    onChange={async (e) => {
+                      const nextSource = e.target.value;
+                      setPatient((prev: any) => ({ ...prev, source: nextSource }));
+                      try {
+                        await fetch("/api/reception/appointments", {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "UPDATE_SOURCE",
+                            regId: patient.regId,
+                            phone: patient.phone,
+                            patientName: patient.name,
+                            source: nextSource,
+                          }),
+                        });
+                      } catch {}
+                    }}
+                    className="rounded-lg px-2 py-1 text-[11px] font-extrabold bg-purple-50 text-purple-800 border border-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
+                  >
+                    {[
+                      "Old Patient",
+                      "Referral",
+                      "Google",
+                      "Google Search",
+                      "Youtube",
+                      "Walk-in",
+                      "Practo",
+                      "Facebook",
+                      "Instagram",
+                      "Patient App",
+                      "Friend / Family",
+                      "Clinic Banner",
+                      "Other",
+                      ...(patient.source &&
+                      ![
+                        "Old Patient",
+                        "Referral",
+                        "Google",
+                        "Google Search",
+                        "Youtube",
+                        "Walk-in",
+                        "Practo",
+                        "Facebook",
+                        "Instagram",
+                        "Patient App",
+                        "Friend / Family",
+                        "Clinic Banner",
+                        "Other",
+                      ].includes(patient.source)
+                        ? [patient.source]
+                        : []),
+                    ].map((src) => (
+                      <option key={src} value={src}>
+                        {src}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
             </div>

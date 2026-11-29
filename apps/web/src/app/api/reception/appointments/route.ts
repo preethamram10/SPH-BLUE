@@ -253,6 +253,20 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: !!updated, appointment: updated });
     }
 
+    if (action === "UPDATE_SOURCE") {
+      const { regId, phone, patientName, source } = body;
+      if (!source || !String(source).trim()) {
+        return NextResponse.json({ success: false, error: "Source is required." }, { status: 400 });
+      }
+      const ok = await patientService.updatePatientSource({
+        regId,
+        phone,
+        patientName,
+        newSource: String(source).trim(),
+      });
+      return NextResponse.json({ success: ok });
+    }
+
     return NextResponse.json({ success: false, error: "Invalid action" }, { status: 400 });
   } catch (error: any) {
     return NextResponse.json(

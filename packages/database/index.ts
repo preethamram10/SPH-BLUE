@@ -2359,6 +2359,65 @@ export const patientService = {
   },
 
   /**
+   * Updates patient marketing source across patient record and existing appointments
+   */
+  async updatePatientSource(params: {
+    regId?: string;
+    phone?: string;
+    patientName?: string;
+    newSource: string;
+  }): Promise<boolean> {
+    const cleanSource = String(params.newSource || "").trim();
+    if (!cleanSource) return false;
+    const cleanReg = String(params.regId || "").trim().toUpperCase();
+    const cleanPhone = normalizePhone(params.phone || "").slice(-10);
+    const cleanName = String(params.patientName || "").trim().toLowerCase();
+
+    let updatedAny = false;
+    const store = getPatientsStore();
+    for (const p of store) {
+      const pReg = String(p.regId || "").trim().toUpperCase();
+      const pPhone = normalizePhone(p.phone || "").slice(-10);
+      const pName = String(p.name || "").trim().toLowerCase();
+      const match =
+        (cleanReg && pReg === cleanReg) ||
+        (cleanPhone.length === 10 && pPhone === cleanPhone && (!cleanName || pName === cleanName));
+      if (match) {
+        p.source = cleanSource;
+        p.marketingSource = cleanSource;
+        p.updatedAt = new Date().toISOString();
+        updatedAny = true;
+      }
+    }
+    if (updatedAny) {
+      global.__sphPatientsStore = store;
+      savePatientsToDisk(store);
+    }
+
+    const appts = getAppointmentsStore();
+    let apptUpdated = false;
+    for (const a of appts) {
+      const aReg = String(a.registrationId || "").trim().toUpperCase();
+      const aPhone = normalizePhone(a.phone || "").slice(-10);
+      const aName = String(a.patientName || "").trim().toLowerCase();
+      const match =
+        (cleanReg && aReg === cleanReg) ||
+        (cleanPhone.length === 10 && aPhone === cleanPhone && (!cleanName || aName === cleanName));
+      if (match) {
+        a.marketingSource = cleanSource;
+        a.updatedAt = new Date().toISOString();
+        apptUpdated = true;
+      }
+    }
+    if (apptUpdated) {
+      global.__sphAppointmentsStore = appts;
+      saveAppointmentsToDisk(appts);
+    }
+
+    return updatedAny || apptUpdated;
+  },
+
+  /**
    * Updates profile name across patient record and existing appointments
    */
   async updatePatientName(regId: string, newName: string): Promise<PatientRecord | null> {
