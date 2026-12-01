@@ -20,6 +20,18 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { safeLaunchCamera } from "../../utils/cameraPermissions";
+
+function getExpoLocationModule(): any | null {
+  try {
+    const { requireOptionalNativeModule } = require("expo-modules-core");
+    if (!requireOptionalNativeModule || !requireOptionalNativeModule("ExpoLocation")) {
+      return null;
+    }
+    return require("expo-location");
+  } catch {
+    return null;
+  }
+}
 import { clearAllAuthData, getActiveStaff } from "../../services/auth";
 import { API_BASE_URL } from "../../config/api";
 import { StaffBottomNav, StaffTabType } from "../../components/staff/StaffBottomNav";
@@ -182,16 +194,16 @@ export default function MobileStaffDashboard() {
           d.status === "Present"
             ? "On-Time"
             : d.status === "Late"
-            ? "Late"
-            : d.status === "Weekly Off"
-            ? "Weekly Off"
-            : d.status === "On Leave"
-            ? "On Leave"
-            : d.status === "Absent"
-            ? "Absent"
-            : d.status === "Half Day"
-            ? "Half Day"
-            : "Pending";
+              ? "Late"
+              : d.status === "Weekly Off"
+                ? "Weekly Off"
+                : d.status === "On Leave"
+                  ? "On Leave"
+                  : d.status === "Absent"
+                    ? "Absent"
+                    : d.status === "Half Day"
+                      ? "Half Day"
+                      : "Pending";
         let worked = d.workingHours && d.workingHours !== "-" ? d.workingHours : "—";
 
         // If today, synchronize with active todayRecord state
@@ -377,7 +389,7 @@ export default function MobileStaffDashboard() {
         const nextM = String(nextDay.getMonth() + 1).padStart(2, "0");
         const nextD = String(nextDay.getDate()).padStart(2, "0");
         setReturnDate(`${nextY}-${nextM}-${nextD}`);
-      } catch {}
+      } catch { }
     } else {
       setReturnDate(formatted);
     }
@@ -397,7 +409,7 @@ export default function MobileStaffDashboard() {
           year: "numeric",
         });
       }
-    } catch {}
+    } catch { }
     return dStr;
   };
 
@@ -541,29 +553,84 @@ export default function MobileStaffDashboard() {
   }, [fetchTodayAttendance, fetchLeaves, fetchMonthlyHistory, staffId, attendanceMonthFilter]);
 
   const tryIpLocationFallback = async () => {
-    try {
-      const res = await fetch("https://ipapi.co/json/");
-      if (res.ok) {
+    const providers = [
+      async () => {
+        const res = await fetch("https://ipapi.co/json/");
+        if (!res.ok) return null;
         const data = await res.json();
-        if (data.latitude && data.longitude) {
-          const lat = parseFloat(data.latitude);
-          const lng = parseFloat(data.longitude);
-          const place = [data.city, data.region, data.country_name].filter(Boolean).join(", ");
-          setDetectedCoords({ lat, lng });
-          setDetectedLocation(`${place} (${lat.toFixed(4)}, ${lng.toFixed(4)})`);
-          setDetectingLocation(false);
+        if (!data.latitude || !data.longitude) return null;
+        return {
+          lat: parseFloat(data.latitude),
+          lng: parseFloat(data.longitude),
+          place: [data.city, data.region, data.country_name].filter(Boolean).join(", "),
+        };
+      },
+      async () => {
+        const res = await fetch("https://ipwho.is/");
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data.success || !data.latitude || !data.longitude) return null;
+        return {
+          lat: parseFloat(data.latitude),
+          lng: parseFloat(data.longitude),
+          place: [data.city, data.region, data.country].filter(Boolean).join(", "),
+        };
+      },
+      async () => {
+        const res = await fetch("https://get.geojs.io/v1/ip/geo.json");
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!data.latitude || !data.longitude) return null;
+        return {
+          lat: parseFloat(data.latitude),
+          lng: parseFloat(data.longitude),
+          place: [data.city, data.region, data.country].filter(Boolean).join(", "),
+        };
+      },
+    ];
+
+    for (const fetchGeo of providers) {
+      try {
+        const loc = await fetchGeo();
+        if (loc && !isNaN(loc.lat) && !isNaN(loc.lng)) {
+          await resolveCoordsAddress(loc.lat, loc.lng);
           return;
         }
-      }
-    } catch {}
+      } catch { }
+    }
 
     setDetectedLocation("GPS location required - Tap to Retry");
     setDetectedCoords(null);
     setDetectingLocation(false);
   };
 
-  const resolveCoordsAddress = async (lat: number, lng: number) => {
+  const resolveCoordsAddress = async (lat: number, lng: number, accuracy?: number | null) => {
     setDetectedCoords({ lat, lng });
+    const accText = accuracy && accuracy > 0 ? ` (±${Math.round(accuracy)}m)` : "";
+
+    // 1. Try native device reverse geocoder first (fast & offline/rate-limit safe)
+    try {
+      const Location = getExpoLocationModule();
+      if (Location?.reverseGeocodeAsync) {
+        const geoResults = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+        if (geoResults && geoResults.length > 0) {
+          const g = geoResults[0];
+          const parts = [
+            g.name && !/^\d+$/.test(g.name) ? g.name : g.street,
+            g.district || g.subregion,
+            g.city || g.region,
+          ].filter(Boolean);
+          const placeName = Array.from(new Set(parts)).slice(0, 3).join(", ");
+          if (placeName) {
+            setDetectedLocation(`${placeName} (${lat.toFixed(5)}, ${lng.toFixed(5)})${accText}`);
+            setDetectingLocation(false);
+            return;
+          }
+        }
+      }
+    } catch { }
+
+    // 2. Fallback to OpenStreetMap Nominatim
     try {
       const res = await fetch(
         `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&addressdetails=1`,
@@ -587,22 +654,93 @@ export default function MobileStaffDashboard() {
             ? Array.from(new Set(shortParts)).slice(0, 3).join(", ")
             : data.display_name?.split(",").slice(0, 3).join(",").trim();
         if (name) {
-          setDetectedLocation(`${name} (${lat.toFixed(5)}, ${lng.toFixed(5)})`);
+          setDetectedLocation(`${name} (${lat.toFixed(5)}, ${lng.toFixed(5)})${accText}`);
           setDetectingLocation(false);
           return;
         }
       }
-    } catch {}
+    } catch { }
 
-    setDetectedLocation(`GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+    setDetectedLocation(`GPS: ${lat.toFixed(5)}, ${lng.toFixed(5)}${accText}`);
     setDetectingLocation(false);
   };
 
-  // Auto-Detect Location with Android runtime permission + high-accuracy GPS + network fallback
+  // Auto-Detect Location using native expo-location (BestForNavigation -> Balanced -> LastKnown -> navigator -> IP)
   const detectLocation = async () => {
     setDetectingLocation(true);
     setDetectedLocation("Acquiring exact GPS location...");
 
+    // 1. Native expo-location (works reliably on Android/iOS with Google Play Services FusedLocation)
+    try {
+      const Location = getExpoLocationModule();
+      if (!Location?.requestForegroundPermissionsAsync) {
+        throw new Error("ExpoLocation native module not in current binary");
+      }
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        setDetectedLocation("Location permission denied - Tap Retry GPS");
+        setDetectedCoords(null);
+        setDetectingLocation(false);
+        return;
+      }
+
+      const servicesEnabled = await Location.hasServicesEnabledAsync();
+      if (!servicesEnabled) {
+        setDetectedLocation("Device GPS is OFF - Turn on Location & Tap Retry GPS");
+        setDetectedCoords(null);
+        setDetectingLocation(false);
+        return;
+      }
+
+      const withTimeout = <T,>(promise: Promise<T>, ms: number): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error("GPS timeout")), ms)
+          ),
+        ]);
+
+      try {
+        const pos = await withTimeout<any>(
+          Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.BestForNavigation,
+          }),
+          10000
+        );
+        await resolveCoordsAddress(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
+        return;
+      } catch {
+        // Retry with Balanced accuracy (uses Wi-Fi & cell towers indoors)
+        try {
+          const posBalanced = await withTimeout<any>(
+            Location.getCurrentPositionAsync({
+              accuracy: Location.Accuracy.Balanced,
+            }),
+            8000
+          );
+          await resolveCoordsAddress(
+            posBalanced.coords.latitude,
+            posBalanced.coords.longitude,
+            posBalanced.coords.accuracy
+          );
+          return;
+        } catch {
+          const lastKnown = await Location.getLastKnownPositionAsync({ maxAge: 60000 });
+          if (lastKnown?.coords) {
+            await resolveCoordsAddress(
+              lastKnown.coords.latitude,
+              lastKnown.coords.longitude,
+              lastKnown.coords.accuracy
+            );
+            return;
+          }
+        }
+      }
+    } catch (nativeLocErr: any) {
+      console.warn("expo-location unavailable, falling back:", nativeLocErr?.message);
+    }
+
+    // 2. Fallback to PermissionsAndroid + navigator.geolocation
     if (Platform.OS === "android") {
       try {
         const granted = await PermissionsAndroid.requestMultiple([
@@ -621,22 +759,20 @@ export default function MobileStaffDashboard() {
           setDetectingLocation(false);
           return;
         }
-      } catch {}
+      } catch { }
     }
 
     if (typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          resolveCoordsAddress(pos.coords.latitude, pos.coords.longitude);
+          resolveCoordsAddress(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
         },
         () => {
-          // Retry once with network/Wi-Fi location (works reliably indoors)
           navigator.geolocation.getCurrentPosition(
             (pos) => {
-              resolveCoordsAddress(pos.coords.latitude, pos.coords.longitude);
+              resolveCoordsAddress(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
             },
-            async (err2) => {
-              console.warn("Geolocation error, trying IP fallback:", err2?.message);
+            async () => {
               await tryIpLocationFallback();
             },
             { enableHighAccuracy: false, timeout: 10000, maximumAge: 15000 }
@@ -708,6 +844,14 @@ export default function MobileStaffDashboard() {
   const handleConfirmPunch = async () => {
     if (!selfiePhoto) {
       Alert.alert("Selfie Required", "Please capture a facial selfie to verify attendance.");
+      return;
+    }
+
+    if (detectingLocation) {
+      Alert.alert(
+        "Acquiring GPS Location",
+        "Please wait a moment while we lock your exact GPS location."
+      );
       return;
     }
 
@@ -1752,10 +1896,10 @@ export default function MobileStaffDashboard() {
                     {detectingLocation
                       ? "ACQUIRING GPS..."
                       : !detectedCoords
-                      ? "GPS REQUIRED"
-                      : punchTypeToConfirm === "in"
-                      ? "CONFIRM PUNCH IN"
-                      : "CONFIRM PUNCH OUT"}
+                        ? "GPS REQUIRED"
+                        : punchTypeToConfirm === "in"
+                          ? "CONFIRM PUNCH IN"
+                          : "CONFIRM PUNCH OUT"}
                   </Text>
                 </>
               )}
@@ -1922,8 +2066,8 @@ export default function MobileStaffDashboard() {
                   {calendarTarget === "from"
                     ? "Select Leave Start Date (From Date)"
                     : calendarTarget === "to"
-                    ? "Select Leave End Date (To Date)"
-                    : "Select Return to Duty Date"}
+                      ? "Select Leave End Date (To Date)"
+                      : "Select Return to Duty Date"}
                 </Text>
                 <Text style={styles.calTargetSub}>Tap any day on the calendar below</Text>
               </View>

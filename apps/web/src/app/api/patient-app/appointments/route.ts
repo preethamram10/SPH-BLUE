@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, action, appointmentDate, timeSlot, doctorId, doctorName } = body;
+    const { id, action, appointmentDate, timeSlot, doctorId, doctorName, consultationMode, branch } = body;
 
     const cleanId = String(id || "").trim();
     if (!cleanId) {
@@ -146,16 +146,31 @@ export async function PATCH(req: NextRequest) {
         );
       }
 
-      const isOnline = String(existing.consultationMode || "").toLowerCase() === "online";
+      const targetMode =
+        consultationMode !== undefined
+          ? String(consultationMode).toLowerCase() === "online"
+            ? "Online"
+            : "In-Clinic"
+          : String(existing.consultationMode || "In-Clinic");
+      const targetBranch =
+        branch !== undefined
+          ? String(branch).trim()
+          : targetMode === "Online"
+            ? "Online"
+            : existing.branch || "KPHB Branch";
+
+      const isOnline = targetMode.toLowerCase() === "online";
       if (!isOnline) {
         const bookedCount = await appointmentService.getSlotBookedCount(
-          existing.branch || "",
+          targetBranch,
           cleanDate,
           doctorId || existing.doctorId || "",
           cleanSlot
         );
         const isSameSlot =
-          existing.appointmentDate === cleanDate && existing.timeSlot === cleanSlot;
+          existing.appointmentDate === cleanDate &&
+          existing.timeSlot === cleanSlot &&
+          String(existing.consultationMode || "").toLowerCase() !== "online";
         if (!isSameSlot && bookedCount >= 3) {
           return NextResponse.json(
             {
@@ -172,7 +187,9 @@ export async function PATCH(req: NextRequest) {
         cleanDate,
         cleanSlot,
         doctorId || undefined,
-        doctorName || undefined
+        doctorName || undefined,
+        targetMode,
+        targetBranch
       );
       return NextResponse.json({ success: true, appointment: updated });
     }

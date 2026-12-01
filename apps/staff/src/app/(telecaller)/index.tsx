@@ -321,7 +321,7 @@ export default function TelecallerPortalScreen() {
         branchQuery
       )}&search=${encodeURIComponent(followUpSearch)}&period=${encodeURIComponent(
         followUpPeriod
-      )}&pageSize=50`;
+      )}&pageSize=500`;
 
       const res = await fetch(url);
       const data = await res.json();

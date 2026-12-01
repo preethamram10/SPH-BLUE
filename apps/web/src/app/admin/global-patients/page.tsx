@@ -25,12 +25,16 @@ import {
   Lock,
 } from "lucide-react";
 import Link from "next/link";
+import PatientSourceCell from "@/components/patient-history/PatientSourceCell";
+import ChangeMobileModal from "@/components/patient-history/ChangeMobileModal";
+import { SourceLogItem, PhoneLogItem, formatSourceRoleLabel } from "@/utils/sourceLog";
 
 export interface PatientDirectoryItem {
   id: string;
   mrn: string;
   name: string;
   phone: string;
+  phoneLogs?: PhoneLogItem[];
   ageGender: string;
   registeredBranch: string;
   lastDoctor: string;
@@ -38,10 +42,14 @@ export interface PatientDirectoryItem {
   lastVisitDate: string;
   condition: string;
   email?: string;
+  source?: string;
+  sourceLogs?: SourceLogItem[];
+  sourceLockedForStaff?: boolean;
 }
 
 function GlobalPatientsContent() {
   const [patients, setPatients] = useState<PatientDirectoryItem[]>([]);
+  const [mobileModalPatient, setMobileModalPatient] = useState<PatientDirectoryItem | null>(null);
   const [branches, setBranches] = useState<string[]>([
     "All Branches",
     "KPHB Branch",
@@ -278,6 +286,7 @@ function GlobalPatientsContent() {
                     <th className="py-3 px-4">Patient Name &amp; Phone</th>
                     <th className="py-3 px-4">Registered Branch</th>
                     <th className="py-3 px-4">Doctor Treated</th>
+                    <th className="py-3 px-4">Source</th>
                     <th className="py-3 px-3 text-center">Visits</th>
                     <th className="py-3 px-4">Last Visit</th>
                     <th className="py-3 px-4 text-center">Actions</th>
@@ -286,7 +295,7 @@ function GlobalPatientsContent() {
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {loading ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-400">
+                      <td colSpan={9} className="py-12 text-center text-slate-400">
                         <div className="flex flex-col items-center justify-center gap-2">
                           <RefreshCw className="w-5 h-5 animate-spin text-sky-600" />
                           <span className="text-xs font-semibold">Loading master patient directory...</span>
@@ -295,7 +304,7 @@ function GlobalPatientsContent() {
                     </tr>
                   ) : patients.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-slate-400">
+                      <td colSpan={9} className="py-12 text-center text-slate-400">
                         <div className="flex flex-col items-center justify-center gap-1.5">
                           <User className="w-6 h-6 text-slate-300" />
                           <p className="font-bold text-slate-600 text-sm">No patients found</p>
@@ -334,6 +343,26 @@ function GlobalPatientsContent() {
                               <Phone className="w-3 h-3 text-[#0284c7]" />
                               <span>{item.phone}</span>
                             </p>
+                            {Array.isArray(item.phoneLogs) && item.phoneLogs.length > 0 && (
+                              <div className="mt-1 space-y-1">
+                                {item.phoneLogs.map((log) => (
+                                  <div
+                                    key={log.id}
+                                    className="text-[10px] leading-tight text-slate-500 bg-slate-50 border border-slate-200/70 rounded px-1.5 py-1"
+                                  >
+                                    <span className="font-bold text-slate-700">
+                                      {log.previousPhone} → {log.newPhone}
+                                    </span>{" "}
+                                    <span className="font-semibold text-[#0284c7]">
+                                      by {formatSourceRoleLabel(log.changedByRole)}
+                                    </span>
+                                    <div className="text-[9.5px] text-slate-400">
+                                      {log.displayDateTime}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </td>
 
                           {/* Registered Branch */}
@@ -349,6 +378,26 @@ function GlobalPatientsContent() {
                               <Stethoscope className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                               <span>{item.lastDoctor}</span>
                             </div>
+                          </td>
+
+                          {/* Source + Change Logs */}
+                          <td className="py-3 px-4 align-top" onClick={(e) => e.stopPropagation()}>
+                            <PatientSourceCell
+                              regId={item.mrn}
+                              phone={item.phone}
+                              patientName={item.name}
+                              source={item.source}
+                              sourceLogs={item.sourceLogs}
+                              sourceLockedForStaff={item.sourceLockedForStaff}
+                              role="ADMIN"
+                              onUpdated={(next) =>
+                                setPatients((prev) =>
+                                  prev.map((p) =>
+                                    p.mrn === item.mrn && p.id === item.id ? { ...p, ...next } : p
+                                  )
+                                )
+                              }
+                            />
                           </td>
 
                           {/* Visits */}
@@ -378,6 +427,16 @@ function GlobalPatientsContent() {
                                 <Activity className="w-3 h-3" />
                                 <span>History of Rx</span>
                               </Link>
+
+                              {/* Change Mobile Number */}
+                              <button
+                                onClick={() => setMobileModalPatient(item)}
+                                className="inline-flex items-center gap-1 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md text-[11px] font-bold transition shadow-2xs cursor-pointer"
+                                title="Change Mobile Number (Keeps same Patient ID)"
+                              >
+                                <Phone className="w-3 h-3 text-[#0284c7]" />
+                                <span>Change Mobile</span>
+                              </button>
 
                               {/* Quick View Modal Button */}
                               <button
@@ -559,6 +618,26 @@ function GlobalPatientsContent() {
             </div>
           </div>
         )}
+
+        <ChangeMobileModal
+          isOpen={mobileModalPatient !== null}
+          regId={mobileModalPatient?.mrn || mobileModalPatient?.id || ""}
+          patientName={mobileModalPatient?.name || "Patient"}
+          currentPhone={mobileModalPatient?.phone || ""}
+          role="ADMIN"
+          onClose={() => setMobileModalPatient(null)}
+          onSuccess={(newPhone, phoneLogs) => {
+            const targetMrn = mobileModalPatient?.mrn;
+            const targetId = mobileModalPatient?.id;
+            setPatients((prev) =>
+              prev.map((p) =>
+                p.mrn === targetMrn && p.id === targetId
+                  ? { ...p, phone: newPhone, phoneLogs: phoneLogs || p.phoneLogs }
+                  : p
+              )
+            );
+          }}
+        />
       </main>
     </div>
   );

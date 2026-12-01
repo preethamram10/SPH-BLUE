@@ -1698,6 +1698,26 @@ export const doctorNoShowService = {
 // PATIENTS & APPOINTMENTS SERVICES
 // ============================================================================
 
+export interface SourceLogEntry {
+  id: string;
+  previousSource: string;
+  newSource: string;
+  changedByRole: "RECEPTION" | "HR" | "ADMIN";
+  changedByName?: string;
+  changedAt: string;
+  displayDateTime: string; // DD-MM-YYYY hh:mm AM/PM (IST)
+}
+
+export interface PhoneLogEntry {
+  id: string;
+  previousPhone: string;
+  newPhone: string;
+  changedByRole: "RECEPTION" | "HR" | "ADMIN";
+  changedByName?: string;
+  changedAt: string;
+  displayDateTime: string; // DD-MM-YYYY hh:mm AM/PM (IST)
+}
+
 export interface PatientRecord {
   id: string;
   regId: string;
@@ -1709,6 +1729,9 @@ export interface PatientRecord {
   subject?: string;
   source?: string;
   marketingSource?: string;
+  sourceLogs?: SourceLogEntry[];
+  sourceLockedForStaff?: boolean;
+  phoneLogs?: PhoneLogEntry[];
   branch: string;
   createdAt: string;
   updatedAt?: string;
@@ -2366,15 +2389,31 @@ export const patientService = {
     phone?: string;
     patientName?: string;
     newSource: string;
-  }): Promise<boolean> {
+    changedByRole?: string;
+    changedByName?: string;
+  }): Promise<{
+    success: boolean;
+    locked?: boolean;
+    error?: string;
+    sourceLogs?: SourceLogEntry[];
+    sourceLockedForStaff?: boolean;
+  }> {
     const cleanSource = String(params.newSource || "").trim();
-    if (!cleanSource) return false;
+    if (!cleanSource) return { success: false, error: "Source is required." };
     const cleanReg = String(params.regId || "").trim().toUpperCase();
     const cleanPhone = normalizePhone(params.phone || "").slice(-10);
     const cleanName = String(params.patientName || "").trim().toLowerCase();
 
-    let updatedAny = false;
+    const rawRole = String(params.changedByRole || "RECEPTION").trim().toUpperCase();
+    const normalizedRole: "RECEPTION" | "HR" | "ADMIN" =
+      rawRole === "ADMIN" || rawRole === "SUPER_ADMIN"
+        ? "ADMIN"
+        : rawRole === "HR"
+          ? "HR"
+          : "RECEPTION";
+
     const store = getPatientsStore();
+    const matchedPatients: PatientRecord[] = [];
     for (const p of store) {
       const pReg = String(p.regId || "").trim().toUpperCase();
       const pPhone = normalizePhone(p.phone || "").slice(-10);
@@ -2382,13 +2421,71 @@ export const patientService = {
       const match =
         (cleanReg && pReg === cleanReg) ||
         (cleanPhone.length === 10 && pPhone === cleanPhone && (!cleanName || pName === cleanName));
-      if (match) {
-        p.source = cleanSource;
-        p.marketingSource = cleanSource;
-        p.updatedAt = new Date().toISOString();
-        updatedAny = true;
-      }
+      if (match) matchedPatients.push(p);
     }
+
+    const alreadyLockedForStaff = matchedPatients.some(
+      (p) =>
+        p.sourceLockedForStaff === true ||
+        (p.sourceLogs || []).some(
+          (l) => l.changedByRole === "RECEPTION" || l.changedByRole === "HR"
+        )
+    );
+
+    if (normalizedRole !== "ADMIN" && alreadyLockedForStaff) {
+      return {
+        success: false,
+        locked: true,
+        error: "Source can only be changed once by Reception/HR. Only Admin can modify it now.",
+        sourceLogs: matchedPatients[0]?.sourceLogs || [],
+        sourceLockedForStaff: true,
+      };
+    }
+
+    const now = new Date();
+    const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+    const dd = String(ist.getUTCDate()).padStart(2, "0");
+    const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
+    const yyyy = ist.getUTCFullYear();
+    let hours = ist.getUTCHours();
+    const mins = String(ist.getUTCMinutes()).padStart(2, "0");
+    const ampm = hours >= 12 ? "PM" : "AM";
+    hours = hours % 12;
+    if (hours === 0) hours = 12;
+    const displayDateTime = `${dd}-${mm}-${yyyy} ${String(hours).padStart(2, "0")}:${mins} ${ampm}`;
+
+    let updatedAny = false;
+    let latestLogs: SourceLogEntry[] = [];
+    let latestLocked = alreadyLockedForStaff;
+
+    for (const p of matchedPatients) {
+      const prevSource = p.source || p.marketingSource || "Walk-in";
+      if (prevSource !== cleanSource) {
+        const entry: SourceLogEntry = {
+          id: `SRC-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+          previousSource: prevSource,
+          newSource: cleanSource,
+          changedByRole: normalizedRole,
+          changedByName: params.changedByName ? String(params.changedByName).trim() : undefined,
+          changedAt: now.toISOString(),
+          displayDateTime,
+        };
+        p.sourceLogs = [...(p.sourceLogs || []), entry];
+      }
+      if (normalizedRole === "RECEPTION" || normalizedRole === "HR") {
+        p.sourceLockedForStaff = true;
+      }
+      p.source = cleanSource;
+      p.marketingSource = cleanSource;
+      p.updatedAt = now.toISOString();
+      latestLogs = p.sourceLogs || [];
+      latestLocked = Boolean(
+        p.sourceLockedForStaff ||
+          latestLogs.some((l) => l.changedByRole === "RECEPTION" || l.changedByRole === "HR")
+      );
+      updatedAny = true;
+    }
+
     if (updatedAny) {
       global.__sphPatientsStore = store;
       savePatientsToDisk(store);
@@ -2405,7 +2502,7 @@ export const patientService = {
         (cleanPhone.length === 10 && aPhone === cleanPhone && (!cleanName || aName === cleanName));
       if (match) {
         a.marketingSource = cleanSource;
-        a.updatedAt = new Date().toISOString();
+        a.updatedAt = now.toISOString();
         apptUpdated = true;
       }
     }
@@ -2414,7 +2511,227 @@ export const patientService = {
       saveAppointmentsToDisk(appts);
     }
 
-    return updatedAny || apptUpdated;
+    return {
+      success: updatedAny || apptUpdated,
+      sourceLogs: latestLogs,
+      sourceLockedForStaff: latestLocked,
+    };
+  },
+
+  /**
+   * Disconnects the old mobile number from a patient (keeping regId unchanged) and attaches the new mobile number
+   * across patient profile, appointments, prescriptions/medicine requests, packages, pay-later, and patient app user.
+   */
+  async updatePatientPhone(params: {
+    regId: string;
+    newPhone: string;
+    oldPhone?: string;
+    patientName?: string;
+    changedByRole?: string;
+    changedByName?: string;
+  }): Promise<{
+    success: boolean;
+    error?: string;
+    regId?: string;
+    oldPhone?: string;
+    newPhone?: string;
+    phoneLogs?: PhoneLogEntry[];
+    profile?: PatientRecord | null;
+  }> {
+    const cleanReg = String(params.regId || "").trim().toUpperCase();
+    const cleanNewPhone = normalizePhone(params.newPhone || "").slice(-10);
+    if (!cleanReg) {
+      return { success: false, error: "Patient ID (regId) is required." };
+    }
+    if (cleanNewPhone.length !== 10) {
+      return { success: false, error: "Please enter a valid 10-digit mobile number." };
+    }
+
+    const rawRole = String(params.changedByRole || "RECEPTION").trim().toUpperCase();
+    const normalizedRole: "RECEPTION" | "HR" | "ADMIN" =
+      rawRole === "ADMIN" || rawRole === "SUPER_ADMIN"
+        ? "ADMIN"
+        : rawRole === "HR"
+          ? "HR"
+          : "RECEPTION";
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const ist = new Date(now.getTime() + 5.5 * 60 * 60 * 1000);
+    const dd = String(ist.getUTCDate()).padStart(2, "0");
+    const mm = String(ist.getUTCMonth() + 1).padStart(2, "0");
+    const yyyy = ist.getUTCFullYear();
+    let hours = ist.getUTCHours();
+    const mins = String(ist.getUTCMinutes()).padStart(2, "0");
+    const ampm = hours >= 12 ? "PM" : "AM";
+    hours = hours % 12;
+    if (hours === 0) hours = 12;
+    const displayDateTime = `${dd}-${mm}-${yyyy} ${String(hours).padStart(2, "0")}:${mins} ${ampm}`;
+
+    const store = getPatientsStore();
+    const matchedPatients = store.filter(
+      (p) => !p.isDeleted && String(p.regId || "").trim().toUpperCase() === cleanReg
+    );
+
+    const previousPhone = normalizePhone(
+      matchedPatients[0]?.phone || params.oldPhone || ""
+    ).slice(-10);
+    const patientNameLower = String(
+      matchedPatients[0]?.name || params.patientName || ""
+    )
+      .trim()
+      .toLowerCase();
+
+    let patientUpdated = false;
+    let latestPhoneLogs: PhoneLogEntry[] = [];
+    for (const p of matchedPatients) {
+      const prev = normalizePhone(p.phone || params.oldPhone || "").slice(-10) || "N/A";
+      if (prev !== cleanNewPhone) {
+        const entry: PhoneLogEntry = {
+          id: `PH-${now.getTime()}-${Math.random().toString(36).slice(2, 6)}`,
+          previousPhone: prev,
+          newPhone: cleanNewPhone,
+          changedByRole: normalizedRole,
+          changedByName: params.changedByName ? String(params.changedByName).trim() : undefined,
+          changedAt: nowIso,
+          displayDateTime,
+        };
+        p.phoneLogs = [...(p.phoneLogs || []), entry];
+      }
+      p.phone = cleanNewPhone;
+      p.updatedAt = nowIso;
+      latestPhoneLogs = p.phoneLogs || [];
+      patientUpdated = true;
+    }
+    if (patientUpdated) {
+      global.__sphPatientsStore = store;
+      savePatientsToDisk(store);
+    }
+
+    // 1. Update Appointments (disconnect old number, attach new number under same regId)
+    let apptUpdated = false;
+    const appts = getAppointmentsStore();
+    for (const a of appts) {
+      const aReg = String(a.registrationId || "").trim().toUpperCase();
+      const aPhone = normalizePhone(a.phone || "").slice(-10);
+      const aName = String(a.patientName || "").trim().toLowerCase();
+      const match =
+        aReg === cleanReg ||
+        (!aReg &&
+          previousPhone.length === 10 &&
+          aPhone === previousPhone &&
+          (!patientNameLower || aName === patientNameLower));
+      if (match) {
+        a.phone = cleanNewPhone;
+        a.updatedAt = nowIso;
+        apptUpdated = true;
+      }
+    }
+    if (apptUpdated) {
+      global.__sphAppointmentsStore = appts;
+      saveAppointmentsToDisk(appts);
+    }
+
+    if (!patientUpdated && !apptUpdated) {
+      return { success: false, error: "Patient profile not found." };
+    }
+
+    // 2. Update Medicine Requests
+    try {
+      const medStore = getMedicineRequestsStore();
+      let medUpdated = false;
+      for (const m of medStore as any[]) {
+        const mReg = String(m.registrationId || m.regId || "").trim().toUpperCase();
+        const mPhone = normalizePhone(m.phone || m.patientPhone || "").slice(-10);
+        const mName = String(m.patientName || "").trim().toLowerCase();
+        if (
+          mReg === cleanReg ||
+          (!mReg &&
+            previousPhone.length === 10 &&
+            mPhone === previousPhone &&
+            (!patientNameLower || mName === patientNameLower))
+        ) {
+          if ("phone" in m) m.phone = cleanNewPhone;
+          if ("patientPhone" in m) m.patientPhone = cleanNewPhone;
+          medUpdated = true;
+        }
+      }
+      if (medUpdated) {
+        global.__sphMedicineRequestsStore = medStore;
+        saveMedicineRequestsToDisk(medStore);
+      }
+    } catch { }
+
+    // 3. Update Package Members
+    try {
+      const pkgStore = getPackageMembersStore();
+      let pkgUpdated = false;
+      for (const pm of pkgStore as any[]) {
+        const pmReg = String(pm.regId || pm.registrationId || "").trim().toUpperCase();
+        if (pmReg === cleanReg) {
+          pm.phone = cleanNewPhone;
+          pkgUpdated = true;
+        }
+      }
+      if (pkgUpdated) {
+        global.__sphPackageMembersStore = pkgStore;
+        savePackageMembersToDisk(pkgStore);
+      }
+    } catch { }
+
+    // 4. Update PayLater records
+    try {
+      const payStore = getPayLaterStore();
+      let payUpdated = false;
+      for (const pl of payStore as any[]) {
+        const plReg = String(pl.regId || pl.registrationId || "").trim().toUpperCase();
+        if (plReg === cleanReg) {
+          pl.phone = cleanNewPhone;
+          payUpdated = true;
+        }
+      }
+      if (payUpdated) {
+        global.__sphPayLaterStore = payStore;
+        savePayLaterToDisk(payStore);
+      }
+    } catch { }
+
+    // 5. Update Patient App User account linked to this regId (or orphaned old phone)
+    try {
+      const appUsers = getPatientAppUsersStore();
+      const othersWithOldPhone =
+        previousPhone.length === 10
+          ? store.some(
+              (p) =>
+                !p.isDeleted &&
+                String(p.regId || "").trim().toUpperCase() !== cleanReg &&
+                normalizePhone(p.phone || "").slice(-10) === previousPhone
+            )
+          : true;
+      let appUserUpdated = false;
+      for (const u of appUsers) {
+        const uReg = String(u.patientRegId || "").trim().toUpperCase();
+        const uPhone = normalizePhone(u.phone || "").slice(-10);
+        if (uReg === cleanReg || (!othersWithOldPhone && previousPhone.length === 10 && uPhone === previousPhone)) {
+          u.phone = cleanNewPhone;
+          u.updatedAt = nowIso;
+          appUserUpdated = true;
+        }
+      }
+      if (appUserUpdated) {
+        global.__sphPatientAppUsersStore = appUsers;
+        savePatientAppUsersToDisk(appUsers);
+      }
+    } catch { }
+
+    return {
+      success: true,
+      regId: cleanReg,
+      oldPhone: previousPhone,
+      newPhone: cleanNewPhone,
+      phoneLogs: latestPhoneLogs,
+      profile: matchedPatients[0] || null,
+    };
   },
 
   /**
@@ -4041,7 +4358,9 @@ export const appointmentService = {
     newDate: string,
     newTimeSlot: string,
     doctorId?: string,
-    doctorName?: string
+    doctorName?: string,
+    consultationMode?: string,
+    branch?: string
   ): Promise<AppointmentRecord | null> {
     const store = getAppointmentsStore();
     const appt = store.find((a) => a.id === id || a.token === id);
@@ -4051,6 +4370,12 @@ export const appointmentService = {
     appt.updatedAt = new Date().toISOString();
     if (doctorId) appt.doctorId = doctorId;
     if (doctorName) appt.doctorName = doctorName;
+    if (consultationMode) {
+      appt.consultationMode = consultationMode === "Online" ? "Online" : "In-Clinic";
+    }
+    if (branch) {
+      appt.branch = branch;
+    }
     global.__sphAppointmentsStore = store;
     saveAppointmentsToDisk(store);
     return decorateAppointmentWithVisitInfo(appt, store);

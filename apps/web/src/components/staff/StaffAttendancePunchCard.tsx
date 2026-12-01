@@ -139,46 +139,70 @@ export const StaffAttendancePunchCard: React.FC<StaffPunchProps> = ({
       return;
     }
 
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        const { latitude, longitude, accuracy } = pos.coords;
-        const coords = { lat: latitude, lng: longitude };
-        setLocationCoords(coords);
-        setLocationStatus("success");
+    const handlePosition = async (pos: GeolocationPosition) => {
+      const { latitude, longitude, accuracy } = pos.coords;
+      const coords = { lat: latitude, lng: longitude };
+      setLocationCoords(coords);
+      setLocationStatus("success");
 
-        try {
-          // Reverse geocode via OpenStreetMap Nominatim
-          const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            const displayName = data.display_name?.split(",").slice(0, 3).join(",").trim();
-            if (displayName) {
-              setLocationText(`${displayName} (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`);
-              return;
-            }
+      const accText = accuracy ? ` (±${Math.round(accuracy)}m)` : "";
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&addressdetails=1`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          const addr = data.address || {};
+          const shortParts = [
+            addr.road || addr.neighbourhood || addr.suburb,
+            addr.suburb && addr.suburb !== addr.neighbourhood ? addr.suburb : addr.city_district,
+            addr.city || addr.town || addr.village,
+          ].filter(Boolean);
+          const displayName =
+            shortParts.length > 0
+              ? Array.from(new Set(shortParts)).slice(0, 3).join(", ")
+              : data.display_name?.split(",").slice(0, 3).join(",").trim();
+          if (displayName) {
+            setLocationText(`${displayName} (${latitude.toFixed(5)}, ${longitude.toFixed(5)})${accText}`);
+            return;
           }
-        } catch {
-          // Ignore reverse geocode failures
         }
-        setLocationText(`GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)} (±${Math.round(accuracy)}m)`);
-      },
+      } catch {
+        // Ignore reverse geocode failures
+      }
+      setLocationText(`GPS: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}${accText}`);
+    };
+
+    const handleGeoError = (err: GeolocationPositionError) => {
+      setLocationStatus("error");
+      setLocationCoords(null);
+      let msg = "GPS location access required. Please enable location permissions.";
+      if (err.code === 1) {
+        msg = "Location permission denied. Please allow location access in your browser to verify punch.";
+      } else if (err.code === 2) {
+        msg = "Position unavailable. Please ensure GPS/Location is enabled on your device.";
+      } else if (err.code === 3) {
+        msg = "Location request timed out. Please tap 'Retry GPS'.";
+      }
+      setLocationError(msg);
+      setLocationText(msg);
+    };
+
+    navigator.geolocation.getCurrentPosition(
+      handlePosition,
       (err) => {
-        setLocationStatus("error");
-        setLocationCoords(null);
-        let msg = "GPS location access required. Please enable location permissions.";
         if (err.code === 1) {
-          msg = "Location permission denied. Please allow location access in your browser to verify punch.";
-        } else if (err.code === 2) {
-          msg = "Position unavailable. Please ensure GPS/Location is enabled on your device.";
-        } else if (err.code === 3) {
-          msg = "Location request timed out. Please tap 'Retry GPS'.";
+          handleGeoError(err);
+          return;
         }
-        setLocationError(msg);
-        setLocationText(msg);
+        // Fallback to network/Wi-Fi location if high-accuracy GPS times out indoors
+        navigator.geolocation.getCurrentPosition(
+          handlePosition,
+          handleGeoError,
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 15000 }
+        );
       },
-      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   };
 

@@ -6,20 +6,24 @@ export const dynamic = "force-dynamic";
 // Helper: Normalize date string to DD-MM-YYYY
 function normalizeToDDMMYYYY(dateStr: string): string {
   if (!dateStr) return "";
-  const trimmed = dateStr.trim();
+  const trimmed = dateStr.trim().split("T")[0].replace(/\//g, "-");
 
-  if (/^\d{2}-\d{2}-\d{4}$/.test(trimmed)) return trimmed;
-
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    const [y, m, d] = trimmed.split("-");
-    return `${d}-${m}-${y}`;
+  if (/^\d{1,2}-\d{1,2}-\d{4}$/.test(trimmed)) {
+    const [d, m, y] = trimmed.split("-");
+    return `${d.padStart(2, "0")}-${m.padStart(2, "0")}-${y}`;
   }
 
-  const parsed = new Date(trimmed);
+  if (/^\d{4}-\d{1,2}-\d{1,2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split("-");
+    return `${d.padStart(2, "0")}-${m.padStart(2, "0")}-${y}`;
+  }
+
+  const parsed = new Date(dateStr.trim());
   if (!isNaN(parsed.getTime())) {
-    const d = String(parsed.getDate()).padStart(2, "0");
-    const m = String(parsed.getMonth() + 1).padStart(2, "0");
-    const y = parsed.getFullYear();
+    const ist = new Date(parsed.getTime() + 5.5 * 60 * 60 * 1000);
+    const d = String(ist.getUTCDate()).padStart(2, "0");
+    const m = String(ist.getUTCMonth() + 1).padStart(2, "0");
+    const y = ist.getUTCFullYear();
     return `${d}-${m}-${y}`;
   }
 
@@ -72,18 +76,18 @@ export async function GET(req: NextRequest) {
       branchService.getAllBranches(),
     ]);
 
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth() + 1; // 1-12
+    const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const currentYear = nowIst.getUTCFullYear();
+    const currentMonth = nowIst.getUTCMonth() + 1; // 1-12
     const nextMonthYear = currentMonth === 12 ? currentYear + 1 : currentYear;
     const nextMonth = currentMonth === 12 ? 1 : currentMonth + 1;
 
-    const todayDDMMYYYY = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${now.getFullYear()}`;
-    const todayTime = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const todayDDMMYYYY = `${String(nowIst.getUTCDate()).padStart(2, "0")}-${String(currentMonth).padStart(2, "0")}-${currentYear}`;
+    const todayTime = new Date(currentYear, currentMonth - 1, nowIst.getUTCDate()).getTime();
 
-    const tomorrow = new Date(now.getTime() + 86400000);
-    const tomorrowDDMMYYYY = `${String(tomorrow.getDate()).padStart(2, "0")}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${tomorrow.getFullYear()}`;
-    const tomorrowTime = new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate()).getTime();
+    const tomorrowIst = new Date(nowIst.getTime() + 86400000);
+    const tomorrowDDMMYYYY = `${String(tomorrowIst.getUTCDate()).padStart(2, "0")}-${String(tomorrowIst.getUTCMonth() + 1).padStart(2, "0")}-${tomorrowIst.getUTCFullYear()}`;
+    const tomorrowTime = new Date(tomorrowIst.getUTCFullYear(), tomorrowIst.getUTCMonth(), tomorrowIst.getUTCDate()).getTime();
 
     // PERFORMANCE INDEX: Build O(1) patient lookup buckets by phone & regId
     const patientBuckets = new Map<string, any[]>();
@@ -185,19 +189,20 @@ interface FollowUpRecordItem {
         return false;
       }
 
-      // If there is ANY newer appointment for this patient,
+      // If there is ANY newer appointment for this patient (by appointment date, breaking same-day ties by createdAt),
       // then this older appointment's follow-up was already attended and superseded!
       const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
       const aApptTime = a.appointmentDate ? parseDDMMYYYYToTime(a.appointmentDate) : 0;
-      const aTime = aCreated || aApptTime;
 
       const hasNewerAppointment = siblingAppts.some((other: any) => {
         if (other.isDeleted || other.status === "CANCELLED") return false;
         if (!matchPatientProfile(a, other)) return false;
         const otherCreated = other.createdAt ? new Date(other.createdAt).getTime() : 0;
         const otherApptTime = other.appointmentDate ? parseDDMMYYYYToTime(other.appointmentDate) : 0;
-        const otherTime = otherCreated || otherApptTime;
-        return otherTime > aTime;
+        if (otherApptTime && aApptTime && otherApptTime !== aApptTime) {
+          return otherApptTime > aApptTime;
+        }
+        return otherCreated > aCreated;
       });
       if (hasNewerAppointment) {
         return false;

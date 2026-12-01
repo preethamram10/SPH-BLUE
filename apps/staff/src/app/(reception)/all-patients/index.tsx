@@ -18,6 +18,8 @@ import { getActiveBranch } from "../../../services/auth";
 import { ReceptionBottomNav } from "../../../components/reception/ReceptionBottomNav";
 import { saveActiveRoute, saveFilters, getFilters } from "../../../services/appSession";
 import { PatientCard } from "../../../components/reception/PatientCard";
+import { SourcePickerModal } from "../../../components/reception/SourcePickerModal";
+import { PatientMenuAndMobileModal } from "../../../components/reception/ChangeMobileModal";
 import {
   useReceptionPatients,
   usePatientSessionCounts,
@@ -50,6 +52,9 @@ export default function ReceptionAllPatientsScreen() {
   const [session, setSession] = useState<SessionTab>("TODAY");
   const [currentPage, setCurrentPage] = useState(1);
   const [activeBranch, setActiveBranch] = useState<any>(null);
+  const [sourceTargetPatient, setSourceTargetPatient] = useState<any>(null);
+  const [menuPatient, setMenuPatient] = useState<any>(null);
+  const [mobileTargetPatient, setMobileTargetPatient] = useState<any>(null);
 
   // Debounce search input by 300ms
   useEffect(() => {
@@ -158,6 +163,8 @@ export default function ReceptionAllPatientsScreen() {
         item={item}
         branchName={branchName}
         onHistoryRx={handleHistoryRx}
+        onChangeSource={(p) => setSourceTargetPatient(p)}
+        onMorePress={(p) => setMenuPatient(p)}
       />
     ),
     [branchName, handleHistoryRx]
@@ -314,6 +321,52 @@ export default function ReceptionAllPatientsScreen() {
 
       {/* Fixed Bottom Navigation Bar */}
       <ReceptionBottomNav activeTab="patient-list" />
+
+      <SourcePickerModal
+        visible={sourceTargetPatient !== null}
+        patientName={sourceTargetPatient?.name || sourceTargetPatient?.patientName || "Patient"}
+        regId={sourceTargetPatient?.regId || sourceTargetPatient?.registrationId || ""}
+        phone={sourceTargetPatient?.phone || sourceTargetPatient?.phoneNumber || ""}
+        currentSource={sourceTargetPatient?.source || sourceTargetPatient?.marketingSource || "Walk-in"}
+        onClose={() => setSourceTargetPatient(null)}
+        onSuccess={() => {
+          refetchPatients();
+        }}
+      />
+
+      <PatientMenuAndMobileModal
+        menuVisible={menuPatient !== null}
+        mobileModalVisible={mobileTargetPatient !== null}
+        regId={
+          mobileTargetPatient?.regId ||
+          mobileTargetPatient?.registrationId ||
+          menuPatient?.regId ||
+          menuPatient?.registrationId ||
+          ""
+        }
+        patientName={
+          mobileTargetPatient?.name ||
+          mobileTargetPatient?.patientName ||
+          menuPatient?.name ||
+          menuPatient?.patientName ||
+          "Patient"
+        }
+        currentPhone={
+          mobileTargetPatient?.phone ||
+          mobileTargetPatient?.phoneNumber ||
+          menuPatient?.phone ||
+          menuPatient?.phoneNumber ||
+          ""
+        }
+        onCloseMenu={() => setMenuPatient(null)}
+        onOpenMobileModal={() => {
+          setMobileTargetPatient(menuPatient);
+        }}
+        onCloseMobileModal={() => setMobileTargetPatient(null)}
+        onSuccess={() => {
+          refetchPatients();
+        }}
+      />
     </SafeAreaView>
   );
 }

@@ -1,6 +1,6 @@
 export const RAZORPAY_CONFIG = {
-  keyId: process.env.RAZORPAY_KEY_ID || "rzp_live_ThkaAZmhaOaMtn",
-  keySecret: process.env.RAZORPAY_KEY_SECRET || "tgnDwtrT6dKVvbxFpWPrlnXe",
+  keyId: process.env.RAZORPAY_KEY_ID || "rzp_live_U6ks1Obq1hTjUw",
+  keySecret: process.env.RAZORPAY_KEY_SECRET || "sAmxC1ZQIFsYlI7h0nXOw8NQ",
   vpa: "sseomni9k9v0j291124pos@mairtel",
   merchantName: "SPIRITUAL HOMEO PRIVATE LIMITED",
 };

@@ -306,6 +306,14 @@ export function RescheduleAppointmentModal({
   const [showCalendar, setShowCalendar] = useState(false);
 
   const [doctors, setDoctors] = useState<DoctorItem[]>([]);
+  const [branches, setBranches] = useState<string[]>([
+    "KPHB Branch",
+    "Chandanagar Branch",
+    "Dilshuknagar Branch",
+    "Nallagandla Branch",
+  ]);
+  const [rescheduleMode, setRescheduleMode] = useState<"In-Clinic" | "Online">("In-Clinic");
+  const [rescheduleBranch, setRescheduleBranch] = useState("KPHB Branch");
   const [selectedDoctorId, setSelectedDoctorId] = useState("");
   const [slots, setSlots] = useState<SlotItem[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
@@ -319,7 +327,18 @@ export function RescheduleAppointmentModal({
           setDoctors(res.doctors);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
+
+    patientFetch<any>("/branches")
+      .then((res) => {
+        if (res?.success && Array.isArray(res.branches) && res.branches.length > 0) {
+          const names = res.branches
+            .map((b: any) => b?.name || b?.branchName || (typeof b === "string" ? b : ""))
+            .filter(Boolean);
+          if (names.length > 0) setBranches(names);
+        }
+      })
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -330,6 +349,15 @@ export function RescheduleAppointmentModal({
       if (y && m) {
         setCalendarMonth(new Date(y, m - 1, 1));
       }
+      const initMode = appointment.consultationMode === "Online" ? "Online" : "In-Clinic";
+      setRescheduleMode(initMode);
+      const matchedDoc = doctors.find((d) => d.id === appointment.doctorId);
+      const docFirstBranch = matchedDoc?.branchSchedules?.[0]?.branchName;
+      const initBranch =
+        appointment.branch && appointment.branch !== "Online"
+          ? appointment.branch
+          : docFirstBranch || "KPHB Branch";
+      setRescheduleBranch(initBranch);
       setShowCalendar(false);
       setSelectedDoctorId(appointment.doctorId || "");
       setSelectedSlot("");
@@ -356,8 +384,8 @@ export function RescheduleAppointmentModal({
   const availableDoctors = useMemo(() => {
     if (!appointment || !selectedDate) return [];
     const dayShort = getDayShortFromIso(selectedDate);
-    const mode = appointment.consultationMode === "Online" ? "Online" : "In-Clinic";
-    const targetBranch = normalizeBranchName(appointment.branch);
+    const mode = rescheduleMode;
+    const targetBranch = normalizeBranchName(rescheduleBranch);
 
     return doctors.filter((doc) => {
       const schedules = doc.branchSchedules || [];
@@ -373,19 +401,30 @@ export function RescheduleAppointmentModal({
       const matchedDay = (matchedBranch.availableDays || []).find((d) => d.day === dayShort);
       return Boolean(matchedDay && (matchedDay.slots || []).length > 0);
     });
-  }, [appointment, doctors, selectedDate]);
+  }, [appointment, doctors, selectedDate, rescheduleMode, rescheduleBranch]);
+
+  const displayedDoctors = useMemo(() => {
+    const pinnedId = selectedDoctorId || appointment?.doctorId || "";
+    if (!pinnedId || availableDoctors.some((d) => d.id === pinnedId)) {
+      return availableDoctors;
+    }
+    const pinnedDoc = doctors.find((d) => d.id === pinnedId);
+    return pinnedDoc ? [pinnedDoc, ...availableDoctors] : availableDoctors;
+  }, [availableDoctors, doctors, selectedDoctorId, appointment]);
 
   useEffect(() => {
-    if (availableDoctors.length === 0) return;
-    if (!availableDoctors.some((d) => d.id === selectedDoctorId)) {
+    if (!selectedDoctorId && availableDoctors.length > 0) {
       setSelectedDoctorId(availableDoctors[0].id);
       setSelectedSlot("");
     }
   }, [availableDoctors, selectedDoctorId]);
 
   const activeDoctor = useMemo(
-    () => availableDoctors.find((d) => d.id === selectedDoctorId) || null,
-    [availableDoctors, selectedDoctorId]
+    () =>
+      displayedDoctors.find((d) => d.id === selectedDoctorId) ||
+      doctors.find((d) => d.id === selectedDoctorId) ||
+      null,
+    [displayedDoctors, doctors, selectedDoctorId]
   );
 
   useEffect(() => {
@@ -395,8 +434,8 @@ export function RescheduleAppointmentModal({
     }
     let active = true;
     setSlotsLoading(true);
-    const mode = appointment.consultationMode === "Online" ? "Online" : "In-Clinic";
-    const branch = mode === "Online" ? "Online" : appointment.branch || "KPHB Branch";
+    const mode = rescheduleMode;
+    const branch = mode === "Online" ? "Online" : rescheduleBranch || "KPHB Branch";
     const qs = new URLSearchParams({
       branch,
       date: selectedDate,
@@ -419,7 +458,7 @@ export function RescheduleAppointmentModal({
     return () => {
       active = false;
     };
-  }, [appointment, selectedDate, selectedDoctorId]);
+  }, [appointment, selectedDate, selectedDoctorId, rescheduleMode, rescheduleBranch]);
 
   const handleConfirm = async () => {
     if (!appointment || !selectedDate || !selectedSlot) {
@@ -428,6 +467,8 @@ export function RescheduleAppointmentModal({
     }
     try {
       setSaving(true);
+      const targetBranch =
+        rescheduleMode === "Online" ? "Online" : rescheduleBranch || "KPHB Branch";
       const res = await patientFetch<any>("/patient-app/appointments", {
         method: "PATCH",
         body: JSON.stringify({
@@ -437,12 +478,14 @@ export function RescheduleAppointmentModal({
           timeSlot: selectedSlot,
           doctorId: activeDoctor?.id || appointment.doctorId,
           doctorName: activeDoctor?.name || appointment.doctorName,
+          consultationMode: rescheduleMode,
+          branch: targetBranch,
         }),
       });
       if (res?.success) {
         Alert.alert(
           "Rescheduled",
-          `Appointment moved to ${formatDDMMYYYY(selectedDate)} at ${selectedSlot}${activeDoctor ? ` with ${activeDoctor.name}` : ""}.`
+          `Appointment moved to ${formatDDMMYYYY(selectedDate)} at ${selectedSlot} (${rescheduleMode === "Online" ? "Online" : targetBranch})${activeDoctor ? ` with ${activeDoctor.name}` : ""}.`
         );
         onRescheduled();
         onClose();
@@ -464,12 +507,69 @@ export function RescheduleAppointmentModal({
           {appointment ? (
             <Text style={styles.modalSub}>
               {appointment.patientName} •{" "}
-              {appointment.consultationMode === "Online" ? "Online" : appointment.branch || "Clinic"}
+              {rescheduleMode === "Online" ? "Online" : rescheduleBranch || "Clinic"}
             </Text>
           ) : null}
 
           <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 440 }}>
             <View style={{ gap: 10 }}>
+              {/* Consultation Mode Selector */}
+              <Text style={styles.sectionLabel}>Consultation Mode</Text>
+              <View style={styles.modeRow}>
+                {(["In-Clinic", "Online"] as const).map((mode) => {
+                  const active = rescheduleMode === mode;
+                  return (
+                    <TouchableOpacity
+                      key={mode}
+                      style={[styles.modeChip, active && styles.modeChipActive]}
+                      onPress={() => {
+                        if (rescheduleMode !== mode) {
+                          setRescheduleMode(mode);
+                          setSelectedSlot("");
+                        }
+                      }}
+                    >
+                      <Text style={[styles.modeChipText, active && { color: "#ffffff" }]}>
+                        {mode === "In-Clinic" ? "In-Clinic (Offline)" : "Online"}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {rescheduleMode === "In-Clinic" ? (
+                <>
+                  <Text style={styles.sectionLabel}>Select Branch</Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 8 }}
+                  >
+                    {branches.map((branchNameOption) => {
+                      const active =
+                        normalizeBranchName(rescheduleBranch) ===
+                        normalizeBranchName(branchNameOption);
+                      return (
+                        <TouchableOpacity
+                          key={branchNameOption}
+                          style={[styles.branchChip, active && styles.branchChipActive]}
+                          onPress={() => {
+                            if (rescheduleBranch !== branchNameOption) {
+                              setRescheduleBranch(branchNameOption);
+                              setSelectedSlot("");
+                            }
+                          }}
+                        >
+                          <Text style={[styles.branchChipText, active && { color: "#ffffff" }]}>
+                            {branchNameOption}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              ) : null}
+
               {/* Calendar Date Picker */}
               <Text style={styles.sectionLabel}>Select Date</Text>
               <TouchableOpacity
@@ -565,7 +665,7 @@ export function RescheduleAppointmentModal({
 
               {/* Select Doctor */}
               <Text style={styles.sectionLabel}>Select Doctor</Text>
-              {availableDoctors.length === 0 ? (
+              {displayedDoctors.length === 0 ? (
                 <View style={styles.emptyBox}>
                   <Text style={styles.emptyText}>
                     No doctors available on {formatDDMMYYYY(selectedDate)}.
@@ -577,7 +677,7 @@ export function RescheduleAppointmentModal({
                   showsHorizontalScrollIndicator={false}
                   contentContainerStyle={styles.docChipsRow}
                 >
-                  {availableDoctors.map((doc) => {
+                  {displayedDoctors.map((doc) => {
                     const active = selectedDoctorId === doc.id;
                     return (
                       <TouchableOpacity
@@ -919,5 +1019,44 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     color: "#ffffff",
+  },
+  modeRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  modeChip: {
+    flex: 1,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: "center",
+  },
+  modeChipActive: {
+    backgroundColor: "#268ec8",
+    borderColor: "#268ec8",
+  },
+  modeChipText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#0f172a",
+  },
+  branchChip: {
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  branchChipActive: {
+    backgroundColor: "#0f172a",
+    borderColor: "#0f172a",
+  },
+  branchChipText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#334155",
   },
 });

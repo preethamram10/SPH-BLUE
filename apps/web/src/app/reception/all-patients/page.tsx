@@ -20,6 +20,14 @@ import {
   Loader2,
 } from "lucide-react";
 import { generateRegistrationId } from "@/utils/idGenerator";
+import {
+  PATIENT_SOURCE_OPTIONS,
+  SourceLogItem,
+  PhoneLogItem,
+  formatSourceRoleLabel,
+  isStaffSourceLocked,
+} from "@/utils/sourceLog";
+import ChangeMobileModal from "@/components/patient-history/ChangeMobileModal";
 
 type SessionTab = "TODAY" | "YESTERDAY" | "ALL";
 
@@ -28,7 +36,10 @@ interface Patient {
   mrn: string;
   name: string;
   phone: string;
+  phoneLogs?: PhoneLogItem[];
   source?: string;
+  sourceLogs?: SourceLogItem[];
+  sourceLockedForStaff?: boolean;
   subject?: string;
   lastVisit: string;
   totalVisits: number;
@@ -70,7 +81,7 @@ function formatLastVisitDate(lastVisit: string): string {
         return dateObj.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
       }
     }
-  } catch {}
+  } catch { }
   return lastVisit;
 }
 
@@ -78,6 +89,7 @@ export default function ReceptionAllPatientsPage() {
   const [session, setSession] = useState<SessionTab>("TODAY");
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [mobileModalPatient, setMobileModalPatient] = useState<Patient | null>(null);
   const [branchName, setBranchName] = useState("Spiritual Homeopathy Clinic");
 
   // Pagination states
@@ -125,7 +137,10 @@ export default function ReceptionAllPatientsPage() {
               mrn: p.regId || p.mrn || "SPH-GEN",
               name: p.name || p.patientName || "Unknown",
               phone: p.phone || p.phoneNumber || "",
+              phoneLogs: Array.isArray(p.phoneLogs) ? p.phoneLogs : [],
               source: p.source || p.marketingSource || "Walk-in",
+              sourceLogs: Array.isArray(p.sourceLogs) ? p.sourceLogs : [],
+              sourceLockedForStaff: Boolean(p.sourceLockedForStaff),
               subject: p.subject || p.diseases || "",
               lastVisit: p.lastVisitDate || p.lastVisit || "Registered",
               totalVisits: p.totalVisits || p.appointmentCount || 0,
@@ -170,7 +185,7 @@ export default function ReceptionAllPatientsPage() {
           if (data.success) {
             counts[tab] = data.totalCount || 0;
           }
-        } catch {}
+        } catch { }
       })
     );
     setSessionCounts(counts);
@@ -339,11 +354,10 @@ export default function ReceptionAllPatientsPage() {
               <button
                 type="button"
                 onClick={() => handleTabChange("TODAY")}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                  session === "TODAY"
-                    ? "bg-[#0284c7] text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
-                }`}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${session === "TODAY"
+                  ? "bg-[#0284c7] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                  }`}
               >
                 <Calendar className="w-3.5 h-3.5" />
                 <span>Today ({sessionCounts.TODAY})</span>
@@ -352,11 +366,10 @@ export default function ReceptionAllPatientsPage() {
               <button
                 type="button"
                 onClick={() => handleTabChange("YESTERDAY")}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                  session === "YESTERDAY"
-                    ? "bg-[#0284c7] text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
-                }`}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${session === "YESTERDAY"
+                  ? "bg-[#0284c7] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                  }`}
               >
                 <Clock className="w-3.5 h-3.5" />
                 <span>Yesterday ({sessionCounts.YESTERDAY})</span>
@@ -365,11 +378,10 @@ export default function ReceptionAllPatientsPage() {
               <button
                 type="button"
                 onClick={() => handleTabChange("ALL")}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                  session === "ALL"
-                    ? "bg-[#0284c7] text-white shadow-xs"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
-                }`}
+                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${session === "ALL"
+                  ? "bg-[#0284c7] text-white shadow-xs"
+                  : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
+                  }`}
               >
                 <Users className="w-3.5 h-3.5" />
                 <span>All Patients ({sessionCounts.ALL})</span>
@@ -432,10 +444,10 @@ export default function ReceptionAllPatientsPage() {
                           {searchQuery
                             ? `No records match "${searchQuery}".`
                             : session === "TODAY"
-                            ? "No patients registered today."
-                            : session === "YESTERDAY"
-                            ? "No patients registered yesterday."
-                            : "No patients registered in the directory yet."}
+                              ? "No patients registered today."
+                              : session === "YESTERDAY"
+                                ? "No patients registered yesterday."
+                                : "No patients registered in the directory yet."}
                         </p>
                       </td>
                     </tr>
@@ -460,75 +472,163 @@ export default function ReceptionAllPatientsPage() {
                               <p className="text-[11px] font-normal text-slate-500 truncate max-w-xs">{patient.subject}</p>
                             )}
                           </td>
-                          <td className="px-6 py-3.5 font-semibold text-slate-700">
-                            {cleanPhone ? `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : "No Mobile"}
+                          <td className="px-6 py-3.5 font-semibold text-slate-700 align-top">
+                            <div>
+                              {cleanPhone ? `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : "No Mobile"}
+                            </div>
+                            {Array.isArray(patient.phoneLogs) && patient.phoneLogs.length > 0 && (
+                              <div className="mt-1.5 space-y-1">
+                                {patient.phoneLogs.map((log) => (
+                                  <div
+                                    key={log.id}
+                                    className="text-[10px] leading-tight font-normal text-slate-500 bg-slate-50 border border-slate-200/70 rounded px-1.5 py-1"
+                                  >
+                                    <span className="font-bold text-slate-700">
+                                      {log.previousPhone} → {log.newPhone}
+                                    </span>{" "}
+                                    <span className="font-semibold text-[#0284c7]">
+                                      by {formatSourceRoleLabel(log.changedByRole)}
+                                    </span>
+                                    <div className="text-[9.5px] text-slate-400">
+                                      {log.displayDateTime}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
                           </td>
-                          <td className="px-6 py-3.5">
-                            <select
-                              value={patient.source || "Walk-in"}
-                              onChange={async (e) => {
-                                const nextSource = e.target.value;
-                                setPatients((prev) =>
-                                  prev.map((p) =>
-                                    p.id === patient.id
-                                      ? { ...p, source: nextSource }
-                                      : p
-                                  )
-                                );
-                                try {
-                                  await fetch("/api/reception/appointments", {
-                                    method: "PATCH",
-                                    headers: { "Content-Type": "application/json" },
-                                    body: JSON.stringify({
-                                      action: "UPDATE_SOURCE",
-                                      regId: (patient as any).regId || patient.id,
-                                      phone: patient.phone,
-                                      patientName: patient.name,
-                                      source: nextSource,
-                                    }),
-                                  });
-                                } catch {}
-                              }}
-                              className="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-800 border border-slate-200 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
-                            >
-                              {[
-                                "Old Patient",
-                                "Referral",
-                                "Google",
-                                "Google Search",
-                                "Youtube",
-                                "Walk-in",
-                                "Practo",
-                                "Facebook",
-                                "Instagram",
-                                "Patient App",
-                                "Friend / Family",
-                                "Clinic Banner",
-                                "Other",
-                                ...(patient.source &&
-                                ![
-                                  "Old Patient",
-                                  "Referral",
-                                  "Google",
-                                  "Google Search",
-                                  "Youtube",
-                                  "Walk-in",
-                                  "Practo",
-                                  "Facebook",
-                                  "Instagram",
-                                  "Patient App",
-                                  "Friend / Family",
-                                  "Clinic Banner",
-                                  "Other",
-                                ].includes(patient.source)
-                                  ? [patient.source]
-                                  : []),
-                              ].map((src) => (
-                                <option key={src} value={src}>
-                                  {src}
-                                </option>
-                              ))}
-                            </select>
+                          <td className="px-6 py-3.5 align-top">
+                            {(() => {
+                              const locked = isStaffSourceLocked(patient);
+                              const logs = patient.sourceLogs || [];
+                              return (
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <select
+                                      value={patient.source || "Walk-in"}
+                                      disabled={locked}
+                                      title={
+                                        locked
+                                          ? "Locked: Source can only be changed once by Reception/HR. Contact Admin."
+                                          : "Change patient source (1-time allowed for Reception/HR)"
+                                      }
+                                      onChange={async (e) => {
+                                        const prevSource = patient.source || "Walk-in";
+                                        const nextSource = e.target.value;
+                                        if (nextSource === prevSource) return;
+                                        setPatients((prev) =>
+                                          prev.map((p) =>
+                                            p.id === patient.id
+                                              ? { ...p, source: nextSource }
+                                              : p
+                                          )
+                                        );
+                                        try {
+                                          const staffRole =
+                                            (typeof window !== "undefined" &&
+                                              localStorage.getItem("staff_role")) ||
+                                            "RECEPTION";
+                                          const staffName =
+                                            (typeof window !== "undefined" &&
+                                              localStorage.getItem("staff_name")) ||
+                                            undefined;
+                                          const res = await fetch("/api/reception/appointments", {
+                                            method: "PATCH",
+                                            headers: { "Content-Type": "application/json" },
+                                            body: JSON.stringify({
+                                              action: "UPDATE_SOURCE",
+                                              regId: (patient as any).regId || patient.id,
+                                              phone: patient.phone,
+                                              patientName: patient.name,
+                                              source: nextSource,
+                                              changedByRole: staffRole,
+                                              changedByName: staffName,
+                                            }),
+                                          });
+                                          const data = await res.json();
+                                          if (!res.ok || !data.success) {
+                                            setPatients((prev) =>
+                                              prev.map((p) =>
+                                                p.id === patient.id
+                                                  ? {
+                                                      ...p,
+                                                      source: prevSource,
+                                                      sourceLogs: data.sourceLogs || p.sourceLogs,
+                                                      sourceLockedForStaff: Boolean(
+                                                        data.locked || data.sourceLockedForStaff
+                                                      ),
+                                                    }
+                                                  : p
+                                              )
+                                            );
+                                            if (data?.error) alert(data.error);
+                                          } else {
+                                            setPatients((prev) =>
+                                              prev.map((p) =>
+                                                p.id === patient.id
+                                                  ? {
+                                                      ...p,
+                                                      source: nextSource,
+                                                      sourceLogs: Array.isArray(data.sourceLogs)
+                                                        ? data.sourceLogs
+                                                        : p.sourceLogs,
+                                                      sourceLockedForStaff: Boolean(
+                                                        data.sourceLockedForStaff
+                                                      ),
+                                                    }
+                                                  : p
+                                              )
+                                            );
+                                          }
+                                        } catch { }
+                                      }}
+                                      className={`px-2 py-1 rounded-lg text-[11px] font-bold border focus:outline-none focus:ring-2 focus:ring-sky-500 ${
+                                        locked
+                                          ? "bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed opacity-80"
+                                          : "bg-slate-100 text-slate-800 border-slate-200 cursor-pointer"
+                                      }`}
+                                    >
+                                      {[
+                                        ...PATIENT_SOURCE_OPTIONS,
+                                        ...(patient.source &&
+                                        !PATIENT_SOURCE_OPTIONS.includes(patient.source)
+                                          ? [patient.source]
+                                          : []),
+                                      ].map((src) => (
+                                        <option key={src} value={src}>
+                                          {src}
+                                        </option>
+                                      ))}
+                                    </select>
+                                    {locked && (
+                                      <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[9.5px] font-bold text-amber-700 whitespace-nowrap">
+                                        Locked
+                                      </span>
+                                    )}
+                                  </div>
+                                  {logs.length > 0 && (
+                                    <div className="space-y-1">
+                                      {logs.map((log) => (
+                                        <div
+                                          key={log.id}
+                                          className="text-[10px] leading-tight text-slate-500 bg-slate-50 border border-slate-200/70 rounded px-1.5 py-1"
+                                        >
+                                          <span className="font-bold text-slate-700">
+                                            {log.previousSource} → {log.newSource}
+                                          </span>{" "}
+                                          <span className="font-semibold text-[#0284c7]">
+                                            by {formatSourceRoleLabel(log.changedByRole)}
+                                          </span>
+                                          <div className="text-[9.5px] text-slate-400">
+                                            {log.displayDateTime}
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="px-6 py-3.5 text-slate-500 font-medium">{formatLastVisitDate(patient.lastVisit)}</td>
                           <td className="px-6 py-3.5 text-center font-bold text-slate-800">
@@ -541,7 +641,16 @@ export default function ReceptionAllPatientsPage() {
                             )}
                           </td>
                           <td className="px-6 py-3.5 text-right">
-                            <div className="flex items-center justify-end">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setMobileModalPatient(patient)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition-colors shadow-2xs cursor-pointer"
+                                title="Change Mobile Number (Disconnects old number, keeps same Patient ID)"
+                              >
+                                <Phone className="w-3 h-3 text-[#0284c7]" />
+                                <span>Change Mobile</span>
+                              </button>
                               <Link
                                 href={historyUrl}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#0284c7] font-bold text-xs transition-colors shadow-2xs"
@@ -574,11 +683,10 @@ export default function ReceptionAllPatientsPage() {
                     type="button"
                     onClick={handlePrevPage}
                     disabled={currentPage <= 1 || isLoading}
-                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors shadow-2xs ${
-                      currentPage <= 1 || isLoading
-                        ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
-                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
-                    }`}
+                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors shadow-2xs ${currentPage <= 1 || isLoading
+                      ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
+                      }`}
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                     <span>Prev</span>
@@ -593,11 +701,10 @@ export default function ReceptionAllPatientsPage() {
                           type="button"
                           onClick={() => handlePageSelect(p)}
                           disabled={isLoading}
-                          className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                            isActive
-                              ? "bg-[#0284c7] text-white shadow-xs"
-                              : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
-                          }`}
+                          className={`w-7 h-7 rounded-lg text-xs font-bold transition-all cursor-pointer ${isActive
+                            ? "bg-[#0284c7] text-white shadow-xs"
+                            : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"
+                            }`}
                         >
                           {p}
                         </button>
@@ -609,11 +716,10 @@ export default function ReceptionAllPatientsPage() {
                     type="button"
                     onClick={handleNextPage}
                     disabled={currentPage >= totalPages || isLoading}
-                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors shadow-2xs ${
-                      currentPage >= totalPages || isLoading
-                        ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
-                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
-                    }`}
+                    className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors shadow-2xs ${currentPage >= totalPages || isLoading
+                      ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50 cursor-pointer"
+                      }`}
                   >
                     <span>Next</span>
                     <ChevronRight className="w-3.5 h-3.5" />
@@ -706,6 +812,24 @@ export default function ReceptionAllPatientsPage() {
           </div>
         </div>
       )}
+
+      <ChangeMobileModal
+        isOpen={mobileModalPatient !== null}
+        regId={mobileModalPatient?.mrn || mobileModalPatient?.id || ""}
+        patientName={mobileModalPatient?.name || "Patient"}
+        currentPhone={mobileModalPatient?.phone || ""}
+        onClose={() => setMobileModalPatient(null)}
+        onSuccess={(newPhone, phoneLogs) => {
+          const targetId = mobileModalPatient?.id;
+          setPatients((prev) =>
+            prev.map((p) =>
+              p.id === targetId
+                ? { ...p, phone: newPhone, phoneLogs: phoneLogs || p.phoneLogs }
+                : p
+            )
+          );
+        }}
+      />
     </div>
   );
 }

@@ -354,7 +354,7 @@ export default function ReceptionFollowUpsScreen() {
         }
       }
 
-      let url = `/reception/follow-ups?period=${periodFilter}&branch=${encodeURIComponent(branchName)}`;
+      let url = `/reception/follow-ups?period=${periodFilter}&branch=${encodeURIComponent(branchName)}&export=true`;
       if (periodFilter === "month" && selectedMonth) {
         url += `&selectedMonth=${encodeURIComponent(selectedMonth)}`;
       } else if (periodFilter === "range" && startDate && endDate) {

@@ -129,6 +129,9 @@ export async function GET(req: NextRequest) {
         diseases: patient?.diseases || patient?.subject || latestAppointment?.diseases || latestAppointment?.diagnosisNotes || "",
         subject: patient?.subject || patient?.diseases || latestAppointment?.diseases || latestAppointment?.diagnosisNotes || "",
         source: patient?.source || patient?.marketingSource || latestAppointment?.marketingSource || "Old Patient",
+        sourceLogs: patient?.sourceLogs || [],
+        sourceLockedForStaff: Boolean(patient?.sourceLockedForStaff),
+        phoneLogs: patient?.phoneLogs || [],
       },
       siblingProfiles,
       stats: {

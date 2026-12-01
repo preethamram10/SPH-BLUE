@@ -2,11 +2,19 @@ import React, { memo } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { normalizeDateStr } from "../../utils/dateUtils";
+import {
+  formatMobileSourceRole,
+  isMobileStaffSourceLocked,
+  MobileSourceLogItem,
+} from "./SourcePickerModal";
+import { MobilePhoneLogItem } from "./ChangeMobileModal";
 
 export interface PatientCardProps {
   item: any;
   branchName: string;
   onHistoryRx: (patient: any) => void;
+  onChangeSource?: (patient: any) => void;
+  onMorePress?: (patient: any) => void;
   onCall?: (phone: string) => void;
   onWhatsApp?: (phone: string, name: string) => void;
 }
@@ -15,6 +23,8 @@ export const PatientCard = memo(function PatientCard({
   item,
   branchName,
   onHistoryRx,
+  onChangeSource,
+  onMorePress,
 }: PatientCardProps) {
   const name = item.name || item.patientName || "Unknown";
   const regId = item.regId || item.registrationId || "ID: N/A";
@@ -91,10 +101,45 @@ export const PatientCard = memo(function PatientCard({
           </View>
           <View style={styles.idSourceRow}>
             <Text style={styles.regIdText}>ID: {regId}</Text>
-            <View style={styles.sourceBadge}>
-              <Text style={styles.sourceBadgeText}>{source}</Text>
-            </View>
+            {(() => {
+              const sourceLogs: MobileSourceLogItem[] = Array.isArray(item.sourceLogs)
+                ? item.sourceLogs
+                : [];
+              const locked = isMobileStaffSourceLocked({
+                sourceLockedForStaff: item.sourceLockedForStaff,
+                sourceLogs,
+              });
+              const canEdit = Boolean(onChangeSource) && !locked;
+              return (
+                <TouchableOpacity
+                  disabled={!canEdit}
+                  onPress={() => onChangeSource?.(item)}
+                  activeOpacity={0.7}
+                  style={[
+                    styles.sourceBadge,
+                    canEdit && styles.sourceBadgeEditable,
+                    locked && styles.sourceBadgeLocked,
+                  ]}
+                >
+                  <Text style={styles.sourceBadgeText}>{source}</Text>
+                  {locked ? (
+                    <Ionicons name="lock-closed" size={9} color="#b45309" />
+                  ) : canEdit ? (
+                    <Ionicons name="pencil" size={9} color="#0284c7" />
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })()}
           </View>
+          {Array.isArray(item.sourceLogs) && item.sourceLogs.length > 0 ? (
+            <View style={styles.sourceLogsWrap}>
+              {item.sourceLogs.map((log: MobileSourceLogItem) => (
+                <Text key={log.id} style={styles.sourceLogText}>
+                  {log.previousSource} → {log.newSource} • by {formatMobileSourceRole(log.changedByRole)} • {log.displayDateTime}
+                </Text>
+              ))}
+            </View>
+          ) : null}
           {subject ? (
             <Text style={styles.subjectText} numberOfLines={1}>
               Subject: {subject}
@@ -102,15 +147,27 @@ export const PatientCard = memo(function PatientCard({
           ) : null}
         </View>
 
-        {/* Visits badge */}
-        {totalVisits > 0 && (
-          <View style={styles.visitsBadge}>
-            <Ionicons name="repeat" size={11} color="#0284c7" />
-            <Text style={styles.visitsText}>
-              {totalVisits} {totalVisits === 1 ? "Visit" : "Visits"}
-            </Text>
-          </View>
-        )}
+        {/* Visits badge + 3-dots menu */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {totalVisits > 0 && (
+            <View style={styles.visitsBadge}>
+              <Ionicons name="repeat" size={11} color="#0284c7" />
+              <Text style={styles.visitsText}>
+                {totalVisits} {totalVisits === 1 ? "Visit" : "Visits"}
+              </Text>
+            </View>
+          )}
+          {onMorePress ? (
+            <TouchableOpacity
+              onPress={() => onMorePress(item)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={styles.moreBtn}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="ellipsis-vertical" size={16} color="#475569" />
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
 
       {/* Branch & Date */}
@@ -157,6 +214,15 @@ export const PatientCard = memo(function PatientCard({
           </TouchableOpacity>
         </View>
       </View>
+      {Array.isArray(item.phoneLogs) && item.phoneLogs.length > 0 ? (
+        <View style={styles.sourceLogsWrap}>
+          {item.phoneLogs.map((log: MobilePhoneLogItem) => (
+            <Text key={log.id} style={styles.sourceLogText}>
+              {log.previousPhone} → {log.newPhone} • by {formatMobileSourceRole(log.changedByRole)} • {log.displayDateTime}
+            </Text>
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 });
@@ -221,15 +287,41 @@ const styles = StyleSheet.create({
     color: "#64748b",
   },
   sourceBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     backgroundColor: "#f1f5f9",
     paddingHorizontal: 6,
-    paddingVertical: 1,
+    paddingVertical: 2,
     borderRadius: 4,
+  },
+  sourceBadgeEditable: {
+    backgroundColor: "#f0f9ff",
+    borderWidth: 1,
+    borderColor: "#bae6fd",
+  },
+  sourceBadgeLocked: {
+    backgroundColor: "#fffbeb",
+    borderWidth: 1,
+    borderColor: "#fde68a",
   },
   sourceBadgeText: {
     fontSize: 9.5,
     fontWeight: "700",
     color: "#475569",
+  },
+  sourceLogsWrap: {
+    marginTop: 4,
+    gap: 2,
+  },
+  sourceLogText: {
+    fontSize: 9.5,
+    fontWeight: "600",
+    color: "#64748b",
+    backgroundColor: "#f8fafc",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 4,
   },
   subjectText: {
     fontSize: 11,
@@ -296,6 +388,16 @@ const styles = StyleSheet.create({
     backgroundColor: "#f0f9ff",
     borderWidth: 1,
     borderColor: "#bae6fd",
+  },
+  moreBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
   },
   historyBtnText: {
     fontSize: 11,

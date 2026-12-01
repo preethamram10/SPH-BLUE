@@ -27,6 +27,8 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE",
         "READ_MEDIA_IMAGES"
@@ -54,6 +56,12 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Spiritual Homeo Staff to access your precise GPS location for attendance punch-in and punch-out."
+        }
+      ],
       [
         "expo-build-properties",
         {

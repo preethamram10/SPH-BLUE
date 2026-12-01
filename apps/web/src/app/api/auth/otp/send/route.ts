@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { issueOtpForPhone } from "@/lib/otpStore";
+import { issueOtpForPhone, TEMP_TEST_OTP_ENABLED } from "@/lib/otpStore";
 import { sendOtpSms } from "@/lib/sms";
 
 export async function POST(req: NextRequest) {
@@ -19,9 +19,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const smsResult = await sendOtpSms(phone, issued.otp);
-    if (!smsResult.ok) {
-      console.warn("[OTP Send] SMS gateway response:", smsResult);
+    if (!TEMP_TEST_OTP_ENABLED) {
+      const smsResult = await sendOtpSms(phone, issued.otp);
+      if (!smsResult.ok) {
+        console.warn("[OTP Send] SMS gateway response:", smsResult);
+      }
     }
 
     return NextResponse.json({

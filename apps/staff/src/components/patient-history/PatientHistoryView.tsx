@@ -19,11 +19,18 @@ import { Image as ExpoImage } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system";
 import { safeLaunchCamera, safeLaunchImageLibrary } from "../../utils/cameraPermissions";
-import { apiFetch } from "../../services/auth";
+import { apiFetch, getUserRole } from "../../services/auth";
 import { resolvePrescriptionImageUrl } from "../patient-file/PatientFileView";
 import { PrescriptionViewerModal } from "../patient-file/PrescriptionViewerModal";
 import { AppointmentPaymentModal } from "../payment/AppointmentPaymentModal";
 import { saveActiveRoute, clearActiveRoute } from "../../services/appSession";
+import {
+  SourcePickerModal,
+  formatMobileSourceRole,
+  isMobileStaffSourceLocked,
+  MobileSourceLogItem,
+} from "../reception/SourcePickerModal";
+import { PatientMenuAndMobileModal, MobilePhoneLogItem } from "../reception/ChangeMobileModal";
 
 interface PatientHistoryViewProps {
   role: "DOCTOR" | "RECEPTION";
@@ -49,6 +56,21 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isSourceModalOpen, setIsSourceModalOpen] = useState(false);
+  const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
+  const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
+  const [loggedInRole, setLoggedInRole] = useState<"RECEPTION" | "HR" | "ADMIN">("RECEPTION");
+
+  useEffect(() => {
+    getUserRole()
+      .then((storedRole) => {
+        const r = String(storedRole || "").toUpperCase();
+        if (r === "ADMIN" || r === "SUPER_ADMIN") setLoggedInRole("ADMIN");
+        else if (r === "HR") setLoggedInRole("HR");
+        else setLoggedInRole("RECEPTION");
+      })
+      .catch(() => {});
+  }, []);
 
   // Data states
   const [patient, setPatient] = useState<any>({
@@ -105,6 +127,9 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
             diseases: res.patient.diseases || res.patient.subject || "",
             subject: res.patient.subject || res.patient.diseases || "",
             source: res.patient.source || res.patient.marketingSource || "Old Patient",
+            sourceLogs: Array.isArray(res.patient.sourceLogs) ? res.patient.sourceLogs : [],
+            sourceLockedForStaff: Boolean(res.patient.sourceLockedForStaff),
+            phoneLogs: Array.isArray(res.patient.phoneLogs) ? res.patient.phoneLogs : [],
           });
           setCurrentPatientId(res.patient.regId || lookupId);
         }
@@ -519,23 +544,91 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
             </View>
 
             <View style={styles.infoBlockItem}>
-              <Text style={styles.infoBlockLabel}>MOBILE NUMBER</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <Text style={styles.infoBlockLabel}>MOBILE NUMBER</Text>
+                {role !== "DOCTOR" ? (
+                  <TouchableOpacity
+                    onPress={() => setIsMoreMenuOpen(true)}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <Ionicons name="ellipsis-vertical" size={14} color="#0284c7" />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
               <View style={styles.infoBlockValRow}>
                 <Ionicons name="call-outline" size={13} color="#0284c7" />
                 <Text style={styles.infoBlockValText} numberOfLines={1}>
                   {cleanPhone ? `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : "No Mobile"}
                 </Text>
               </View>
+              {Array.isArray(patient.phoneLogs) && patient.phoneLogs.length > 0 ? (
+                <View style={{ marginTop: 4, gap: 2 }}>
+                  {patient.phoneLogs.map((log: MobilePhoneLogItem) => (
+                    <Text
+                      key={log.id}
+                      style={{ fontSize: 9.5, color: "#64748b", fontWeight: "600" }}
+                    >
+                      {log.previousPhone} → {log.newPhone} • by{" "}
+                      {formatMobileSourceRole(log.changedByRole)} • {log.displayDateTime}
+                    </Text>
+                  ))}
+                </View>
+              ) : null}
             </View>
 
             <View style={styles.infoBlockItem}>
               <Text style={styles.infoBlockLabel}>PATIENT SOURCE</Text>
-              <View style={styles.infoBlockValRow}>
-                <Ionicons name="people-outline" size={13} color="#7c3aed" />
-                <Text style={[styles.infoBlockValText, { color: "#7c3aed", fontWeight: "800" }]} numberOfLines={1}>
-                  {patient.source || "Old Patient"}
-                </Text>
-              </View>
+              {(() => {
+                const logs: MobileSourceLogItem[] = Array.isArray(patient.sourceLogs)
+                  ? patient.sourceLogs
+                  : [];
+                const locked =
+                  loggedInRole !== "ADMIN" &&
+                  isMobileStaffSourceLocked({
+                    sourceLockedForStaff: patient.sourceLockedForStaff,
+                    sourceLogs: logs,
+                  });
+                const canEdit = role !== "DOCTOR" && !locked;
+                return (
+                  <View>
+                    <TouchableOpacity
+                      disabled={!canEdit}
+                      onPress={() => setIsSourceModalOpen(true)}
+                      activeOpacity={0.7}
+                      style={styles.infoBlockValRow}
+                    >
+                      <Ionicons name="people-outline" size={13} color="#7c3aed" />
+                      <Text
+                        style={[
+                          styles.infoBlockValText,
+                          { color: locked ? "#64748b" : "#7c3aed", fontWeight: "800" },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {patient.source || "Old Patient"}
+                      </Text>
+                      {locked ? (
+                        <Ionicons name="lock-closed" size={11} color="#b45309" />
+                      ) : canEdit ? (
+                        <Ionicons name="pencil" size={11} color="#7c3aed" />
+                      ) : null}
+                    </TouchableOpacity>
+                    {logs.length > 0 ? (
+                      <View style={{ marginTop: 4, gap: 2 }}>
+                        {logs.map((log) => (
+                          <Text
+                            key={log.id}
+                            style={{ fontSize: 9.5, color: "#64748b", fontWeight: "600" }}
+                          >
+                            {log.previousSource} → {log.newSource} • by{" "}
+                            {formatMobileSourceRole(log.changedByRole)} • {log.displayDateTime}
+                          </Text>
+                        ))}
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })()}
             </View>
           </View>
         </View>
@@ -1086,6 +1179,43 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
       />
       {/* Optional Bottom Navigation */}
       {bottomNav}
+
+      <SourcePickerModal
+        visible={isSourceModalOpen}
+        patientName={patient.name || "Patient"}
+        regId={patient.regId || currentPatientId}
+        phone={patient.phone || ""}
+        currentSource={patient.source || "Old Patient"}
+        roleOverride={loggedInRole}
+        onClose={() => setIsSourceModalOpen(false)}
+        onSuccess={(next) => {
+          setPatient((prev: any) => ({
+            ...prev,
+            source: next.source,
+            sourceLogs: next.sourceLogs || prev.sourceLogs,
+            sourceLockedForStaff: Boolean(next.sourceLockedForStaff),
+          }));
+        }}
+      />
+
+      <PatientMenuAndMobileModal
+        menuVisible={isMoreMenuOpen}
+        mobileModalVisible={isMobileModalOpen}
+        regId={patient.regId || currentPatientId}
+        patientName={patient.name || "Patient"}
+        currentPhone={patient.phone || ""}
+        roleOverride={loggedInRole}
+        onCloseMenu={() => setIsMoreMenuOpen(false)}
+        onOpenMobileModal={() => setIsMobileModalOpen(true)}
+        onCloseMobileModal={() => setIsMobileModalOpen(false)}
+        onSuccess={(newPhone, phoneLogs) => {
+          setPatient((prev: any) => ({
+            ...prev,
+            phone: newPhone,
+            phoneLogs: phoneLogs || prev.phoneLogs,
+          }));
+        }}
+      />
     </SafeAreaView>
   );
 };

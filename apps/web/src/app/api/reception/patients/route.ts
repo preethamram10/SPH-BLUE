@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { patientService, appointmentService, normalizeDateStr, registrationSequenceService } from "@spiritualhomeo/database";
 
-/** Returns YYYY-MM-DD for a given Date (local zone of the server) */
+/** Returns YYYY-MM-DD in IST (Asia/Kolkata) for a given Date */
 function toDateStr(d: Date): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  const ist = new Date(d.getTime() + 5.5 * 60 * 60 * 1000);
+  return ist.toISOString().slice(0, 10);
+}
+
+/** Converts a patient's createdAt timestamp into an IST YYYY-MM-DD date string */
+function createdAtISTDateStr(createdAt?: string): string {
+  if (!createdAt) return "";
+  const parsed = new Date(createdAt);
+  if (!isNaN(parsed.getTime())) return toDateStr(parsed);
+  return normalizeDateStr(createdAt.slice(0, 10));
 }
 
 export async function GET(req: NextRequest) {
@@ -41,21 +47,36 @@ export async function GET(req: NextRequest) {
       yesterday.setDate(now.getDate() - 1);
       const yesterdayStr = toDateStr(yesterday);
 
-      const [todayAppts, yesterdayAppts] = await Promise.all([
-        appointmentService.getAppointments(branch, todayStr, undefined, false, false),
-        appointmentService.getAppointments(branch, yesterdayStr, undefined, false, false),
-      ]);
+      const branchAppts = await appointmentService.getAppointments(branch, undefined, undefined, false, false);
+      const anyApptRegs = new Set<string>();
+      const todayRegs = new Set<string>();
+      const yesterdayRegs = new Set<string>();
 
-      const todayRegs = new Set(todayAppts.map((a) => (a.registrationId || "").trim().toUpperCase()).filter(Boolean));
-      const yesterdayRegs = new Set(yesterdayAppts.map((a) => (a.registrationId || "").trim().toUpperCase()).filter(Boolean));
+      for (const a of branchAppts) {
+        const key = (a.registrationId || "").trim().toUpperCase();
+        if (!key) continue;
+        anyApptRegs.add(key);
+        const apptDate = normalizeDateStr(a.appointmentDate);
+        if (apptDate === todayStr) todayRegs.add(key);
+        if (apptDate === yesterdayStr) yesterdayRegs.add(key);
+      }
 
       const isTodayPatient = (p: any) => {
-        const pCreated = p.createdAt ? normalizeDateStr(p.createdAt.slice(0, 10)) : "";
-        return pCreated === todayStr || todayRegs.has((p.regId || "").trim().toUpperCase());
+        const key = (p.regId || "").trim().toUpperCase();
+        if (todayRegs.has(key)) return true;
+        // Only fall back to registration date if the patient has no appointments (e.g. future bookings wait for their booked date)
+        if (!anyApptRegs.has(key)) {
+          return createdAtISTDateStr(p.createdAt) === todayStr;
+        }
+        return false;
       };
       const isYesterdayPatient = (p: any) => {
-        const pCreated = p.createdAt ? normalizeDateStr(p.createdAt.slice(0, 10)) : "";
-        return pCreated === yesterdayStr || yesterdayRegs.has((p.regId || "").trim().toUpperCase());
+        const key = (p.regId || "").trim().toUpperCase();
+        if (yesterdayRegs.has(key)) return true;
+        if (!anyApptRegs.has(key)) {
+          return createdAtISTDateStr(p.createdAt) === yesterdayStr;
+        }
+        return false;
       };
 
       const todayCount = allPatients.filter(isTodayPatient).length;
@@ -92,14 +113,27 @@ export async function GET(req: NextRequest) {
       }
       const targetDateStr = toDateStr(targetDate);
 
-      // Get all appointments for this branch on the target date (undecorated, fast)
-      const appts = await appointmentService.getAppointments(branch, targetDateStr, undefined, false, false);
-      const regIdsWithAppt = new Set(appts.map((a) => (a.registrationId || "").trim().toUpperCase()).filter(Boolean));
+      // Get all branch appointments (undecorated, fast) so future-booked patients only appear on their booked date
+      const branchAppts = await appointmentService.getAppointments(branch, undefined, undefined, false, false);
+      const anyApptRegs = new Set<string>();
+      const regIdsWithAppt = new Set<string>();
+      for (const a of branchAppts) {
+        const key = (a.registrationId || "").trim().toUpperCase();
+        if (!key) continue;
+        anyApptRegs.add(key);
+        if (normalizeDateStr(a.appointmentDate) === targetDateStr) {
+          regIdsWithAppt.add(key);
+        }
+      }
 
-      // Keep patients who had an appointment on that day OR were created on that day
+      // Keep patients who have an appointment on targetDateStr, or unscheduled walk-ins created on targetDateStr
       all = all.filter((p) => {
-        const pCreated = p.createdAt ? normalizeDateStr(p.createdAt.slice(0, 10)) : "";
-        return pCreated === targetDateStr || regIdsWithAppt.has((p.regId || "").trim().toUpperCase());
+        const key = (p.regId || "").trim().toUpperCase();
+        if (regIdsWithAppt.has(key)) return true;
+        if (!anyApptRegs.has(key)) {
+          return createdAtISTDateStr(p.createdAt) === targetDateStr;
+        }
+        return false;
       });
     }
 

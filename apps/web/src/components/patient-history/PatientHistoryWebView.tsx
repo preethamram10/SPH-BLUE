@@ -34,6 +34,12 @@ import Link from "next/link";
 import FeeCheckoutAndInvoiceModal from "@/components/payment/FeeCheckoutAndInvoiceModal";
 import { ZoomableImageViewer } from "@/components/ui/ZoomableImageViewer";
 import { ImageCropModal } from "@/components/ui/ImageCropModal";
+import {
+  PATIENT_SOURCE_OPTIONS,
+  formatSourceRoleLabel,
+  isStaffSourceLocked,
+} from "@/utils/sourceLog";
+import ChangeMobileModal from "@/components/patient-history/ChangeMobileModal";
 
 const resolvePrescriptionImageUrl = (url: string) => {
   if (!url) return "";
@@ -82,6 +88,7 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
   const [isSortNewest, setIsSortNewest] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [isChangeMobileOpen, setIsChangeMobileOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   // Data states
@@ -143,6 +150,9 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
               diseases: data.patient.diseases || data.patient.subject || "",
               subject: data.patient.subject || data.patient.diseases || "",
               source: data.patient.source || data.patient.marketingSource || "Old Patient",
+              sourceLogs: Array.isArray(data.patient.sourceLogs) ? data.patient.sourceLogs : [],
+              sourceLockedForStaff: Boolean(data.patient.sourceLockedForStaff),
+              phoneLogs: Array.isArray(data.patient.phoneLogs) ? data.patient.phoneLogs : [],
             });
             setCurrentPatientId(data.patient.regId || lookupId);
           }
@@ -625,80 +635,156 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
               </div>
 
               <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
-                <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">
-                  MOBILE NUMBER
-                </span>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-[10px] font-black uppercase text-slate-400">
+                    MOBILE NUMBER
+                  </span>
+                  {role !== "DOCTOR" && (
+                    <button
+                      type="button"
+                      onClick={() => setIsChangeMobileOpen(true)}
+                      className="text-[10px] font-extrabold text-[#0284c7] hover:underline cursor-pointer"
+                    >
+                      Change
+                    </button>
+                  )}
+                </div>
                 <div className="flex items-center gap-1.5 font-bold text-slate-800 font-mono">
                   <Phone className="w-4 h-4 text-sky-600 shrink-0" />
                   <span>{cleanPhone ? `+91 ${cleanPhone.slice(0, 5)} ${cleanPhone.slice(5)}` : "No Mobile"}</span>
                 </div>
+                {Array.isArray(patient.phoneLogs) && patient.phoneLogs.length > 0 && (
+                  <div className="mt-1.5 space-y-1">
+                    {patient.phoneLogs.map((log: any) => (
+                      <div
+                        key={log.id}
+                        className="text-[10px] leading-tight text-slate-500 bg-white border border-slate-200/70 rounded px-1.5 py-1"
+                      >
+                        <span className="font-bold text-slate-700">
+                          {log.previousPhone} → {log.newPhone}
+                        </span>{" "}
+                        <span className="font-semibold text-[#0284c7]">
+                          by {formatSourceRoleLabel(log.changedByRole)}
+                        </span>{" "}
+                        <span className="text-slate-400">({log.displayDateTime})</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/70">
                 <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">
                   PATIENT SOURCE
                 </span>
-                <div className="flex items-center gap-1.5 font-bold text-slate-800">
-                  <Users className="w-4 h-4 text-purple-600 shrink-0" />
-                  <select
-                    value={patient.source || "Old Patient"}
-                    onChange={async (e) => {
-                      const nextSource = e.target.value;
-                      setPatient((prev: any) => ({ ...prev, source: nextSource }));
-                      try {
-                        await fetch("/api/reception/appointments", {
-                          method: "PATCH",
-                          headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({
-                            action: "UPDATE_SOURCE",
-                            regId: patient.regId,
-                            phone: patient.phone,
-                            patientName: patient.name,
-                            source: nextSource,
-                          }),
-                        });
-                      } catch {}
-                    }}
-                    className="rounded-lg px-2 py-1 text-[11px] font-extrabold bg-purple-50 text-purple-800 border border-purple-200 focus:outline-none focus:ring-2 focus:ring-purple-400 cursor-pointer"
-                  >
-                    {[
-                      "Old Patient",
-                      "Referral",
-                      "Google",
-                      "Google Search",
-                      "Youtube",
-                      "Walk-in",
-                      "Practo",
-                      "Facebook",
-                      "Instagram",
-                      "Patient App",
-                      "Friend / Family",
-                      "Clinic Banner",
-                      "Other",
-                      ...(patient.source &&
-                      ![
-                        "Old Patient",
-                        "Referral",
-                        "Google",
-                        "Google Search",
-                        "Youtube",
-                        "Walk-in",
-                        "Practo",
-                        "Facebook",
-                        "Instagram",
-                        "Patient App",
-                        "Friend / Family",
-                        "Clinic Banner",
-                        "Other",
-                      ].includes(patient.source)
-                        ? [patient.source]
-                        : []),
-                    ].map((src) => (
-                      <option key={src} value={src}>
-                        {src}
-                      </option>
-                    ))}
-                  </select>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-800">
+                    <Users className="w-4 h-4 text-purple-600 shrink-0" />
+                    {(() => {
+                      const staffRole =
+                        role === "ADMIN"
+                          ? "ADMIN"
+                          : typeof window !== "undefined" &&
+                              localStorage.getItem("staff_role")?.toUpperCase() === "HR"
+                            ? "HR"
+                            : "RECEPTION";
+                      const locked = staffRole !== "ADMIN" && isStaffSourceLocked(patient);
+                      return (
+                        <>
+                          <select
+                            value={patient.source || "Old Patient"}
+                            disabled={locked}
+                            onChange={async (e) => {
+                              const prevSource = patient.source || "Old Patient";
+                              const nextSource = e.target.value;
+                              if (nextSource === prevSource) return;
+                              setPatient((prev: any) => ({ ...prev, source: nextSource }));
+                              try {
+                                const staffName =
+                                  (typeof window !== "undefined" &&
+                                    localStorage.getItem("staff_name")) ||
+                                  undefined;
+                                const res = await fetch("/api/reception/appointments", {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "UPDATE_SOURCE",
+                                    regId: patient.regId,
+                                    phone: patient.phone,
+                                    patientName: patient.name,
+                                    source: nextSource,
+                                    changedByRole: staffRole,
+                                    changedByName: staffName,
+                                  }),
+                                });
+                                const data = await res.json();
+                                if (!res.ok || !data.success) {
+                                  setPatient((prev: any) => ({
+                                    ...prev,
+                                    source: prevSource,
+                                    sourceLogs: data.sourceLogs || prev.sourceLogs,
+                                    sourceLockedForStaff: Boolean(
+                                      data.locked || data.sourceLockedForStaff
+                                    ),
+                                  }));
+                                  if (data?.error) alert(data.error);
+                                } else {
+                                  setPatient((prev: any) => ({
+                                    ...prev,
+                                    source: nextSource,
+                                    sourceLogs: Array.isArray(data.sourceLogs)
+                                      ? data.sourceLogs
+                                      : prev.sourceLogs,
+                                    sourceLockedForStaff: Boolean(data.sourceLockedForStaff),
+                                  }));
+                                }
+                              } catch {}
+                            }}
+                            className={`rounded-lg px-2 py-1 text-[11px] font-extrabold border focus:outline-none focus:ring-2 focus:ring-purple-400 ${
+                              locked
+                                ? "bg-slate-100 text-slate-500 border-slate-200 cursor-not-allowed opacity-80"
+                                : "bg-purple-50 text-purple-800 border-purple-200 cursor-pointer"
+                            }`}
+                          >
+                            {[
+                              ...PATIENT_SOURCE_OPTIONS,
+                              ...(patient.source &&
+                              !PATIENT_SOURCE_OPTIONS.includes(patient.source)
+                                ? [patient.source]
+                                : []),
+                            ].map((src) => (
+                              <option key={src} value={src}>
+                                {src}
+                              </option>
+                            ))}
+                          </select>
+                          {locked && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[9.5px] font-bold text-amber-700">
+                              Locked
+                            </span>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                  {Array.isArray(patient.sourceLogs) && patient.sourceLogs.length > 0 && (
+                    <div className="space-y-1 pl-5">
+                      {patient.sourceLogs.map((log: any) => (
+                        <div
+                          key={log.id}
+                          className="text-[10px] leading-tight text-slate-500 bg-slate-50 border border-slate-200/70 rounded px-1.5 py-1"
+                        >
+                          <span className="font-bold text-slate-700">
+                            {log.previousSource} → {log.newSource}
+                          </span>{" "}
+                          <span className="font-semibold text-[#0284c7]">
+                            by {formatSourceRoleLabel(log.changedByRole)}
+                          </span>{" "}
+                          <span className="text-slate-400">({log.displayDateTime})</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1288,6 +1374,33 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
         onConfirm={(cropped) => {
           setPendingCropFile(null);
           uploadCroppedRx(cropped);
+        }}
+      />
+
+      <ChangeMobileModal
+        isOpen={isChangeMobileOpen}
+        regId={patient.regId || currentPatientId}
+        patientName={patient.name || "Patient"}
+        currentPhone={patient.phone || ""}
+        role={
+          role === "ADMIN"
+            ? "ADMIN"
+            : typeof window !== "undefined" &&
+                localStorage.getItem("staff_role")?.toUpperCase() === "HR"
+              ? "HR"
+              : "RECEPTION"
+        }
+        onClose={() => setIsChangeMobileOpen(false)}
+        onSuccess={(newPhone, phoneLogs) => {
+          setPatient((prev: any) => ({
+            ...prev,
+            phone: newPhone,
+            phoneLogs: phoneLogs || prev.phoneLogs,
+          }));
+          setFeedback({
+            type: "success",
+            message: `Mobile number updated to +91 ${newPhone}. Old number disconnected.`,
+          });
         }}
       />
     </div>

@@ -228,8 +228,16 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === "RESCHEDULE" && id && appointmentDate && timeSlot) {
-      const { doctorId, doctorName } = body;
-      const updated = await appointmentService.rescheduleAppointment(id, appointmentDate, timeSlot, doctorId, doctorName);
+      const { doctorId, doctorName, consultationMode, branch } = body;
+      const updated = await appointmentService.rescheduleAppointment(
+        id,
+        appointmentDate,
+        timeSlot,
+        doctorId,
+        doctorName,
+        consultationMode,
+        branch
+      );
       if (updated) {
         await Promise.allSettled([
           sendAppointmentRescheduledSms({
@@ -254,17 +262,31 @@ export async function PATCH(req: NextRequest) {
     }
 
     if (action === "UPDATE_SOURCE") {
-      const { regId, phone, patientName, source } = body;
+      const { regId, phone, patientName, source, changedByRole, changedByName } = body;
       if (!source || !String(source).trim()) {
         return NextResponse.json({ success: false, error: "Source is required." }, { status: 400 });
       }
-      const ok = await patientService.updatePatientSource({
+      const result = await patientService.updatePatientSource({
         regId,
         phone,
         patientName,
         newSource: String(source).trim(),
+        changedByRole,
+        changedByName,
       });
-      return NextResponse.json({ success: ok });
+      if (!result.success && result.locked) {
+        return NextResponse.json(
+          {
+            success: false,
+            locked: true,
+            error: result.error,
+            sourceLogs: result.sourceLogs,
+            sourceLockedForStaff: true,
+          },
+          { status: 403 }
+        );
+      }
+      return NextResponse.json(result);
     }
 
     return NextResponse.json({ success: false, error: "Invalid action" }, { status: 400 });

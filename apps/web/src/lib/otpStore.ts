@@ -4,6 +4,10 @@ export const OTP_EXPIRY_MS = 2 * 60 * 1000; // 2 minutes
 export const OTP_MAX_ATTEMPTS_BEFORE_COOLDOWN = 3; // 3 sends/resends per day before cooldown
 export const OTP_COOLDOWN_MS = 5 * 60 * 1000; // 5-minute cooling period
 
+// TEMPORARY TESTING OVERRIDE: Set to false after testing to restore real SMS OTP verification.
+export const TEMP_TEST_OTP_ENABLED = true;
+export const TEMP_TEST_OTP_CODE = "1234";
+
 interface OtpEntry {
   otp: string;
   expiresAt: number;
@@ -50,6 +54,16 @@ export function issueOtpForPhone(rawPhone: string): {
   const phone = normalizeOtpPhone(rawPhone);
   if (phone.length < 10) {
     return { allowed: false, error: "Valid 10-digit mobile number is required." };
+  }
+
+  if (TEMP_TEST_OTP_ENABLED) {
+    return {
+      allowed: true,
+      otp: TEMP_TEST_OTP_CODE,
+      expiresInSeconds: Math.floor(OTP_EXPIRY_MS / 1000),
+      attemptsUsed: 1,
+      maxAttempts: OTP_MAX_ATTEMPTS_BEFORE_COOLDOWN,
+    };
   }
 
   const store = getStore();
@@ -127,6 +141,10 @@ export function verifyOtpForPhone(rawPhone: string, submittedOtp: string): {
   const code = String(submittedOtp || "").trim();
   if (!phone || !code) {
     return { valid: false, error: "Phone number and OTP are required." };
+  }
+
+  if (TEMP_TEST_OTP_ENABLED && code === TEMP_TEST_OTP_CODE) {
+    return { valid: true };
   }
 
   const store = getStore();

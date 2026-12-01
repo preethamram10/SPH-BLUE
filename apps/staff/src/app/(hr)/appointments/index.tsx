@@ -2225,10 +2225,6 @@ export default function HRBookAppointmentScreen() {
           }}
         >
           <View style={styles.modalOverlay}>
-            <KeyboardAvoidingView
-              behavior={Platform.OS === "ios" ? "padding" : "height"}
-              style={{ width: "100%", alignItems: "center", justifyContent: "center" }}
-            >
             <View
               style={{
                 backgroundColor: "#ffffff",
@@ -2236,12 +2232,8 @@ export default function HRBookAppointmentScreen() {
                 padding: 18,
                 width: "96%",
                 maxWidth: 540,
-                height: "82%",
-                maxHeight: "88%",
-                minHeight: 520,
+                maxHeight: "86%",
                 gap: 12,
-                display: "flex",
-                flexDirection: "column",
               }}
             >
               {/* Header */}
@@ -2348,7 +2340,7 @@ export default function HRBookAppointmentScreen() {
               </View>
 
               {/* Body: Profiles List or Merge Mode */}
-              <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={true}>
+              <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={true} keyboardShouldPersistTaps="handled">
                 {isLoadingProfiles ? (
                   <View style={{ padding: 24, alignItems: "center" }}>
                     <ActivityIndicator size="small" color="#0284c7" />
@@ -2470,79 +2462,75 @@ export default function HRBookAppointmentScreen() {
                         <View
                           key={p.regId}
                           style={{
-                            padding: 10,
+                            padding: 12,
                             backgroundColor: isCurrent ? "#f0f9ff" : "#f8fafc",
                             borderWidth: 1,
-                            borderColor: isCurrent ? "#0284c7" : "#e2e8f0",
+                            borderColor: isEditing ? "#0284c7" : isCurrent ? "#0284c7" : "#e2e8f0",
                             borderRadius: 14,
                             gap: 8,
                           }}
                         >
-                          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                            <View style={{ flex: 1 }}>
+                          <View style={{ gap: 8 }}>
+                            <View style={{ width: "100%" }}>
                               {isEditing ? (
-                                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, width: "100%" }}>
                                   <TextInput
+                                    autoFocus
                                     style={{
                                       flex: 1,
-                                      fontSize: 12,
+                                      minWidth: 120,
+                                      fontSize: 13,
                                       fontWeight: "800",
                                       color: "#0f172a",
-                                      borderWidth: 1,
+                                      borderWidth: 1.5,
                                       borderColor: "#0284c7",
-                                      borderRadius: 6,
-                                      paddingHorizontal: 6,
-                                      paddingVertical: 2,
+                                      borderRadius: 8,
+                                      paddingHorizontal: 10,
+                                      paddingVertical: 7,
                                       backgroundColor: "#ffffff",
                                     }}
                                     value={editingNameVal}
                                     onChangeText={setEditingNameVal}
                                     placeholder="Enter updated name"
+                                    placeholderTextColor="#94a3b8"
                                   />
                                   <TouchableOpacity
                                     onPress={() => handleSaveEditedName(p.regId)}
-                                    style={{ backgroundColor: "#0284c7", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 }}
+                                    style={{ backgroundColor: "#0284c7", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8 }}
                                   >
-                                    <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#ffffff" }}>Save</Text>
+                                    <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#ffffff" }}>Save</Text>
                                   </TouchableOpacity>
                                   <TouchableOpacity
                                     onPress={() => setEditingProfileRegId(null)}
-                                    style={{ backgroundColor: "#e2e8f0", paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6 }}
+                                    style={{ backgroundColor: "#e2e8f0", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8 }}
                                   >
-                                    <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#475569" }}>×</Text>
+                                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#475569" }}>Cancel</Text>
                                   </TouchableOpacity>
                                 </View>
                               ) : (
-                                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                                  <Text style={{ fontSize: 13, fontWeight: "800", color: "#0f172a" }}>
+                                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                                  <Text style={{ flex: 1, fontSize: 13.5, fontWeight: "800", color: "#0f172a" }}>
                                     {p.name}
                                   </Text>
-                                  <TouchableOpacity
-                                    onPress={() => {
-                                      setEditingProfileRegId(p.regId);
-                                      setEditingNameVal(p.name);
-                                    }}
-                                  >
-                                    <Feather name="edit-2" size={12} color="#0284c7" />
-                                  </TouchableOpacity>
                                 </View>
                               )}
 
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
-                                <View style={{ backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#bae6fd", paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
+                                <View style={{ backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#bae6fd", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 }}>
                                   <Text style={{ fontSize: 10, fontWeight: "800", color: "#0284c7" }}>{p.regId}</Text>
                                 </View>
-                                <View style={{ backgroundColor: "#e2e8f0", paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4 }}>
-                                  <Text style={{ fontSize: 9.5, fontWeight: "700", color: "#475569" }}>{p.branch}</Text>
+                                <View style={{ backgroundColor: "#e2e8f0", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 }}>
+                                  <Text style={{ fontSize: 10, fontWeight: "700", color: "#475569" }}>{p.branch}</Text>
                                 </View>
-                                <Text style={{ fontSize: 10, color: "#64748b" }}>
+                                <Text style={{ fontSize: 10.5, color: "#64748b", fontWeight: "600" }}>
                                   • {p.appointmentCount || 0} visits
                                 </Text>
                               </View>
                             </View>
 
-                            {/* Action Buttons */}
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                            {/* Action Buttons (hidden while editing this profile) */}
+                            {!isEditing && (
+                            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap", paddingTop: 4, borderTopWidth: 1, borderTopColor: "#e2e8f0" }}>
                               <TouchableOpacity
                                 onPress={() => {
                                   setEditingProfileRegId(p.regId);
@@ -2618,6 +2606,7 @@ export default function HRBookAppointmentScreen() {
                                 <Feather name="trash-2" size={12} color="#dc2626" />
                               </TouchableOpacity>
                             </View>
+                            )}
                           </View>
                         </View>
                       );
@@ -2647,7 +2636,6 @@ export default function HRBookAppointmentScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-            </KeyboardAvoidingView>
           </View>
         </Modal>
 

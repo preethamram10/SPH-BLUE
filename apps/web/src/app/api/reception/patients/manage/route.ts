@@ -4,7 +4,7 @@ import { patientService } from "@spiritualhomeo/database";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { action, regId, newName, targetRegId, sourceRegId, reason, deletedBy } = body;
+    const { action, regId, newName, newPhone, oldPhone, patientName, changedByRole, changedByName, targetRegId, sourceRegId, reason, deletedBy } = body;
 
     const sanitize = (val?: string) =>
       typeof val === "string" ? val.replace(/<[^>]*>?/gm, "").trim() : "";
@@ -22,6 +22,30 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ success: false, error: "Patient profile not found" }, { status: 404 });
       }
       return NextResponse.json({ success: true, profile: updated });
+    }
+
+    if (action === "UPDATE_PHONE") {
+      if (!regId || !newPhone) {
+        return NextResponse.json(
+          { success: false, error: "regId and newPhone are required" },
+          { status: 400 }
+        );
+      }
+      const result = await patientService.updatePatientPhone({
+        regId: String(regId).trim(),
+        newPhone: String(newPhone).trim(),
+        oldPhone: oldPhone ? String(oldPhone).trim() : undefined,
+        patientName: patientName ? String(patientName).trim() : undefined,
+        changedByRole: changedByRole ? String(changedByRole).trim() : undefined,
+        changedByName: changedByName ? String(changedByName).trim() : undefined,
+      });
+      if (!result.success) {
+        return NextResponse.json(
+          { success: false, error: result.error || "Failed to update mobile number" },
+          { status: result.error === "Patient profile not found." ? 404 : 400 }
+        );
+      }
+      return NextResponse.json(result);
     }
 
     if (action === "MERGE") {

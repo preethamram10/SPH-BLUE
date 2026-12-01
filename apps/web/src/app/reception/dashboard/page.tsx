@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import ReceptionSidebar from "@/components/reception/ReceptionSidebar";
+import AnalogClockPicker from "@/components/AnalogClockPicker";
 import {
   Calendar,
   Users,
@@ -192,6 +193,7 @@ export default function ReceptionDashboardPage() {
   const [rescheduleDoctors, setRescheduleDoctors] = useState<any[]>([]);
   const [selectedRescheduleDoctor, setSelectedRescheduleDoctor] = useState<any>(null);
   const [loadingRescheduleDoctors, setLoadingRescheduleDoctors] = useState(false);
+  const [rescheduleMode, setRescheduleMode] = useState<"In-Clinic" | "Online">("In-Clinic");
 
   // Mandatory Cleaning Lockout State
   const [cleaningLockoutTask, setCleaningLockoutTask] = useState<any>(null);
@@ -346,9 +348,58 @@ export default function ReceptionDashboardPage() {
     return days[d.getDay()] || "Mon";
   };
 
-  const fetchRescheduleDoctors = async (bName: string, dtFormatted: string, preferredDoctorName?: string) => {
+  const fetchRescheduleDoctors = async (
+    bName: string,
+    dtFormatted: string,
+    preferredDoctorName?: string,
+    modeOverride?: "In-Clinic" | "Online"
+  ) => {
     try {
       setLoadingRescheduleDoctors(true);
+      const isOnline = (modeOverride !== undefined ? modeOverride : rescheduleMode) === "Online";
+      const normName = (n?: string) =>
+        (n || "").toLowerCase().replace(/^dr\.?\s*/i, "").trim();
+
+      if (isOnline) {
+        // Online Mode: Fetch ALL doctors across the clinic system (same as Book Appointment)
+        const res = await fetch("/api/admin/employees?category=DOCTOR");
+        if (res.ok) {
+          const data = await res.json();
+          const docList = Array.isArray(data.employees) ? data.employees : [];
+          const mapped = docList.map((d: any) => ({
+            id: d.id,
+            doctorId: d.id,
+            doctorName: d.name,
+            name: d.name,
+            specialty: d.designation || d.specialty || "Homeopathic Consultant",
+            phone: d.phone,
+            slots: [],
+          }));
+          const match = preferredDoctorName
+            ? mapped.find((d: any) => normName(d.doctorName || d.name) === normName(preferredDoctorName))
+            : null;
+          if (match) {
+            setRescheduleDoctors(mapped);
+            setSelectedRescheduleDoctor(match);
+          } else if (preferredDoctorName) {
+            const preservedDoc = {
+              doctorId: rescheduleAppt?.doctorId,
+              id: rescheduleAppt?.doctorId,
+              doctorName: preferredDoctorName,
+              name: preferredDoctorName,
+              specialty: "Homeopathic Consultant",
+              slots: [],
+            };
+            setRescheduleDoctors([preservedDoc, ...mapped]);
+            setSelectedRescheduleDoctor(preservedDoc);
+          } else {
+            setRescheduleDoctors(mapped);
+            setSelectedRescheduleDoctor(mapped[0] || null);
+          }
+          return;
+        }
+      }
+
       const day = getDayOfWeekAbbr(dtFormatted);
       const cleanBranch = (bName || "KPHB").replace(/Spiritual Homeopathy/gi, "").trim() || "KPHB";
 
@@ -377,17 +428,38 @@ export default function ReceptionDashboardPage() {
             return !isFullDayOff;
           });
 
-          setRescheduleDoctors(availableDocs);
+          const match = preferredDoctorName
+            ? availableDocs.find(
+                (d: any) =>
+                  normName(d.doctorName || d.name) === normName(preferredDoctorName)
+              )
+            : null;
 
-          if (availableDocs.length > 0) {
-            const match = preferredDoctorName
-              ? availableDocs.find((d: any) =>
-                  (d.doctorName || d.name || "").toLowerCase().replace(/^dr\.?\s*/i, "").trim() ===
-                  preferredDoctorName.toLowerCase().replace(/^dr\.?\s*/i, "").trim()
-                )
-              : null;
-            setSelectedRescheduleDoctor(match || availableDocs[0]);
+          if (match) {
+            setRescheduleDoctors(availableDocs);
+            setSelectedRescheduleDoctor(match);
+          } else if (preferredDoctorName) {
+            // Keep the booked/selected doctor even if not scheduled on this day/branch
+            const preservedDoc =
+              selectedRescheduleDoctor &&
+              normName(selectedRescheduleDoctor.doctorName || selectedRescheduleDoctor.name) ===
+                normName(preferredDoctorName)
+                ? selectedRescheduleDoctor
+                : {
+                    doctorId: rescheduleAppt?.doctorId,
+                    id: rescheduleAppt?.doctorId,
+                    doctorName: preferredDoctorName,
+                    name: preferredDoctorName,
+                    specialization: "Homeopathic Consultant",
+                    slots: [],
+                  };
+            setRescheduleDoctors([preservedDoc, ...availableDocs]);
+            setSelectedRescheduleDoctor(preservedDoc);
+          } else if (availableDocs.length > 0) {
+            setRescheduleDoctors(availableDocs);
+            setSelectedRescheduleDoctor(availableDocs[0]);
           } else {
+            setRescheduleDoctors([]);
             setSelectedRescheduleDoctor(null);
           }
           return;
@@ -480,10 +552,12 @@ export default function ReceptionDashboardPage() {
   const openRescheduleModal = (appt: any) => {
     setRescheduleAppt(appt);
     const initialFormatted = appt.appointmentDate || selectedDate || getTodayStr();
+    const initMode = appt.consultationMode === "Online" ? "Online" : "In-Clinic";
     setNewRescheduleDate(toISODate(initialFormatted));
     setNewRescheduleSlot(appt.timeSlot || appt.selectedTimeSlot || "10:00 AM");
+    setRescheduleMode(initMode);
     setRescheduleModalOpen(true);
-    fetchRescheduleDoctors(branchName, initialFormatted, appt.doctorName);
+    fetchRescheduleDoctors(branchName, initialFormatted, appt.doctorName, initMode);
   };
 
   const handleRescheduleDateChange = (isoDate: string) => {
@@ -492,7 +566,8 @@ export default function ReceptionDashboardPage() {
     fetchRescheduleDoctors(
       branchName,
       formatted,
-      selectedRescheduleDoctor?.name || selectedRescheduleDoctor?.doctorName || rescheduleAppt?.doctorName
+      selectedRescheduleDoctor?.name || selectedRescheduleDoctor?.doctorName || rescheduleAppt?.doctorName,
+      rescheduleMode
     );
   };
 
@@ -514,6 +589,8 @@ export default function ReceptionDashboardPage() {
           timeSlot: newRescheduleSlot,
           doctorId: docId,
           doctorName: docName,
+          consultationMode: rescheduleMode,
+          branch: branchName,
         }),
       });
       const data = await res.json();
@@ -1660,6 +1737,44 @@ export default function ReceptionDashboardPage() {
                     />
                   </div>
 
+                  {/* Consultation Mode Selection */}
+                  <div>
+                    <label className="block text-[10px] font-extrabold text-slate-500 uppercase tracking-wider mb-1.5">
+                      Consultation Mode
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(["In-Clinic", "Online"] as const).map((mode) => {
+                        const isSelected = rescheduleMode === mode;
+                        return (
+                          <button
+                            key={mode}
+                            type="button"
+                            onClick={() => {
+                              setRescheduleMode(mode);
+                              fetchRescheduleDoctors(
+                                branchName,
+                                fromISODate(newRescheduleDate),
+                                selectedRescheduleDoctor?.doctorName ||
+                                  selectedRescheduleDoctor?.name ||
+                                  rescheduleAppt?.doctorName,
+                                mode
+                              );
+                            }}
+                            className={`px-3 py-2 rounded-lg border text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                              isSelected
+                                ? mode === "Online"
+                                  ? "bg-purple-600 text-white border-purple-600 shadow-sm"
+                                  : "bg-[#0284c7] text-white border-[#0284c7] shadow-sm"
+                                : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                            }`}
+                          >
+                            <span>{mode === "In-Clinic" ? "🏥 In-Clinic (Offline)" : "📹 Online"}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   {/* 2. Doctor Selection */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
@@ -1715,41 +1830,52 @@ export default function ReceptionDashboardPage() {
                     )}
                   </div>
 
-                  {/* 3. Time Slot Picker */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1.5">
-                      New Time Slot: <span className="text-[#0284c7] font-black">{newRescheduleSlot}</span> *
-                    </label>
-
-                    <div className="space-y-2">
-                      {rescheduleSlotSessions.map((s: any) => (
-                        <div key={s.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1.5">
-                          <div className="text-[9.5px] font-extrabold uppercase text-slate-500 tracking-wider">
-                            {s.title}
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {s.slots.map((slot: string) => {
-                              const isSel = newRescheduleSlot === slot;
-                              return (
-                                <button
-                                  key={slot}
-                                  type="button"
-                                  onClick={() => setNewRescheduleSlot(slot)}
-                                  className={`px-2 py-1 rounded-md text-[10.5px] font-bold cursor-pointer transition-all ${
-                                    isSel
-                                      ? "bg-[#0284c7] text-white shadow-xs"
-                                      : "bg-white text-slate-700 border border-slate-200 hover:border-sky-300"
-                                  }`}
-                                >
-                                  {slot}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
+                  {/* 3. Time Slot Picker: Analog Clock for Online, 15-min Grid for In-Clinic */}
+                  {rescheduleMode === "Online" ? (
+                    <div>
+                      <AnalogClockPicker
+                        value={newRescheduleSlot}
+                        onChange={setNewRescheduleSlot}
+                        doctorName={selectedRescheduleDoctor?.doctorName || selectedRescheduleDoctor?.name}
+                        compact
+                      />
                     </div>
-                  </div>
+                  ) : (
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1.5">
+                        New Time Slot: <span className="text-[#0284c7] font-black">{newRescheduleSlot}</span> *
+                      </label>
+
+                      <div className="space-y-2">
+                        {rescheduleSlotSessions.map((s: any) => (
+                          <div key={s.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1.5">
+                            <div className="text-[9.5px] font-extrabold uppercase text-slate-500 tracking-wider">
+                              {s.title}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {s.slots.map((slot: string) => {
+                                const isSel = newRescheduleSlot === slot;
+                                return (
+                                  <button
+                                    key={slot}
+                                    type="button"
+                                    onClick={() => setNewRescheduleSlot(slot)}
+                                    className={`px-2 py-1 rounded-md text-[10.5px] font-bold cursor-pointer transition-all ${
+                                      isSel
+                                        ? "bg-[#0284c7] text-white shadow-xs"
+                                        : "bg-white text-slate-700 border border-slate-200 hover:border-sky-300"
+                                    }`}
+                                  >
+                                    {slot}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Footer Actions */}

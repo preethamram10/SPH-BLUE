@@ -82,6 +82,9 @@ export async function GET(req: NextRequest) {
         condition: String(p.diseases || (p as any).subject || latest?.diseases || latest?.diagnosisNotes || "Homeopathy Care"),
         subject: String((p as any).subject || p.diseases || latest?.diseases || latest?.diagnosisNotes || "Homeopathy Care"),
         source: String((p as any).source || (p as any).marketingSource || latest?.marketingSource || "Walk-in"),
+        sourceLogs: (p as any).sourceLogs || [],
+        sourceLockedForStaff: Boolean((p as any).sourceLockedForStaff),
+        phoneLogs: (p as any).phoneLogs || [],
         email: String(p.email || latest?.email || ""),
       });
     });
