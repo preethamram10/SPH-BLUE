@@ -123,6 +123,11 @@ async function getGoogleAccessToken(creds: ServiceAccountCreds): Promise<string 
   return cachedAccessToken.token;
 }
 
+export function isFcmConfigured(): { configured: boolean; projectId?: string } {
+  const creds = loadServiceAccount();
+  return creds ? { configured: true, projectId: creds.project_id } : { configured: false };
+}
+
 export interface SendFcmParams {
   title: string;
   body: string;

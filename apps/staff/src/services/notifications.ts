@@ -93,7 +93,7 @@ export async function registerFcmPushToken(): Promise<string | null> {
         userId = s?.id || userId;
         name = s?.name || name;
         phone = s?.phone || phone;
-        if (!branchName && s?.branch) branchName = s.branch;
+        if (!branchName && (s?.branchName || s?.branch)) branchName = s.branchName || s.branch;
       }
     } catch {}
     try {
@@ -102,7 +102,7 @@ export async function registerFcmPushToken(): Promise<string | null> {
         userId = d?.id || userId;
         name = d?.name || d?.doctorName || name;
         phone = d?.phone || phone;
-        if (!branchName && d?.branch) branchName = d.branch;
+        if (!branchName && (d?.branchName || d?.branch)) branchName = d.branchName || d.branch;
       }
     } catch {}
 
