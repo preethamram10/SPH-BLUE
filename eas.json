@@ -14,7 +14,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://129.121.170.129/api"
+        "EXPO_PUBLIC_API_URL": "https://apps.spiritualhomeoclinic.com/api"
       }
     },
     "production": {
@@ -23,7 +23,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://129.121.170.129/api"
+        "EXPO_PUBLIC_API_URL": "https://apps.spiritualhomeoclinic.com/api"
       }
     }
   },

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { staffAttendanceService } from "@spiritualhomeo/database";
 import { uploadAttendancePhotoToS3 } from "@/utils/s3Upload";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export async function POST(req: Request) {
   try {
@@ -66,6 +67,16 @@ export async function POST(req: Request) {
       coords,
       shift,
     });
+
+    const isPunchIn = String(type || "").toUpperCase().includes("IN");
+    sendFcmNotification({
+      title: isPunchIn ? "Staff Punch-In ✓" : "Staff Punch-Out ✓",
+      body: `${staffName || "Staff Member"} (${branch || "Clinic"}) ${isPunchIn ? "punched in" : "punched out"}`,
+      roles: ["HR"],
+      userIds: [staffId],
+      includeAllBranchesForRoles: ["HR"],
+      data: { type: "STAFF_ATTENDANCE", staffId: String(staffId), punchType: String(type) },
+    }).catch(() => {});
 
     return NextResponse.json(record);
   } catch (err: any) {

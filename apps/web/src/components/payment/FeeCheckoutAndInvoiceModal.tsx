@@ -45,6 +45,9 @@ import { getBranchPhone } from "../../app/reception/medical-requests/pdf/generat
 import { shareInvoicePDF, downloadInvoicePDF } from "@/utils/generateInvoicePDF";
 import { ZoomableImageViewer } from "@/components/ui/ZoomableImageViewer";
 
+// Cache unsaved payment draft values per appointment so closing/reopening keeps entered amounts
+const webPaymentDraftCache = new Map<string, any>();
+
 // --- TYPES ---
 export interface MedicineItem {
   id: string;
@@ -246,9 +249,15 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
   const [rxZoomScale, setRxZoomScale] = useState<number>(1);
   const [rxRotation, setRxRotation] = useState<number>(0);
   const rxImages = currentRxImages.length > 0 ? currentRxImages : (appointment?.prescriptionImages || []);
+  const isPreConsultOnline =
+    String((appointment as any)?.consultationMode || "").toLowerCase().includes("online") &&
+    appointment?.status !== "COMPLETED" &&
+    appointment?.status !== "COLLECT_FEE" &&
+    !Boolean((appointment as any)?.isSentToReception);
   const hasPrescription =
     rxImages.length > 0 ||
-    Boolean(appointment?.hasPackage);
+    Boolean(appointment?.hasPackage) ||
+    isPreConsultOnline;
 
   // --- PAY LATER STATES ---
   const [isPayLater, setIsPayLater] = useState<boolean>(false);
@@ -803,7 +812,22 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
       setIncludeConsultFee(consult > 0);
       setMedicineDuration(appointment.medicineDuration || "1 Month");
 
-      const meds = appointment.medicines || appointment.medicinesList || [];
+      const rawMeds = appointment.medicines || appointment.medicinesList || [];
+      const meds = Array.isArray(rawMeds)
+        ? rawMeds
+            .filter((m: any) => m !== null && m !== undefined)
+            .map((m: any, idx: number) =>
+              typeof m === "string"
+                ? { id: String(idx + 1), name: m, type: "Pills", timing: "M - N - N", amount: 0 }
+                : {
+                    id: m.id || String(idx + 1),
+                    name: m.name || "",
+                    type: m.type || "Pills",
+                    timing: m.timing || "M - N - N",
+                    amount: typeof m.amount === "number" ? m.amount : Number(m.amount) || 0,
+                  }
+            )
+        : [];
       if (meds.length > 0) {
         setMedicineItems(meds);
         setIncludeMedicineFee(true);
@@ -925,8 +949,82 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
           ]);
         }
       }
+
+      if (!isPaid && appointment.id && webPaymentDraftCache.has(appointment.id)) {
+        const d = webPaymentDraftCache.get(appointment.id);
+        if (d.targetAmount !== undefined) setTargetAmount(d.targetAmount);
+        if (d.consultationFee !== undefined) setConsultationFee(d.consultationFee);
+        if (d.includeConsultFee !== undefined) setIncludeConsultFee(d.includeConsultFee);
+        if (d.includeMedicineFee !== undefined) setIncludeMedicineFee(d.includeMedicineFee);
+        if (Array.isArray(d.medicineItems)) setMedicineItems(d.medicineItems);
+        if (d.medicineDuration !== undefined) setMedicineDuration(d.medicineDuration);
+        if (d.includeDietFee !== undefined) setIncludeDietFee(d.includeDietFee);
+        if (d.dietFee !== undefined) setDietFee(d.dietFee);
+        if (d.otherCharges !== undefined) setOtherCharges(d.otherCharges);
+        if (d.discount !== undefined) setDiscount(d.discount);
+        if (d.discountReason !== undefined) setDiscountReason(d.discountReason);
+        if (d.paymentMode !== undefined) setPaymentMode(d.paymentMode);
+        if (d.isPayLater !== undefined) setIsPayLater(d.isPayLater);
+        if (d.amountPaidNow !== undefined) setAmountPaidNow(d.amountPaidNow);
+        if (d.payLaterNotes !== undefined) setPayLaterNotes(d.payLaterNotes);
+        if (d.packageInstallmentAmount !== undefined) setPackageInstallmentAmount(d.packageInstallmentAmount);
+        if (d.billingMode !== undefined) setBillingMode(d.billingMode);
+        if (d.paymentType !== undefined) setPaymentType(d.paymentType);
+      }
     }
   }, [isOpen, appointment]);
+
+  useEffect(() => {
+    if (!isOpen || !appointment?.id) return;
+    if (currentStep === "invoice_receipt") {
+      webPaymentDraftCache.delete(appointment.id);
+      return;
+    }
+    if (currentStep === "collect_fee") {
+      webPaymentDraftCache.set(appointment.id, {
+        targetAmount,
+        consultationFee,
+        includeConsultFee,
+        includeMedicineFee,
+        medicineItems,
+        medicineDuration,
+        includeDietFee,
+        dietFee,
+        otherCharges,
+        discount,
+        discountReason,
+        paymentMode,
+        isPayLater,
+        amountPaidNow,
+        payLaterNotes,
+        packageInstallmentAmount,
+        billingMode,
+        paymentType,
+      });
+    }
+  }, [
+    isOpen,
+    appointment?.id,
+    currentStep,
+    targetAmount,
+    consultationFee,
+    includeConsultFee,
+    includeMedicineFee,
+    medicineItems,
+    medicineDuration,
+    includeDietFee,
+    dietFee,
+    otherCharges,
+    discount,
+    discountReason,
+    paymentMode,
+    isPayLater,
+    amountPaidNow,
+    payLaterNotes,
+    packageInstallmentAmount,
+    billingMode,
+    paymentType,
+  ]);
 
   const handleDirectRxUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1412,7 +1510,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         paidAt: nowIso,
         invoiceId: generatedInvoiceId,
         isFeeCollected: true,
-        status: "COMPLETED",
+        preConsultationPayment: isPreConsultOnline,
+        status: isPreConsultOnline ? (appointment?.status || "SCHEDULED") : "COMPLETED",
       };
 
       if (onSubmitPayment) {

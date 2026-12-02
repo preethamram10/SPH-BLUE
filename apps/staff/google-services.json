@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "551960426923",
+    "project_id": "sphnew-b4ffa",
+    "storage_bucket": "sphnew-b4ffa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:551960426923:android:0a737f165d8d564c267aee",
+        "android_client_info": {
+          "package_name": "com.spiritualhomeo.staff"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDdu_sbDB-3SPeIhqQbfOiMfaZ1gJjk-2I"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

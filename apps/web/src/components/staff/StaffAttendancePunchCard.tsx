@@ -69,6 +69,7 @@ interface StaffPunchProps {
     name: string;
     branch: string;
     shiftStartTime?: string;
+    shiftHours?: string;
     shiftType?: "SINGLE_STRICT" | "MULTI_STRICT";
     shift1Start?: string;
     shift1End?: string;
@@ -348,6 +349,8 @@ export const StaffAttendancePunchCard: React.FC<StaffPunchProps> = ({
 
   const shiftDisplay = isMultiShift
     ? `S1: ${staff.shift1Start || "09:00 AM"} - ${staff.shift1End || "01:00 PM"} | S2: ${staff.shift2Start || "04:30 PM"} - ${staff.shift2End || "08:30 PM"}`
+    : staff.shiftHours && staff.shiftHours !== "-"
+    ? staff.shiftHours
     : staff.shiftStartTime
     ? `${staff.shiftStartTime} - 06:00 PM`
     : "09:00 AM - 06:00 PM";

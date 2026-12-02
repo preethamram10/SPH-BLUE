@@ -53,6 +53,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
   const [secondsRemaining, setSecondsRemaining] = useState(900); // 15 mins
 
   const pollIntervalRef = useRef<any>(null);
+  const isCheckingPollRef = useRef(false);
 
   // 1. Generate QR Code when modal opens
   useEffect(() => {
@@ -110,6 +111,10 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
     if (!isOpen || !qrData || isPaid) return;
 
     const checkPayment = async () => {
+      if (isCheckingPollRef.current) return;
+      isCheckingPollRef.current = true;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 10000);
       try {
         const params = new URLSearchParams({
           qrId: qrData.qrId || "",
@@ -118,7 +123,9 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
           amount: String(amount),
         });
 
-        const res = await fetch(`/api/reception/razorpay/check-status?${params.toString()}`);
+        const res = await fetch(`/api/reception/razorpay/check-status?${params.toString()}`, {
+          signal: controller.signal,
+        });
         const data = await res.json();
 
         if (data.success && data.isPaid) {
@@ -132,6 +139,9 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
         }
       } catch (err) {
         // Silent poll error
+      } finally {
+        clearTimeout(timeoutId);
+        isCheckingPollRef.current = false;
       }
     };
 
@@ -155,8 +165,10 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
   }, [isOpen, isPaid]);
 
   const handleManualCheck = async (force: boolean = false) => {
-    if (!qrData) return;
+    if (!qrData || isVerifying) return;
     setIsVerifying(true);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     try {
       const params = new URLSearchParams({
         qrId: qrData.qrId || "",
@@ -166,7 +178,9 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
         forceVerify: force ? "true" : "false",
       });
 
-      const res = await fetch(`/api/reception/razorpay/check-status?${params.toString()}`);
+      const res = await fetch(`/api/reception/razorpay/check-status?${params.toString()}`, {
+        signal: controller.signal,
+      });
       const data = await res.json();
 
       if (data.success && data.isPaid) {
@@ -178,38 +192,17 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
         }, 1500);
       } else {
         alert(
-          "Payment not detected yet in Razorpay.\n\nIf the patient has already paid or money was debited on their UPI app, click 'Confirm Payment Received' below to complete immediately."
+          "Payment not detected yet in Razorpay. Please wait a few seconds after the patient completes payment and tap 'Verify Status' again."
         );
       }
     } catch (err: any) {
-      alert(err.message || "Could not verify payment status.");
-    } finally {
-      setIsVerifying(false);
-    }
-  };
-
-  const handleConfirmManual = async () => {
-    setIsVerifying(true);
-    try {
-      const params = new URLSearchParams({
-        appointmentId: appointmentId || "",
-        amount: String(amount),
-        confirmManual: "true",
-      });
-
-      const res = await fetch(`/api/reception/razorpay/check-status?${params.toString()}`);
-      const data = await res.json();
-      if (data.success && data.isPaid) {
-        setIsPaid(true);
-        setPaidInfo(data.payment);
-        setTimeout(() => {
-          onPaymentSuccess(data.appointment);
-          onClose();
-        }, 1200);
+      if (err?.name === "AbortError") {
+        alert("Verification timed out. Please try tapping 'Verify Status' again.");
+      } else {
+        alert(err.message || "Could not verify payment status.");
       }
-    } catch (err: any) {
-      alert(err.message || "Failed to confirm payment.");
     } finally {
+      clearTimeout(timeoutId);
       setIsVerifying(false);
     }
   };
@@ -363,17 +356,6 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
                   <span>WhatsApp Link</span>
                 </button>
               </div>
-
-              {/* Instant Confirmation Button */}
-              <button
-                type="button"
-                onClick={handleConfirmManual}
-                disabled={isVerifying}
-                className="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-extrabold text-xs transition cursor-pointer flex items-center justify-center gap-1.5"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Patient Paid / Confirm Receipt</span>
-              </button>
             </div>
           )}
 

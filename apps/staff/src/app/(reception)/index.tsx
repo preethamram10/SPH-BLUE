@@ -320,7 +320,14 @@ export default function ReceptionDashboard() {
 
   // Categorized appointments from cached list
   const upcomingAppointments = useMemo(
-    () => appointments.filter((a) => !a.status || a.status === "SCHEDULED" || a.status === "WAITING"),
+    () =>
+      appointments.filter(
+        (a) =>
+          !a.status ||
+          a.status === "SCHEDULED" ||
+          a.status === "WAITING" ||
+          a.status === "CONFIRMED"
+      ),
     [appointments]
   );
   const inConsultationAppointments = useMemo(
@@ -337,7 +344,7 @@ export default function ReceptionDashboard() {
   const completedAppointments = useMemo(
     () => appointments.filter((a) => {
       const st = (a.status || "").toUpperCase();
-      return st === "COMPLETED" || !!a.isFeeCollected;
+      return st === "COMPLETED";
     }),
     [appointments]
   );

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appointmentService } from "@spiritualhomeo/database";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export async function GET(req: NextRequest) {
   try {
@@ -53,6 +54,17 @@ export async function POST(req: NextRequest) {
         { status: 404 }
       );
     }
+
+    const isAccepted = action === "ACCEPT";
+    const discAmt = (updated as any).discountApproved || approvedAmount || (updated as any).discountRequested || 0;
+    sendFcmNotification({
+      title: isAccepted ? "Discount Approved ✓" : "Discount Rejected ✕",
+      body: `${updated.patientName || "Patient"} — ₹${discAmt} discount ${isAccepted ? "approved" : "rejected"} by HR`,
+      roles: ["RECEPTION"],
+      branch: updated.branch,
+      includeAllBranchesForRoles: [],
+      data: { type: "DISCOUNT_STATUS", appointmentId: String(updated.id || ""), status: action },
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

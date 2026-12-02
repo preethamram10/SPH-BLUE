@@ -3,6 +3,7 @@ import { appointmentService, payLaterService } from "@spiritualhomeo/database";
 import { sendPaymentReceiptSms } from "@/lib/sms";
 import { sendWhatsAppPaymentAndFeedbackFlow } from "@/lib/whatsapp";
 import { buildInvoicePDFBlob } from "@/utils/generateInvoicePDF";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export async function POST(req: NextRequest) {
   try {
@@ -117,6 +118,20 @@ export async function POST(req: NextRequest) {
           }),
         ]);
       }
+    }
+
+    if (updatedAppointments.length > 0) {
+      const firstAppt = updatedAppointments[0];
+      const names = updatedAppointments.map((a) => a.patientName).filter(Boolean).join(", ");
+      const via = paymentMode || paymentMethod || "UPI";
+      sendFcmNotification({
+        title: "Family Fee Collected ✓",
+        body: `${names || "Family"} paid ₹${totalGrandPaid} via ${via} (${firstAppt.branch || "Clinic"})`,
+        roles: ["RECEPTION", "STAFF", "HR"],
+        branch: firstAppt.branch,
+        includeAllBranchesForRoles: ["HR"],
+        data: { type: "PAYMENT_COMPLETED", masterInvoiceId: String(invId) },
+      }).catch(() => {});
     }
 
     return NextResponse.json({

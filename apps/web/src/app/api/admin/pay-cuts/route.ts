@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { payCutService } from "@spiritualhomeo/database";
 import { uploadPayCutProofToS3 } from "@/utils/s3Upload";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export async function GET(req: Request) {
   try {
@@ -51,6 +52,13 @@ export async function POST(req: Request) {
       image: finalImageUrl,
       issuedBy: issuedBy || "Admin",
     });
+
+    sendFcmNotification({
+      title: "Miscellaneous Charge / Pay Cut",
+      body: `₹${Number(amount)} charge recorded: ${reason}`,
+      userIds: [employeeId],
+      data: { type: "STAFF_PAY_CUT", employeeId: String(employeeId), amount: String(amount) },
+    }).catch(() => {});
 
     return NextResponse.json({ success: true, payCut: created });
   } catch (err: any) {

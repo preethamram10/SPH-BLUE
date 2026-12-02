@@ -41,6 +41,7 @@ export default function StaffDashboardPage() {
     name: string;
     branch: string;
     shiftStartTime?: string;
+    shiftHours?: string;
     shiftType?: "SINGLE_STRICT" | "MULTI_STRICT";
     shift1Start?: string;
     shift1End?: string;
@@ -110,6 +111,7 @@ export default function StaffDashboardPage() {
             name: found.name,
             branch: found.branchName || branch,
             shiftStartTime: found.shiftStartTime || shiftStart,
+            shiftHours: found.shiftHours,
             shiftType: found.shiftType,
             shift1Start: found.shift1Start,
             shift1End: found.shift1End,
@@ -222,7 +224,7 @@ export default function StaffDashboardPage() {
                 </span>
                 <span>•</span>
                 <span className="text-emerald-700 font-semibold">
-                  Shift: {staff.shiftStartTime || "09:00 AM"}
+                  Shift: {staff.shiftHours && staff.shiftHours !== "-" ? staff.shiftHours : (staff.shiftStartTime || "09:00 AM")}
                 </span>
               </div>
             </div>

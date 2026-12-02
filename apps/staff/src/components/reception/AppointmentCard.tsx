@@ -185,21 +185,75 @@ export const AppointmentCard = memo(function AppointmentCard({
         </TouchableOpacity>
 
         {/* Action Button Variant */}
-        {variant === "UPCOMING" && onStartConsultation && (
-          <TouchableOpacity
-            style={styles.startConsultBtn}
-            onPress={() => onStartConsultation(appt)}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="play" size={10} color="#ffffff" style={{ marginRight: 3 }} />
-            <Text style={styles.startConsultBtnText}>START CONSULT</Text>
-          </TouchableOpacity>
+        {variant === "UPCOMING" && (
+          <View style={{ alignItems: "flex-end", gap: 4 }}>
+            {onStartConsultation && (
+              <TouchableOpacity
+                style={styles.startConsultBtn}
+                onPress={() => onStartConsultation(appt)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="play" size={10} color="#ffffff" style={{ marginRight: 3 }} />
+                <Text style={styles.startConsultBtnText}>START CONSULT</Text>
+              </TouchableOpacity>
+            )}
+            {String(appt.consultationMode || appt.mode || "").toLowerCase().includes("online") &&
+              !appt.isFeeCollected &&
+              onOpenPaymentModal && (
+              <TouchableOpacity
+                style={styles.collectFeeBtn}
+                onPress={() => onOpenPaymentModal(appt)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="card-outline" size={12} color="#ffffff" style={{ marginRight: 3 }} />
+                <Text style={styles.collectFeeBtnText}>COLLECT FEE</Text>
+              </TouchableOpacity>
+            )}
+            {appt.isFeeCollected && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 3,
+                  backgroundColor: "#ecfdf5",
+                  borderWidth: 1,
+                  borderColor: "#a7f3d0",
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 6,
+                }}
+              >
+                <Ionicons name="checkmark-circle" size={11} color="#059669" />
+                <Text style={{ fontSize: 9.5, fontWeight: "800", color: "#059669" }}>FEE PAID</Text>
+              </View>
+            )}
+          </View>
         )}
 
         {variant === "ACTIVE" && (
-          <View style={styles.activeConsultPill}>
-            <View style={styles.pulseDot} />
-            <Text style={styles.activeConsultText}>IN CONSULT</Text>
+          <View style={{ alignItems: "flex-end", gap: 4 }}>
+            <View style={styles.activeConsultPill}>
+              <View style={styles.pulseDot} />
+              <Text style={styles.activeConsultText}>IN CONSULT</Text>
+            </View>
+            {appt.isFeeCollected && (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 3,
+                  backgroundColor: "#ecfdf5",
+                  borderWidth: 1,
+                  borderColor: "#a7f3d0",
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 6,
+                }}
+              >
+                <Ionicons name="checkmark-circle" size={11} color="#059669" />
+                <Text style={{ fontSize: 9.5, fontWeight: "800", color: "#059669" }}>FEE PAID</Text>
+              </View>
+            )}
           </View>
         )}
 

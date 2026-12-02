@@ -5,6 +5,7 @@ import {
   registrationSequenceService,
   normalizePhone,
 } from "@spiritualhomeo/database";
+import { sendFcmNotification } from "@/lib/fcm";
 import {
   sendAppointmentBookedAndLocationSms,
   sendAppointmentCancelledSms,
@@ -86,6 +87,10 @@ export async function POST(req: NextRequest) {
       branch,
       isReback,
       notes,
+      bookedById,
+      bookedByPhone,
+      bookedByRole,
+      telecallerId,
     } = body;
     if (!patientName || !phoneNumber || !appointmentDate || !selectedTimeSlot) {
       return NextResponse.json(
@@ -177,6 +182,16 @@ export async function POST(req: NextRequest) {
         date: saved.appointmentDate,
         timeSlot: saved.timeSlot,
         branch: saved.branch,
+      }),
+      sendFcmNotification({
+        title: "New Appointment Booked",
+        body: `${saved.patientName} • ${saved.appointmentDate} ${saved.timeSlot} (${saved.branch})`,
+        roles: ["STAFF", "RECEPTION", "HR"],
+        branch: saved.branch,
+        includeAllBranchesForRoles: ["HR"],
+        userIds: [telecallerId, bookedById].filter(Boolean),
+        phones: [bookedByPhone].filter(Boolean),
+        data: { type: "APPOINTMENT_BOOKED", appointmentId: String(saved.id || ""), branch: String(saved.branch || "") },
       }),
     ]);
 

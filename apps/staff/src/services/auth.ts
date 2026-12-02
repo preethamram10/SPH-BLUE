@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { API_BASE_URL, FALLBACK_API_BASE_URL } from "../config/api";
 import { getBranchPhone } from "../utils/branchPhone";
 import { clearAllSessionData } from "./appSession";
+import { registerFcmPushToken, unregisterFcmPushToken } from "./notifications";
 
 const TOKEN_KEY = "spiritualhomeo_staff_token";
 const ACTIVE_BRANCH_KEY = "spiritualhomeo_active_branch";
@@ -15,6 +16,9 @@ const USER_ROLE_KEY = "spiritualhomeo_user_role";
  */
 export async function saveUserRole(role: string): Promise<void> {
   await SecureStore.setItemAsync(USER_ROLE_KEY, role.toUpperCase());
+  setTimeout(() => {
+    registerFcmPushToken().catch(() => {});
+  }, 500);
 }
 
 export async function getUserRole(): Promise<string | null> {
@@ -45,6 +49,7 @@ export async function getSessionId(): Promise<string | null> {
  * Wipe all authentication & session data on explicit user logout
  */
 export async function clearAllAuthData(): Promise<void> {
+  unregisterFcmPushToken().catch(() => {});
   try {
     const sessId = await SecureStore.getItemAsync(SESSION_ID_KEY);
     const role = await SecureStore.getItemAsync(USER_ROLE_KEY);
@@ -321,12 +326,20 @@ export async function apiFetch<T = any>(
     ) {
       try {
         const fallbackUrl = `${FALLBACK_API_BASE_URL}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
-        const fbResponse = await fetch(fallbackUrl, {
-          ...options,
-          headers,
-        });
-        const fbData = await fbResponse.json();
-        if (fbResponse.ok) return fbData;
+        const fbController = new AbortController();
+        const fbTimeoutId = setTimeout(() => fbController.abort(), 15000);
+        try {
+          const fbResponse = await fetch(fallbackUrl, {
+            ...options,
+            headers,
+            signal: options.signal || fbController.signal,
+          });
+          clearTimeout(fbTimeoutId);
+          const fbData = await fbResponse.json();
+          if (fbResponse.ok) return fbData;
+        } finally {
+          clearTimeout(fbTimeoutId);
+        }
       } catch {}
     }
 

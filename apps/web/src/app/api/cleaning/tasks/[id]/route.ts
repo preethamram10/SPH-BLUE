@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cleaningTaskService } from "@spiritualhomeo/database";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export async function GET(
   req: NextRequest,
@@ -78,6 +79,14 @@ export async function PUT(
         );
       }
 
+      sendFcmNotification({
+        title: "Cleaning Verification Pending",
+        body: `${updated.branchName} cleaning photos submitted by ${submittedBy || "Reception"} for review`,
+        roles: ["HR"],
+        includeAllBranchesForRoles: ["HR"],
+        data: { type: "CLEANING_SUBMITTED", taskId: String(updated.id || "") },
+      }).catch(() => {});
+
       return NextResponse.json({
         success: true,
         task: updated,
@@ -104,6 +113,16 @@ export async function PUT(
           { status: 404 }
         );
       }
+
+      const isApproved = reviewAction === "APPROVE";
+      sendFcmNotification({
+        title: isApproved ? "Cleaning Approved ✓" : "Cleaning Rejected ✕",
+        body: `${updated.branchName} cleaning (${updated.assignedDate}) ${isApproved ? "approved" : "rejected"} by ${reviewedBy || "HR"}`,
+        roles: ["RECEPTION", "STAFF"],
+        branch: updated.branchName,
+        includeAllBranchesForRoles: [],
+        data: { type: "CLEANING_REVIEWED", taskId: String(updated.id || ""), status: reviewAction },
+      }).catch(() => {});
 
       return NextResponse.json({
         success: true,

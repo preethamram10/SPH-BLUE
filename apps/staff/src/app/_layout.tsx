@@ -6,10 +6,12 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "../config/queryClient";
 import { NetworkProvider } from "../context/NetworkContext";
 import { initSessionLifecycleTracker } from "../services/appSession";
+import { registerFcmPushToken } from "../services/notifications";
 
 export default function RootLayout() {
   useEffect(() => {
     initSessionLifecycleTracker();
+    registerFcmPushToken();
   }, []);
 
   return (

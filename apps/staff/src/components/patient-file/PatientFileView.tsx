@@ -262,6 +262,14 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
             activePackage: pf.activePackage || null,
             pendingBalance: pf.pendingBalance || pf.payLaterBalance || 0,
             status: pf.status || "WAITING",
+            isFeeCollected: Boolean(pf.isFeeCollected || pf.paidAt || pf.preConsultationPayment),
+            preConsultationPayment: Boolean(pf.preConsultationPayment),
+            visitPaidAmount: pf.visitPaidAmount || pf.totalAmountDue || pf.consultationFee || 0,
+            totalAmountDue: pf.totalAmountDue || 0,
+            consultationFee: pf.consultationFee || 0,
+            paymentMethod: pf.paymentMethod || "",
+            paymentMode: pf.paymentMode || "",
+            paidAt: pf.paidAt || "",
           });
 
           // Also check live pending balance by phone
@@ -273,7 +281,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                   setPatientData((prev: any) => ({ ...prev, pendingBalance: plData.pendingTotal }));
                 }
               })
-              .catch(() => {});
+              .catch(() => { });
           }
 
           if (pf.prescriptionImages) setUploadedImages(pf.prescriptionImages);
@@ -311,6 +319,10 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
   );
 
   const isCompleted = (patientData.status || "").toUpperCase() === "COMPLETED";
+  const isFeeAlreadyCollected = Boolean(patientData?.isFeeCollected);
+  const collectedAmountDisplay = Number(
+    patientData?.visitPaidAmount || patientData?.totalAmountDue || patientData?.consultationFee || consultationFee || 0
+  );
 
   // Register Package Handler
   const handleRegisterPackage = async () => {
@@ -386,10 +398,10 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
       interval === "1 Month"
         ? 30
         : interval === "2 Months"
-        ? 60
-        : interval === "3 Months"
-        ? 90
-        : 120;
+          ? 60
+          : interval === "3 Months"
+            ? 90
+            : 120;
     const targetDate = new Date(Date.now() + daysToAdd * 86400000);
     const d = String(targetDate.getDate()).padStart(2, "0");
     const m = String(targetDate.getMonth() + 1).padStart(2, "0");
@@ -675,7 +687,19 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
       if (res.success) {
         clearDraft(`patient_file_${targetId}`);
         clearActiveRoute();
-        if (role === "RECEPTION") {
+        const alreadyPaidNow = Boolean(isFeeAlreadyCollected || res.appointment?.isFeeCollected);
+        if (alreadyPaidNow) {
+          Alert.alert(
+            "Consultation Completed",
+            `Consultation & prescription completed for ${patientData.patientName}!\nFee (₹${collectedAmountDisplay}) was already collected.`,
+            [
+              {
+                text: "OK",
+                onPress: () => handleBack(),
+              },
+            ]
+          );
+        } else if (role === "RECEPTION") {
           // Reception clicked Send to Reception / Save & Collect Fee:
           // Immediately open the fee payment modal right in Patient File
           setSelectedPaymentAppt({
@@ -763,7 +787,14 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
 
       if (res.success) {
         if (sendToReception) {
-          if (role === "RECEPTION") {
+          const alreadyPaidNow = Boolean(isFeeAlreadyCollected || res.appointment?.isFeeCollected);
+          if (alreadyPaidNow) {
+            Alert.alert(
+              "Consultation Completed",
+              `Diet Plan & consultation completed for ${patientData.patientName}! Fee was already collected.`,
+              [{ text: "OK", onPress: () => handleBack() }]
+            );
+          } else if (role === "RECEPTION") {
             setSelectedPaymentAppt({
               id: targetId,
               patientName: patientData.patientName,
@@ -829,46 +860,68 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
         </View>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          {role === "RECEPTION" ? (
-            <TouchableOpacity
-              style={{
-                backgroundColor: "#f59e0b",
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 8,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-              }}
-              onPress={handleSendToReception}
-              disabled={isSubmitting}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="card" size={13} color="#ffffff" />
-              <Text style={{ color: "#ffffff", fontWeight: "900", fontSize: 11 }}>
-                {isSubmitting ? "..." : "Collect Fee"}
-              </Text>
-            </TouchableOpacity>
-          ) : (
-            <TouchableOpacity
-              style={{
-                backgroundColor: "#0284c7",
-                paddingHorizontal: 10,
-                paddingVertical: 6,
-                borderRadius: 8,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 4,
-              }}
-              onPress={handleSendToReception}
-              disabled={isSubmitting}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="paper-plane" size={13} color="#ffffff" />
-              <Text style={{ color: "#ffffff", fontWeight: "900", fontSize: 11 }}>
-                {isSubmitting ? "..." : "Send"}
-              </Text>
-            </TouchableOpacity>
+          {!isCompleted && (
+            isFeeAlreadyCollected ? (
+              <TouchableOpacity
+                style={{
+                  backgroundColor: "#16a34a",
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+                onPress={handleSendToReception}
+                disabled={isSubmitting}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="checkmark-circle" size={13} color="#ffffff" />
+                <Text style={{ color: "#ffffff", fontWeight: "900", fontSize: 11 }}>
+                  {isSubmitting ? "..." : "Complete"}
+                </Text>
+              </TouchableOpacity>
+            ) : role === "RECEPTION" ? (
+              <TouchableOpacity
+                style={{
+                  backgroundColor: "#f59e0b",
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+                onPress={handleSendToReception}
+                disabled={isSubmitting}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="card" size={13} color="#ffffff" />
+                <Text style={{ color: "#ffffff", fontWeight: "900", fontSize: 11 }}>
+                  {isSubmitting ? "..." : "Collect Fee"}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={{
+                  backgroundColor: "#0284c7",
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  borderRadius: 8,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                }}
+                onPress={handleSendToReception}
+                disabled={isSubmitting}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="paper-plane" size={13} color="#ffffff" />
+                <Text style={{ color: "#ffffff", fontWeight: "900", fontSize: 11 }}>
+                  {isSubmitting ? "..." : "Send"}
+                </Text>
+              </TouchableOpacity>
+            )
           )}
 
           <View style={styles.headerAvatar}>
@@ -889,705 +942,868 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
-        {isLoading ? (
-          <View style={{ padding: 40, alignItems: "center" }}>
-            <ActivityIndicator size="large" color="#0284c7" />
-            <Text style={{ marginTop: 10, fontSize: 12, color: "#64748b" }}>Loading Patient File...</Text>
-          </View>
-        ) : (
-          <>
-            {/* 2. Patient Profile Card (Matching Screenshot) */}
-            <View style={styles.profileCard}>
-              <View style={styles.profileNameRow}>
-                <Text style={styles.profileNameText}>{patientData.patientName}</Text>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  {patientData.visitBadge === "In-Dur" ? (
-                    <View style={[styles.durationPill, { backgroundColor: "#e0f2fe", borderColor: "#7dd3fc" }]}>
-                      <Ionicons name="time" size={10} color="#0284c7" />
-                      <Text style={[styles.durationPillText, { color: "#0284c7" }]}>IN-DUR</Text>
-                    </View>
-                  ) : patientData.visitBadge === "Revisit" ? (
-                    <View style={[styles.durationPill, { backgroundColor: "#fffbeb", borderColor: "#fde68a" }]}>
-                      <Ionicons name="repeat" size={10} color="#d97706" />
-                      <Text style={[styles.durationPillText, { color: "#d97706" }]}>REVISIT</Text>
-                    </View>
-                  ) : (
-                    <View style={[styles.durationPill, { backgroundColor: "#dcfce7", borderColor: "#86efac" }]}>
-                      <Ionicons name="sparkles" size={10} color="#16a34a" />
-                      <Text style={[styles.durationPillText, { color: "#16a34a" }]}>NEW</Text>
-                    </View>
-                  )}
-                  {patientData.hasPackage && (
-                    <View style={[styles.durationPill, { backgroundColor: "#f59e0b", borderColor: "#d97706" }]}>
-                      <Ionicons name="cube" size={10} color="#ffffff" />
-                      <Text style={[styles.durationPillText, { color: "#ffffff", fontWeight: "900" }]}>PKG</Text>
-                    </View>
-                  )}
-                  {Number(patientData.pendingBalance) > 0 && (
-                    <View style={[styles.durationPill, { backgroundColor: "#ea580c", borderColor: "#c2410c" }]}>
-                      <Text style={[styles.durationPillText, { color: "#ffffff", fontWeight: "900" }]}>
-                        DUE: ₹{Number(patientData.pendingBalance).toLocaleString()}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.metaInfoList}>
-                {Number(patientData.pendingBalance) > 0 && (
-                  <View style={[styles.metaRow, { backgroundColor: "#fff7ed", padding: 8, borderRadius: 8, borderWidth: 1, borderColor: "#fed7aa", marginBottom: 4 }]}>
-                    <Text style={styles.metaIcon}>⚠️</Text>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.metaText, { color: "#c2410c", fontWeight: "800" }]}>
-                        Pending Due: ₹{Number(patientData.pendingBalance).toLocaleString()} (Pay Later)
-                      </Text>
-                      <Text style={{ fontSize: 9.5, color: "#ea580c" }}>
-                        Can be settled or added in Collect Fee
-                      </Text>
-                    </View>
-                  </View>
-                )}
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaIcon}>📋</Text>
-                  <Text style={styles.regIdHighlight}>Reg ID: {patientData.registrationId}</Text>
-                </View>
-
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaIcon}>📞</Text>
-                  <Text style={styles.metaText}>{patientData.phone}</Text>
-                </View>
-
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaIcon}>📍</Text>
-                  <Text style={styles.metaText}>{patientData.branch}</Text>
-                </View>
-
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaIcon}>📢</Text>
-                  <Text style={styles.metaText}>Source: {patientData.marketingSource || "Old Patient"}</Text>
-                </View>
-
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaIcon}>📋</Text>
-                  <Text style={styles.metaText}>
-                    <Text style={{ fontWeight: "700" }}>Subject: </Text>
-                    {patientData.diseases || "General Consultation"}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Package Sub-Card */}
-              {patientData.hasPackage && patientData.activePackage ? (
-                <View style={styles.packageActiveCard}>
-                  <View style={styles.packageActiveHeader}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <View style={styles.packageActiveBadge}>
-                        <Text style={styles.packageActiveBadgeText}>PKG ACTIVE</Text>
-                      </View>
-                      <Text style={styles.packageActiveTitle}>
-                        {patientData.activePackage.packageName || `${patientData.activePackage.durationMonths || 3} Mos Package`}
-                      </Text>
-                    </View>
-                    <Text style={styles.packageActiveExpiry}>
-                      Till: {patientData.activePackage.endDate || "N/A"}
-                    </Text>
-                  </View>
-
-                  <View style={styles.packageStatsRow}>
-                    <View style={styles.packageStatBox}>
-                      <Text style={styles.packageStatLabel}>TOTAL</Text>
-                      <Text style={styles.packageStatVal}>₹{(patientData.activePackage.totalAmount || 0).toLocaleString()}</Text>
-                    </View>
-                    <View style={[styles.packageStatBox, { borderColor: "#bbf7d0" }]}>
-                      <Text style={[styles.packageStatLabel, { color: "#16a34a" }]}>PAID</Text>
-                      <Text style={[styles.packageStatVal, { color: "#16a34a" }]}>₹{(patientData.activePackage.paidAmount || 0).toLocaleString()}</Text>
-                    </View>
-                    <View style={[styles.packageStatBox, { borderColor: "#fde68a" }]}>
-                      <Text style={[styles.packageStatLabel, { color: "#d97706" }]}>PENDING</Text>
-                      <Text style={[styles.packageStatVal, { color: "#d97706" }]}>₹{(patientData.activePackage.pendingAmount || 0).toLocaleString()}</Text>
-                    </View>
-                  </View>
-
-                  {patientData.activePackage.payments && patientData.activePackage.payments.length > 0 && (
-                    <View style={styles.packageHistoryBox}>
-                      <Text style={styles.packageHistoryTitle}>Payment Installments History:</Text>
-                      {patientData.activePackage.payments.map((p: any, idx: number) => {
-                        const d = new Date(p.paidAt);
-                        const dateStr = !isNaN(d.getTime()) ? d.toLocaleDateString("en-IN") : p.paidAt;
-                        const timeStr = !isNaN(d.getTime()) ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-                        return (
-                          <View key={idx} style={styles.packageHistoryRow}>
-                            <Text style={styles.packageHistoryText}>
-                              {dateStr} {timeStr} • {p.paymentMethod || "CASH"}
-                            </Text>
-                            <Text style={styles.packageHistoryAmount}>+₹{(p.amount || 0).toLocaleString()}</Text>
-                          </View>
-                        );
-                      })}
-                    </View>
-                  )}
-                </View>
-              ) : (
-                <View style={styles.packageSubBox}>
-                  <Text style={styles.packageSubText}>No active package.</Text>
-                  <TouchableOpacity
-                    style={styles.registerPkgBtn}
-                    onPress={() => setIsPackageModalOpen(true)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.registerPkgBtnText}>+ Register Patient in Package</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
+          {isLoading ? (
+            <View style={{ padding: 40, alignItems: "center" }}>
+              <ActivityIndicator size="large" color="#0284c7" />
+              <Text style={{ marginTop: 10, fontSize: 12, color: "#64748b" }}>Loading Patient File...</Text>
             </View>
-
-            {/* 3. Tab Navigation Chips */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsRow}>
-              <TouchableOpacity
-                style={[styles.tabChip, activeTab === "clinical" && styles.tabChipActive]}
-                onPress={() => setActiveTab("clinical")}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.tabChipText, activeTab === "clinical" && styles.tabChipTextActive]}>
-                  Clinical Form
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.tabChip, activeTab === "diet" && styles.tabChipActive]}
-                onPress={() => setActiveTab("diet")}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.tabChipText, activeTab === "diet" && styles.tabChipTextActive]}>
-                  Diet Plan
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.tabChip, activeTab === "media" && styles.tabChipActive]}
-                onPress={() => setActiveTab("media")}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.tabChipText, activeTab === "media" && styles.tabChipTextActive]}>
-                  Share Media
-                </Text>
-              </TouchableOpacity>
-
-              {isPackageActive ? (
-                <View style={[styles.tabChip, { backgroundColor: "#f1f5f9", borderColor: "#e2e8f0" }]}>
-                  <Text style={[styles.tabChipText, { color: "#94a3b8" }]}>
-                    Package Active (Till {patientData.activePackage?.endDate || ""})
-                  </Text>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  style={[styles.tabChip, activeTab === "package" && styles.tabChipActive]}
-                  onPress={() => setIsPackageModalOpen(true)}
-                  activeOpacity={0.7}
-                >
-                  <Text style={[styles.tabChipText, activeTab === "package" && styles.tabChipTextActive]}>
-                    {patientData.hasPackage ? "Renew Expired Package" : "Register Package"}
-                  </Text>
-                </TouchableOpacity>
-              )}
-            </ScrollView>
-
-            {/* TAB CONTENT: DIET PLAN */}
-            {activeTab === "diet" && (
-              <MobileDietPlanView
-                patientData={patientData}
-                initialDietPlan={dietPlan}
-                initialDietFee={dietPlanFee}
-                onSavePlan={handleSaveDietPlan}
-                isSaving={isSubmitting}
-              />
-            )}
-
-            {/* TAB CONTENT: SHARE MEDIA */}
-            {activeTab === "media" && (
-              <View style={styles.sectionCard}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                  <Text style={styles.sectionCardTitle}>Share Media / Patient Reports</Text>
-                  <Text style={[styles.fieldLabel, { marginTop: 0 }]}>
-                    {uploadedImages.length} files • {attachedSharedLinks.length} links
-                  </Text>
-                </View>
-                <Text style={styles.fieldLabel}>Lab reports, x-rays, diet guidelines, or case photographs</Text>
-
-                <View style={{ flexDirection: "row", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
-                  <TouchableOpacity style={styles.uploadWhiteBtn} onPress={handlePickImage} activeOpacity={0.7}>
-                    <Ionicons name="cloud-upload-outline" size={16} color="#0284c7" />
-                    <Text style={styles.uploadWhiteBtnText}>Upload File</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity style={styles.uploadWhiteBtn} onPress={handleCameraCapture} activeOpacity={0.7}>
-                    <Ionicons name="camera-outline" size={16} color="#0284c7" />
-                    <Text style={styles.uploadWhiteBtnText}>Camera</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[styles.uploadWhiteBtn, { backgroundColor: "#e0f2fe", borderColor: "#bae6fd" }]}
-                    onPress={openSharedMediaPicker}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons name="folder-open-outline" size={16} color="#0369a1" />
-                    <Text style={[styles.uploadWhiteBtnText, { color: "#0369a1" }]}>+ From Shared Media</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {/* Uploaded Images Gallery */}
-                {uploadedImages.length > 0 && (
-                  <View style={{ marginTop: 14 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155", marginBottom: 6 }}>
-                      Attached Photos &amp; Documents ({uploadedImages.length})
-                    </Text>
-                    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                      {uploadedImages.map((uri, idx) => (
-                        <TouchableOpacity
-                          key={idx}
-                          style={styles.thumbnailWrapper}
-                          onPress={() => {
-                            setViewerInitialIndex(idx);
-                            setIsViewerOpen(true);
-                          }}
-                          activeOpacity={0.8}
-                        >
-                          <ExpoImage source={resolvePrescriptionImageUrl(uri)} style={styles.thumbnailImg} contentFit="cover" />
-                          <TouchableOpacity
-                            style={styles.removeImgBtn}
-                            onPress={() => handleRemoveImage(idx)}
-                            activeOpacity={0.7}
-                          >
-                            <Ionicons name="close-circle" size={18} color="#ef4444" />
-                          </TouchableOpacity>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  </View>
-                )}
-
-                {/* Attached Shared Links */}
-                {attachedSharedLinks.length > 0 && (
-                  <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#f1f5f9" }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155" }}>
-                        Attached Shared Links ({attachedSharedLinks.length})
-                      </Text>
-                      <TouchableOpacity onPress={openSharedMediaPicker}>
-                        <Text style={{ fontSize: 11, fontWeight: "700", color: "#0284c7" }}>+ Add More</Text>
-                      </TouchableOpacity>
-                    </View>
-
-                    {attachedSharedLinks.map((item, idx) => (
-                      <View
-                        key={item.id || idx}
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          padding: 10,
-                          backgroundColor: "#f8fafc",
-                          borderRadius: 10,
-                          borderWidth: 1,
-                          borderColor: "#e2e8f0",
-                          marginBottom: 6,
-                        }}
-                      >
-                        <TouchableOpacity
-                          style={{ flex: 1, marginRight: 8 }}
-                          onPress={async () => {
-                            if (item.url) {
-                              try {
-                                await Linking.openURL(item.url);
-                              } catch {}
-                            }
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: "700", color: "#0f172a" }} numberOfLines={1}>
-                            {item.name}
-                          </Text>
-                          <Text style={{ fontSize: 11, color: "#0284c7", marginTop: 2 }} numberOfLines={1}>
-                            {item.url}
-                          </Text>
-                        </TouchableOpacity>
-
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <TouchableOpacity
-                            style={{ padding: 6, borderRadius: 6, backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#e2e8f0" }}
-                            onPress={() => {
-                              Share.share({ title: item.name, message: `${item.name}\n${item.url}` });
-                            }}
-                          >
-                            <Ionicons name="share-outline" size={14} color="#64748b" />
-                          </TouchableOpacity>
-
-                          <TouchableOpacity
-                            style={{ padding: 6, borderRadius: 6, backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#e2e8f0" }}
-                            onPress={() => handleRemoveAttachedLink(idx)}
-                          >
-                            <Ionicons name="trash-outline" size={14} color="#ef4444" />
-                          </TouchableOpacity>
-                        </View>
+          ) : (
+            <>
+              {/* 2. Patient Profile Card (Matching Screenshot) */}
+              <View style={styles.profileCard}>
+                <View style={styles.profileNameRow}>
+                  <Text style={styles.profileNameText}>{patientData.patientName}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    {patientData.visitBadge === "In-Dur" ? (
+                      <View style={[styles.durationPill, { backgroundColor: "#e0f2fe", borderColor: "#7dd3fc" }]}>
+                        <Ionicons name="time" size={10} color="#0284c7" />
+                        <Text style={[styles.durationPillText, { color: "#0284c7" }]}>IN-DUR</Text>
                       </View>
-                    ))}
+                    ) : patientData.visitBadge === "Revisit" ? (
+                      <View style={[styles.durationPill, { backgroundColor: "#fffbeb", borderColor: "#fde68a" }]}>
+                        <Ionicons name="repeat" size={10} color="#d97706" />
+                        <Text style={[styles.durationPillText, { color: "#d97706" }]}>REVISIT</Text>
+                      </View>
+                    ) : (
+                      <View style={[styles.durationPill, { backgroundColor: "#dcfce7", borderColor: "#86efac" }]}>
+                        <Ionicons name="sparkles" size={10} color="#16a34a" />
+                        <Text style={[styles.durationPillText, { color: "#16a34a" }]}>NEW</Text>
+                      </View>
+                    )}
+                    {patientData.hasPackage && (
+                      <View style={[styles.durationPill, { backgroundColor: "#f59e0b", borderColor: "#d97706" }]}>
+                        <Ionicons name="cube" size={10} color="#ffffff" />
+                        <Text style={[styles.durationPillText, { color: "#ffffff", fontWeight: "900" }]}>PKG</Text>
+                      </View>
+                    )}
+                    {Number(patientData.pendingBalance) > 0 && (
+                      <View style={[styles.durationPill, { backgroundColor: "#ea580c", borderColor: "#c2410c" }]}>
+                        <Text style={[styles.durationPillText, { color: "#ffffff", fontWeight: "900" }]}>
+                          DUE: ₹{Number(patientData.pendingBalance).toLocaleString()}
+                        </Text>
+                      </View>
+                    )}
                   </View>
-                )}
-              </View>
-            )}
+                </View>
 
-            {/* TAB CONTENT: CLINICAL FORM */}
-            {activeTab === "clinical" && (
-              <>
-                {isCompleted && (
-                  <View style={styles.completedNoticeBanner}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-                      <Ionicons name="lock-closed" size={18} color="#15803d" />
+                <View style={styles.metaInfoList}>
+                  {Number(patientData.pendingBalance) > 0 && (
+                    <View style={[styles.metaRow, { backgroundColor: "#fff7ed", padding: 8, borderRadius: 8, borderWidth: 1, borderColor: "#fed7aa", marginBottom: 4 }]}>
+                      <Text style={styles.metaIcon}>⚠️</Text>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.completedNoticeTitle}>Consultation Completed &amp; Locked</Text>
-                        <Text style={styles.completedNoticeSub}>
-                          Payment has been finalized. Clinical prescription and billing are locked for this visit.
+                        <Text style={[styles.metaText, { color: "#c2410c", fontWeight: "800" }]}>
+                          Pending Due: ₹{Number(patientData.pendingBalance).toLocaleString()} (Pay Later)
+                        </Text>
+                        <Text style={{ fontSize: 9.5, color: "#ea580c" }}>
+                          Can be settled or added in Collect Fee
                         </Text>
                       </View>
                     </View>
+                  )}
+                  <View style={styles.metaRow}>
+                    <Text style={styles.metaIcon}>📋</Text>
+                    <Text style={styles.regIdHighlight}>Reg ID: {patientData.registrationId}</Text>
+                  </View>
+
+                  <View style={styles.metaRow}>
+                    <Text style={styles.metaIcon}>📞</Text>
+                    <Text style={styles.metaText}>{patientData.phone}</Text>
+                  </View>
+
+                  <View style={styles.metaRow}>
+                    <Text style={styles.metaIcon}>📍</Text>
+                    <Text style={styles.metaText}>{patientData.branch}</Text>
+                  </View>
+
+                  <View style={styles.metaRow}>
+                    <Text style={styles.metaIcon}>📢</Text>
+                    <Text style={styles.metaText}>Source: {patientData.marketingSource || "Old Patient"}</Text>
+                  </View>
+
+                  <View style={styles.metaRow}>
+                    <Text style={styles.metaIcon}>📋</Text>
+                    <Text style={styles.metaText}>
+                      <Text style={{ fontWeight: "700" }}>Subject: </Text>
+                      {patientData.diseases || "General Consultation"}
+                    </Text>
+                  </View>
+                </View>
+
+                {/* Package Sub-Card */}
+                {patientData.hasPackage && patientData.activePackage ? (
+                  <View style={styles.packageActiveCard}>
+                    <View style={styles.packageActiveHeader}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <View style={styles.packageActiveBadge}>
+                          <Text style={styles.packageActiveBadgeText}>PKG ACTIVE</Text>
+                        </View>
+                        <Text style={styles.packageActiveTitle}>
+                          {patientData.activePackage.packageName || `${patientData.activePackage.durationMonths || 3} Mos Package`}
+                        </Text>
+                      </View>
+                      <Text style={styles.packageActiveExpiry}>
+                        Till: {patientData.activePackage.endDate || "N/A"}
+                      </Text>
+                    </View>
+
+                    <View style={styles.packageStatsRow}>
+                      <View style={styles.packageStatBox}>
+                        <Text style={styles.packageStatLabel}>TOTAL</Text>
+                        <Text style={styles.packageStatVal}>₹{(patientData.activePackage.totalAmount || 0).toLocaleString()}</Text>
+                      </View>
+                      <View style={[styles.packageStatBox, { borderColor: "#bbf7d0" }]}>
+                        <Text style={[styles.packageStatLabel, { color: "#16a34a" }]}>PAID</Text>
+                        <Text style={[styles.packageStatVal, { color: "#16a34a" }]}>₹{(patientData.activePackage.paidAmount || 0).toLocaleString()}</Text>
+                      </View>
+                      <View style={[styles.packageStatBox, { borderColor: "#fde68a" }]}>
+                        <Text style={[styles.packageStatLabel, { color: "#d97706" }]}>PENDING</Text>
+                        <Text style={[styles.packageStatVal, { color: "#d97706" }]}>₹{(patientData.activePackage.pendingAmount || 0).toLocaleString()}</Text>
+                      </View>
+                    </View>
+
+                    {patientData.activePackage.payments && patientData.activePackage.payments.length > 0 && (
+                      <View style={styles.packageHistoryBox}>
+                        <Text style={styles.packageHistoryTitle}>Payment Installments History:</Text>
+                        {patientData.activePackage.payments.map((p: any, idx: number) => {
+                          const d = new Date(p.paidAt);
+                          const dateStr = !isNaN(d.getTime()) ? d.toLocaleDateString("en-IN") : p.paidAt;
+                          const timeStr = !isNaN(d.getTime()) ? d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+                          return (
+                            <View key={idx} style={styles.packageHistoryRow}>
+                              <Text style={styles.packageHistoryText}>
+                                {dateStr} {timeStr} • {p.paymentMethod || "CASH"}
+                              </Text>
+                              <Text style={styles.packageHistoryAmount}>+₹{(p.amount || 0).toLocaleString()}</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </View>
+                ) : (
+                  <View style={styles.packageSubBox}>
+                    <Text style={styles.packageSubText}>No active package.</Text>
                     <TouchableOpacity
-                      style={styles.completedViewHistoryBtn}
-                      onPress={() => {
-                        const regId = patientData.registrationId || "SPH-GEN";
-                        const name = encodeURIComponent(patientData.patientName || "");
-                        const phone = encodeURIComponent((patientData.phone || "").replace(/\D/g, "").slice(-10));
-                        const branch = encodeURIComponent(patientData.branch || "Clinic");
-                        const route = role === "DOCTOR" ? "/(doctor)/patient-history" : "/(reception)/patient-history";
-                        router.push(`${route}?id=${regId}&name=${name}&phone=${phone}&branch=${branch}` as any);
-                      }}
-                      activeOpacity={0.8}
+                      style={styles.registerPkgBtn}
+                      onPress={() => setIsPackageModalOpen(true)}
+                      activeOpacity={0.7}
                     >
-                      <Text style={styles.completedViewHistoryBtnText}>View History</Text>
+                      <Text style={styles.registerPkgBtnText}>+ Register Patient in Package</Text>
                     </TouchableOpacity>
                   </View>
                 )}
+              </View>
 
-                {dietPlan ? (
-                  <View style={[styles.sectionCard, { backgroundColor: "#f0fdf4", borderColor: "#bbf7d0" }]}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                        <Text style={{ fontSize: 20 }}>🥗</Text>
-                        <View>
-                          <Text style={{ fontSize: 13, fontWeight: "800", color: "#14532d" }}>
-                            Diet Plan Attached (₹{dietPlanFee})
-                          </Text>
-                          <Text style={{ fontSize: 11, color: "#166534" }}>
-                            30-day regimen configured for Reception
+              {/* 3. Tab Navigation Chips */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabsRow}>
+                <TouchableOpacity
+                  style={[styles.tabChip, activeTab === "clinical" && styles.tabChipActive]}
+                  onPress={() => setActiveTab("clinical")}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.tabChipText, activeTab === "clinical" && styles.tabChipTextActive]}>
+                    Clinical Form
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.tabChip, activeTab === "diet" && styles.tabChipActive]}
+                  onPress={() => setActiveTab("diet")}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.tabChipText, activeTab === "diet" && styles.tabChipTextActive]}>
+                    Diet Plan
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.tabChip, activeTab === "media" && styles.tabChipActive]}
+                  onPress={() => setActiveTab("media")}
+                  activeOpacity={0.7}
+                >
+                  <Text style={[styles.tabChipText, activeTab === "media" && styles.tabChipTextActive]}>
+                    Share Media
+                  </Text>
+                </TouchableOpacity>
+
+                {isPackageActive ? (
+                  <View style={[styles.tabChip, { backgroundColor: "#f1f5f9", borderColor: "#e2e8f0" }]}>
+                    <Text style={[styles.tabChipText, { color: "#94a3b8" }]}>
+                      Package Active (Till {patientData.activePackage?.endDate || ""})
+                    </Text>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.tabChip, activeTab === "package" && styles.tabChipActive]}
+                    onPress={() => setIsPackageModalOpen(true)}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.tabChipText, activeTab === "package" && styles.tabChipTextActive]}>
+                      {patientData.hasPackage ? "Renew Expired Package" : "Register Package"}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </ScrollView>
+
+              {/* TAB CONTENT: DIET PLAN */}
+              {activeTab === "diet" && (
+                <MobileDietPlanView
+                  patientData={patientData}
+                  initialDietPlan={dietPlan}
+                  initialDietFee={dietPlanFee}
+                  onSavePlan={handleSaveDietPlan}
+                  isSaving={isSubmitting}
+                />
+              )}
+
+              {/* TAB CONTENT: SHARE MEDIA */}
+              {activeTab === "media" && (
+                <View style={styles.sectionCard}>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                    <Text style={styles.sectionCardTitle}>Share Media / Patient Reports</Text>
+                    <Text style={[styles.fieldLabel, { marginTop: 0 }]}>
+                      {uploadedImages.length} files • {attachedSharedLinks.length} links
+                    </Text>
+                  </View>
+                  <Text style={styles.fieldLabel}>Lab reports, x-rays, diet guidelines, or case photographs</Text>
+
+                  <View style={{ flexDirection: "row", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                    <TouchableOpacity style={styles.uploadWhiteBtn} onPress={handlePickImage} activeOpacity={0.7}>
+                      <Ionicons name="cloud-upload-outline" size={16} color="#0284c7" />
+                      <Text style={styles.uploadWhiteBtnText}>Upload File</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity style={styles.uploadWhiteBtn} onPress={handleCameraCapture} activeOpacity={0.7}>
+                      <Ionicons name="camera-outline" size={16} color="#0284c7" />
+                      <Text style={styles.uploadWhiteBtnText}>Camera</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.uploadWhiteBtn, { backgroundColor: "#e0f2fe", borderColor: "#bae6fd" }]}
+                      onPress={openSharedMediaPicker}
+                      activeOpacity={0.7}
+                    >
+                      <Ionicons name="folder-open-outline" size={16} color="#0369a1" />
+                      <Text style={[styles.uploadWhiteBtnText, { color: "#0369a1" }]}>+ From Shared Media</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {/* Uploaded Images Gallery */}
+                  {uploadedImages.length > 0 && (
+                    <View style={{ marginTop: 14 }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155", marginBottom: 6 }}>
+                        Attached Photos &amp; Documents ({uploadedImages.length})
+                      </Text>
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                        {uploadedImages.map((uri, idx) => (
+                          <TouchableOpacity
+                            key={idx}
+                            style={styles.thumbnailWrapper}
+                            onPress={() => {
+                              setViewerInitialIndex(idx);
+                              setIsViewerOpen(true);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <ExpoImage source={resolvePrescriptionImageUrl(uri)} style={styles.thumbnailImg} contentFit="cover" />
+                            <TouchableOpacity
+                              style={styles.removeImgBtn}
+                              onPress={() => handleRemoveImage(idx)}
+                              activeOpacity={0.7}
+                            >
+                              <Ionicons name="close-circle" size={18} color="#ef4444" />
+                            </TouchableOpacity>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+
+                  {/* Attached Shared Links */}
+                  {attachedSharedLinks.length > 0 && (
+                    <View style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#f1f5f9" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                        <Text style={{ fontSize: 12, fontWeight: "700", color: "#334155" }}>
+                          Attached Shared Links ({attachedSharedLinks.length})
+                        </Text>
+                        <TouchableOpacity onPress={openSharedMediaPicker}>
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: "#0284c7" }}>+ Add More</Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {attachedSharedLinks.map((item, idx) => (
+                        <View
+                          key={item.id || idx}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            padding: 10,
+                            backgroundColor: "#f8fafc",
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: "#e2e8f0",
+                            marginBottom: 6,
+                          }}
+                        >
+                          <TouchableOpacity
+                            style={{ flex: 1, marginRight: 8 }}
+                            onPress={async () => {
+                              if (item.url) {
+                                try {
+                                  await Linking.openURL(item.url);
+                                } catch { }
+                              }
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: "#0f172a" }} numberOfLines={1}>
+                              {item.name}
+                            </Text>
+                            <Text style={{ fontSize: 11, color: "#0284c7", marginTop: 2 }} numberOfLines={1}>
+                              {item.url}
+                            </Text>
+                          </TouchableOpacity>
+
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <TouchableOpacity
+                              style={{ padding: 6, borderRadius: 6, backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#e2e8f0" }}
+                              onPress={() => {
+                                Share.share({ title: item.name, message: `${item.name}\n${item.url}` });
+                              }}
+                            >
+                              <Ionicons name="share-outline" size={14} color="#64748b" />
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              style={{ padding: 6, borderRadius: 6, backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#e2e8f0" }}
+                              onPress={() => handleRemoveAttachedLink(idx)}
+                            >
+                              <Ionicons name="trash-outline" size={14} color="#ef4444" />
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* TAB CONTENT: CLINICAL FORM */}
+              {activeTab === "clinical" && (
+                <>
+                  {isCompleted && (
+                    <View style={styles.completedNoticeBanner}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                        <Ionicons name="lock-closed" size={18} color="#15803d" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.completedNoticeTitle}>Consultation Completed &amp; Locked</Text>
+                          <Text style={styles.completedNoticeSub}>
+                            Payment has been finalized. Clinical prescription and billing are locked for this visit.
                           </Text>
                         </View>
                       </View>
                       <TouchableOpacity
-                        style={{ backgroundColor: "#16a34a", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
-                        onPress={() => setActiveTab("diet")}
+                        style={styles.completedViewHistoryBtn}
+                        onPress={() => {
+                          const regId = patientData.registrationId || "SPH-GEN";
+                          const name = encodeURIComponent(patientData.patientName || "");
+                          const phone = encodeURIComponent((patientData.phone || "").replace(/\D/g, "").slice(-10));
+                          const branch = encodeURIComponent(patientData.branch || "Clinic");
+                          const route = role === "DOCTOR" ? "/(doctor)/patient-history" : "/(reception)/patient-history";
+                          router.push(`${route}?id=${regId}&name=${name}&phone=${phone}&branch=${branch}` as any);
+                        }}
+                        activeOpacity={0.8}
                       >
-                        <Text style={{ color: "#fff", fontWeight: "700", fontSize: 11 }}>View / Edit</Text>
+                        <Text style={styles.completedViewHistoryBtnText}>View History</Text>
                       </TouchableOpacity>
                     </View>
-                  </View>
-                ) : null}
+                  )}
 
-                {/* 4. Digital Prescription Section Card */}
-                <View style={styles.sectionCard}>
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                <Text style={styles.sectionCardTitle}>Digital Prescription</Text>
-                {uploadedImages.length > 0 && (
-                  <View style={[styles.countBadge, { backgroundColor: "#e0f2fe", marginLeft: "auto" }]}>
-                    <Text style={[styles.countBadgeText, { color: "#0284c7" }]}>{uploadedImages.length} attached</Text>
-                  </View>
-                )}
-              </View>
-
-              {/* Radio selection & Open Pad Button (Disabled when completed) */}
-              {!isCompleted && (
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, padding: 10, backgroundColor: "#f8fafc", borderRadius: 10, borderWidth: 1, borderColor: "#e2e8f0" }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                  {/* Radio 1: Digital Pad - ON means open pad */}
-                  <TouchableOpacity
-                    style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
-                    onPress={() => setIsDrawingModalOpen(true)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#0284c7", alignItems: "center", justifyContent: "center" }}>
-                      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#0284c7" }} />
+                  {dietPlan ? (
+                    <View style={[styles.sectionCard, { backgroundColor: "#f0fdf4", borderColor: "#bbf7d0" }]}>
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                          <Text style={{ fontSize: 20 }}>🥗</Text>
+                          <View>
+                            <Text style={{ fontSize: 13, fontWeight: "800", color: "#14532d" }}>
+                              Diet Plan Attached (₹{dietPlanFee})
+                            </Text>
+                            <Text style={{ fontSize: 11, color: "#166534" }}>
+                              30-day regimen configured for Reception
+                            </Text>
+                          </View>
+                        </View>
+                        <TouchableOpacity
+                          style={{ backgroundColor: "#16a34a", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                          onPress={() => setActiveTab("diet")}
+                        >
+                          <Text style={{ color: "#fff", fontWeight: "700", fontSize: 11 }}>View / Edit</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
-                    <Ionicons name="pencil" size={13} color="#0284c7" />
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#0f172a" }}>Digital Pad</Text>
-                  </TouchableOpacity>
+                  ) : null}
 
-                  {/* Radio 2: Upload Photo */}
-                  <TouchableOpacity
-                    style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
-                    onPress={handlePickImage}
-                    activeOpacity={0.7}
-                  >
-                    <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#94a3b8" }} />
-                    <Ionicons name="cloud-upload-outline" size={13} color="#64748b" />
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: "#475569" }}>Upload</Text>
-                  </TouchableOpacity>
+                  {/* 4. Digital Prescription Section Card */}
+                  <View style={styles.sectionCard}>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                      <Text style={styles.sectionCardTitle}>Digital Prescription</Text>
+                      {uploadedImages.length > 0 && (
+                        <View style={[styles.countBadge, { backgroundColor: "#e0f2fe", marginLeft: "auto" }]}>
+                          <Text style={[styles.countBadgeText, { color: "#0284c7" }]}>{uploadedImages.length} attached</Text>
+                        </View>
+                      )}
+                    </View>
 
-                  {/* Radio 3: Camera */}
-                  <TouchableOpacity
-                    style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
-                    onPress={handleCameraCapture}
-                    activeOpacity={0.7}
-                  >
-                    <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#94a3b8" }} />
-                    <Ionicons name="camera-outline" size={13} color="#64748b" />
-                    <Text style={{ fontSize: 12, fontWeight: "600", color: "#475569" }}>Camera</Text>
-                  </TouchableOpacity>
-                </View>
+                    {/* Radio selection & Open Pad Button (Disabled when completed) */}
+                    {!isCompleted && (
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, padding: 10, backgroundColor: "#f8fafc", borderRadius: 10, borderWidth: 1, borderColor: "#e2e8f0" }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+                          {/* Radio 1: Digital Pad - ON means open pad */}
+                          <TouchableOpacity
+                            style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
+                            onPress={() => setIsDrawingModalOpen(true)}
+                            activeOpacity={0.7}
+                          >
+                            <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#0284c7", alignItems: "center", justifyContent: "center" }}>
+                              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#0284c7" }} />
+                            </View>
+                            <Ionicons name="pencil" size={13} color="#0284c7" />
+                            <Text style={{ fontSize: 12, fontWeight: "700", color: "#0f172a" }}>Digital Pad</Text>
+                          </TouchableOpacity>
 
-                {/* Open Pad Button */}
-                <TouchableOpacity
-                  style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#0284c7", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
-                  onPress={() => setIsDrawingModalOpen(true)}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="pencil" size={12} color="#ffffff" />
-                  <Text style={{ fontSize: 11, fontWeight: "800", color: "#ffffff" }}>Open Pad</Text>
-                </TouchableOpacity>
-              </View>
-              )}
+                          {/* Radio 2: Upload Photo */}
+                          <TouchableOpacity
+                            style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
+                            onPress={handlePickImage}
+                            activeOpacity={0.7}
+                          >
+                            <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#94a3b8" }} />
+                            <Ionicons name="cloud-upload-outline" size={13} color="#64748b" />
+                            <Text style={{ fontSize: 12, fontWeight: "600", color: "#475569" }}>Upload</Text>
+                          </TouchableOpacity>
 
-              {/* Uploaded / Drawn Prescriptions Thumbnails */}
-              {uploadedImages.length > 0 ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.previewGallery, { marginTop: 8 }]}>
-                  {uploadedImages.map((uri, idx) => (
+                          {/* Radio 3: Camera */}
+                          <TouchableOpacity
+                            style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
+                            onPress={handleCameraCapture}
+                            activeOpacity={0.7}
+                          >
+                            <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: "#94a3b8" }} />
+                            <Ionicons name="camera-outline" size={13} color="#64748b" />
+                            <Text style={{ fontSize: 12, fontWeight: "600", color: "#475569" }}>Camera</Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {/* Open Pad Button */}
+                        <TouchableOpacity
+                          style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#0284c7", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 }}
+                          onPress={() => setIsDrawingModalOpen(true)}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="pencil" size={12} color="#ffffff" />
+                          <Text style={{ fontSize: 11, fontWeight: "800", color: "#ffffff" }}>Open Pad</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+
+                    {/* Uploaded / Drawn Prescriptions Thumbnails */}
+                    {uploadedImages.length > 0 ? (
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[styles.previewGallery, { marginTop: 8 }]}>
+                        {uploadedImages.map((uri, idx) => (
+                          <TouchableOpacity
+                            key={idx}
+                            style={styles.thumbnailWrapper}
+                            onPress={() => {
+                              setViewerInitialIndex(idx);
+                              setIsViewerOpen(true);
+                            }}
+                            activeOpacity={0.8}
+                          >
+                            <ExpoImage source={resolvePrescriptionImageUrl(uri)} style={styles.thumbnailImg} contentFit="cover" />
+                            {!isCompleted && (
+                              <TouchableOpacity
+                                style={styles.removeImgBtn}
+                                onPress={() => handleRemoveImage(idx)}
+                                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                              >
+                                <Ionicons name="close" size={11} color="#ffffff" />
+                              </TouchableOpacity>
+                            )}
+                          </TouchableOpacity>
+                        ))}
+                      </ScrollView>
+                    ) : (
+                      <Text style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>
+                        No prescription attached yet. Tap &quot;Digital Pad&quot; or &quot;Open Pad&quot; to draw.
+                      </Text>
+                    )}
+
+                    {/* Prescription Remedies & Text Instructions */}
+                    <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#f1f5f9" }}>
+                      <View style={{ marginBottom: 6 }}>
+                        <Text style={styles.fieldLabel}>Prescription Remedies & Notes</Text>
+                      </View>
+                      <TextInput
+                        style={[styles.textInputArea, { minHeight: 140, height: 140, textAlignVertical: "top", fontSize: 12.5, lineHeight: 18 }]}
+                        multiline
+                        placeholder="Type remedies, dosage, and instructions here..."
+                        placeholderTextColor="#94a3b8"
+                        value={prescriptionText}
+                        onChangeText={setPrescriptionText}
+                      />
+                    </View>
+                  </View>
+
+                  {/* 5. Follow-up Recommendation Section (Matching Screenshot) */}
+                  <View style={styles.sectionCard}>
+                    <Text style={styles.sectionCardTitle}>Follow-up Recommendation</Text>
+                    <Text style={styles.fieldLabel}>Follow-up Interval</Text>
+
+                    {/* Interval Chips Row (1 Month, 2 Months, 3 Months, 4 Months, Custom Date) */}
+                    <View style={styles.intervalsRow}>
+                      {(["No Follow-up", "1 Month", "2 Months", "3 Months", "4 Months", "Custom Date"] as const).map((interval) => (
+                        <TouchableOpacity
+                          key={interval}
+                          style={[styles.intervalChip, followUpInterval === interval && styles.intervalChipActive]}
+                          onPress={() => handleSelectInterval(interval)}
+                          activeOpacity={0.7}
+                        >
+                          <Text
+                            style={[
+                              styles.intervalChipText,
+                              followUpInterval === interval && styles.intervalChipTextActive,
+                            ]}
+                          >
+                            {interval}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    {/* Preferred Follow-up Date */}
+                    <Text style={styles.fieldLabel}>Preferred Follow-up Date (DD-MM-YYYY)</Text>
                     <TouchableOpacity
-                      key={idx}
-                      style={styles.thumbnailWrapper}
-                      onPress={() => {
-                        setViewerInitialIndex(idx);
-                        setIsViewerOpen(true);
-                      }}
+                      style={styles.dateInputWrapper}
+                      onPress={() => setIsCalendarModalOpen(true)}
                       activeOpacity={0.8}
                     >
-                      <ExpoImage source={resolvePrescriptionImageUrl(uri)} style={styles.thumbnailImg} contentFit="cover" />
-                      {!isCompleted && (
-                        <TouchableOpacity
-                          style={styles.removeImgBtn}
-                          onPress={() => handleRemoveImage(idx)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <Ionicons name="close" size={11} color="#ffffff" />
-                        </TouchableOpacity>
-                      )}
+                      <TouchableOpacity onPress={() => setIsCalendarModalOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Ionicons name="calendar" size={16} color="#0284c7" />
+                      </TouchableOpacity>
+                      <TextInput
+                        style={styles.dateInputText}
+                        placeholder="DD-MM-YYYY"
+                        placeholderTextColor="#94a3b8"
+                        value={followUpDate}
+                        onChangeText={(val) => {
+                          setFollowUpDate(val);
+                          if (followUpInterval !== "Custom Date") {
+                            setFollowUpInterval("Custom Date");
+                          }
+                        }}
+                      />
+                      <TouchableOpacity onPress={() => setIsCalendarModalOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Ionicons name="calendar-outline" size={16} color="#0284c7" />
+                      </TouchableOpacity>
                     </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              ) : (
-                <Text style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>
-                  No prescription attached yet. Tap &quot;Digital Pad&quot; or &quot;Open Pad&quot; to draw.
-                </Text>
+                  </View>
+
+                  {/* 6. Enter Amount Section (Optional for Doctor, Reception can Collect) */}
+                  <View style={styles.sectionCard}>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+                      <Text style={styles.sectionCardTitle}>
+                        {isFeeAlreadyCollected ? "Fee Collection (Frozen — Already Paid)" : "Enter Amount"}
+                      </Text>
+                      {isFeeAlreadyCollected && (
+                        <View style={{ backgroundColor: "#dcfce7", borderWidth: 1, borderColor: "#86efac", paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                          <Text style={{ fontSize: 10, fontWeight: "800", color: "#166534" }}>Paid ₹{collectedAmountDisplay} ✓</Text>
+                        </View>
+                      )}
+                    </View>
+
+                    {isFeeAlreadyCollected ? (
+                      <View style={{ backgroundColor: "#f0fdf4", borderWidth: 1, borderColor: "#bbf7d0", borderRadius: 10, padding: 12, marginBottom: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                        <View style={{ flex: 1, paddingRight: 8 }}>
+                          <Text style={{ fontSize: 12, fontWeight: "800", color: "#166534" }}>
+                            Fee Already Collected ({patientData?.paymentMode || patientData?.paymentMethod || "Online"})
+                          </Text>
+                          <Text style={{ fontSize: 10.5, fontWeight: "600", color: "#15803d", marginTop: 2 }}>
+                            Amount is frozen because payment was already taken. No need to re-enter.
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 16, fontWeight: "900", color: "#166534" }}>₹{collectedAmountDisplay}</Text>
+                      </View>
+                    ) : (
+                      <>
+                        <Text style={styles.fieldLabel}>Amount (₹) (Optional - Can also be entered at Reception)</Text>
+                        <TextInput
+                          style={styles.feeTextInput}
+                          placeholder="Enter amount (optional)..."
+                          placeholderTextColor="#94a3b8"
+                          keyboardType="numeric"
+                          value={consultationFee}
+                          onChangeText={setConsultationFee}
+                          editable={!isCompleted && !isFeeAlreadyCollected}
+                        />
+                      </>
+                    )}
+
+                    {/* CORE CTA: Send to Reception & Collect Fee */}
+                    {isCompleted ? (
+                      <View style={[styles.sendToReceptionCta, { backgroundColor: "#15803d", opacity: 0.95, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6 }]}>
+                        <Ionicons name="checkmark-done-circle" size={17} color="#ffffff" />
+                        <Text style={styles.sendToReceptionText}>Consultation Completed &amp; Locked</Text>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        style={[
+                          styles.sendToReceptionCta,
+                          isFeeAlreadyCollected && { backgroundColor: "#16a34a" },
+                          isSubmitting && { opacity: 0.7 },
+                        ]}
+                        onPress={handleSendToReception}
+                        disabled={isSubmitting}
+                        activeOpacity={0.8}
+                      >
+                        {isSubmitting ? (
+                          <ActivityIndicator size="small" color="#ffffff" />
+                        ) : (
+                          <Text style={styles.sendToReceptionText}>
+                            {isFeeAlreadyCollected
+                              ? "Complete Consultation"
+                              : role === "RECEPTION"
+                                ? "Save & Collect Fee"
+                                : "Send to Reception"}
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </>
               )}
 
-              {/* Prescription Remedies & Text Instructions */}
-              <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: "#f1f5f9" }}>
-                <View style={{ marginBottom: 6 }}>
-                  <Text style={styles.fieldLabel}>Prescription Remedies & Notes</Text>
+              {/* 7. Patient History & Records Section (Matching Screenshot) */}
+              <View style={styles.historyCard}>
+                <View style={styles.historyCardHeader}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                    <Text style={{ fontSize: 14 }}>📋</Text>
+                    <Text style={styles.historyTitleText}>Patient History & Records</Text>
+                  </View>
+                  <Text style={styles.historySubText}>
+                    Total Paid: <Text style={{ color: "#16a34a", fontWeight: "700" }}>₹{totalPaid}</Text> (
+                    {patientHistory.length} Visits)
+                  </Text>
                 </View>
-                <TextInput
-                  style={[styles.textInputArea, { minHeight: 140, height: 140, textAlignVertical: "top", fontSize: 12.5, lineHeight: 18 }]}
-                  multiline
-                  placeholder="Type remedies, dosage, and instructions here..."
-                  placeholderTextColor="#94a3b8"
-                  value={prescriptionText}
-                  onChangeText={setPrescriptionText}
-                />
-              </View>
-            </View>
 
-            {/* 5. Follow-up Recommendation Section (Matching Screenshot) */}
-            <View style={styles.sectionCard}>
-              <Text style={styles.sectionCardTitle}>Follow-up Recommendation</Text>
-              <Text style={styles.fieldLabel}>Follow-up Interval</Text>
-
-              {/* Interval Chips Row (1 Month, 2 Months, 3 Months, 4 Months, Custom Date) */}
-              <View style={styles.intervalsRow}>
-                {(["No Follow-up", "1 Month", "2 Months", "3 Months", "4 Months", "Custom Date"] as const).map((interval) => (
+                {/* Sub-Tabs: All | Prescriptions | Payments */}
+                <View style={styles.historyTabsRow}>
                   <TouchableOpacity
-                    key={interval}
-                    style={[styles.intervalChip, followUpInterval === interval && styles.intervalChipActive]}
-                    onPress={() => handleSelectInterval(interval)}
+                    style={[styles.historyTabPill, historyTab === "all" && styles.historyTabPillActive]}
+                    onPress={() => setHistoryTab("all")}
                     activeOpacity={0.7}
                   >
                     <Text
                       style={[
-                        styles.intervalChipText,
-                        followUpInterval === interval && styles.intervalChipTextActive,
+                        styles.historyTabPillText,
+                        historyTab === "all" && styles.historyTabPillTextActive,
                       ]}
                     >
-                      {interval}
+                      All ({patientHistory.length})
                     </Text>
                   </TouchableOpacity>
-                ))}
-              </View>
 
-              {/* Preferred Follow-up Date */}
-              <Text style={styles.fieldLabel}>Preferred Follow-up Date (DD-MM-YYYY)</Text>
-              <TouchableOpacity
-                style={styles.dateInputWrapper}
-                onPress={() => setIsCalendarModalOpen(true)}
-                activeOpacity={0.8}
-              >
-                <TouchableOpacity onPress={() => setIsCalendarModalOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Ionicons name="calendar" size={16} color="#0284c7" />
-                </TouchableOpacity>
-                <TextInput
-                  style={styles.dateInputText}
-                  placeholder="DD-MM-YYYY"
-                  placeholderTextColor="#94a3b8"
-                  value={followUpDate}
-                  onChangeText={(val) => {
-                    setFollowUpDate(val);
-                    if (followUpInterval !== "Custom Date") {
-                      setFollowUpInterval("Custom Date");
-                    }
-                  }}
-                />
-                <TouchableOpacity onPress={() => setIsCalendarModalOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <Ionicons name="calendar-outline" size={16} color="#0284c7" />
-                </TouchableOpacity>
-              </TouchableOpacity>
-            </View>
-
-            {/* 6. Enter Amount Section (Optional for Doctor, Reception can Collect) */}
-            <View style={styles.sectionCard}>
-              <Text style={styles.sectionCardTitle}>Enter Amount</Text>
-              <Text style={styles.fieldLabel}>Amount (₹) (Optional - Can also be entered at Reception)</Text>
-              <TextInput
-                style={styles.feeTextInput}
-                placeholder="Enter amount (optional)..."
-                placeholderTextColor="#94a3b8"
-                keyboardType="numeric"
-                value={consultationFee}
-                onChangeText={setConsultationFee}
-                editable={!isCompleted}
-              />
-
-              {/* CORE CTA: Send to Reception & Collect Fee */}
-              {isCompleted ? (
-                <View style={[styles.sendToReceptionCta, { backgroundColor: "#15803d", opacity: 0.95, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6 }]}>
-                  <Ionicons name="checkmark-done-circle" size={17} color="#ffffff" />
-                  <Text style={styles.sendToReceptionText}>Consultation Completed &amp; Locked</Text>
-                </View>
-              ) : (
-                <TouchableOpacity
-                  style={[styles.sendToReceptionCta, isSubmitting && { opacity: 0.7 }]}
-                  onPress={handleSendToReception}
-                  disabled={isSubmitting}
-                  activeOpacity={0.8}
-                >
-                  {isSubmitting ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
-                  ) : (
-                    <Text style={styles.sendToReceptionText}>
-                      {role === "RECEPTION"
-                        ? "Save & Collect Fee"
-                        : "Send to Reception"}
+                  <TouchableOpacity
+                    style={[styles.historyTabPill, historyTab === "prescriptions" && styles.historyTabPillActive]}
+                    onPress={() => setHistoryTab("prescriptions")}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        styles.historyTabPillText,
+                        historyTab === "prescriptions" && styles.historyTabPillTextActive,
+                      ]}
+                    >
+                      Prescriptions ({patientHistory.filter((h) => h.prescriptionImages && h.prescriptionImages.length > 0).length})
                     </Text>
-                  )}
-                </TouchableOpacity>
-              )}
-            </View>
-          </>
-        )}
+                  </TouchableOpacity>
 
-        {/* 7. Patient History & Records Section (Matching Screenshot) */}
-            <View style={styles.historyCard}>
-              <View style={styles.historyCardHeader}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                  <Text style={{ fontSize: 14 }}>📋</Text>
-                  <Text style={styles.historyTitleText}>Patient History & Records</Text>
+                  <TouchableOpacity
+                    style={[styles.historyTabPill, historyTab === "payments" && styles.historyTabPillActive]}
+                    onPress={() => setHistoryTab("payments")}
+                    activeOpacity={0.7}
+                  >
+                    <Text
+                      style={[
+                        styles.historyTabPillText,
+                        historyTab === "payments" && styles.historyTabPillTextActive,
+                      ]}
+                    >
+                      Payments ({patientHistory.filter((h) => h.isFeeCollected || (typeof h.totalPaid === "number" && h.totalPaid > 0) || (typeof h.totalAmountDue === "number" && h.totalAmountDue > 0)).length})
+                    </Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={styles.historySubText}>
-                  Total Paid: <Text style={{ color: "#16a34a", fontWeight: "700" }}>₹{totalPaid}</Text> (
-                  {patientHistory.length} Visits)
-                </Text>
-              </View>
 
-              {/* Sub-Tabs: All | Prescriptions | Payments */}
-              <View style={styles.historyTabsRow}>
-                <TouchableOpacity
-                  style={[styles.historyTabPill, historyTab === "all" && styles.historyTabPillActive]}
-                  onPress={() => setHistoryTab("all")}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.historyTabPillText,
-                      historyTab === "all" && styles.historyTabPillTextActive,
-                    ]}
-                  >
-                    All ({patientHistory.length})
-                  </Text>
-                </TouchableOpacity>
+                {/* History Content */}
+                {(() => {
+                  const items = historyTab === "prescriptions"
+                    ? patientHistory.filter((h) => h.prescriptionImages && h.prescriptionImages.length > 0)
+                    : historyTab === "payments"
+                      ? patientHistory.filter((h) => h.isFeeCollected || (typeof h.totalPaid === "number" && h.totalPaid > 0) || (typeof h.totalAmountDue === "number" && h.totalAmountDue > 0))
+                      : patientHistory;
 
-                <TouchableOpacity
-                  style={[styles.historyTabPill, historyTab === "prescriptions" && styles.historyTabPillActive]}
-                  onPress={() => setHistoryTab("prescriptions")}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.historyTabPillText,
-                      historyTab === "prescriptions" && styles.historyTabPillTextActive,
-                    ]}
-                  >
-                    Prescriptions ({patientHistory.filter((h) => h.prescriptionImages && h.prescriptionImages.length > 0).length})
-                  </Text>
-                </TouchableOpacity>
+                  if (items.length === 0) {
+                    return (
+                      <View style={styles.historyEmptyBox}>
+                        <Ionicons name="document-text-outline" size={30} color="#94a3b8" />
+                        <Text style={styles.historyEmptyText}>
+                          {historyTab === "prescriptions"
+                            ? "No prescription records found for this patient."
+                            : historyTab === "payments"
+                              ? "No payment records found for this patient."
+                              : "No previous visits recorded for this patient."}
+                        </Text>
+                      </View>
+                    );
+                  }
 
-                <TouchableOpacity
-                  style={[styles.historyTabPill, historyTab === "payments" && styles.historyTabPillActive]}
-                  onPress={() => setHistoryTab("payments")}
-                  activeOpacity={0.7}
-                >
-                  <Text
-                    style={[
-                      styles.historyTabPillText,
-                      historyTab === "payments" && styles.historyTabPillTextActive,
-                    ]}
-                  >
-                    Payments ({patientHistory.filter((h) => h.isFeeCollected || (typeof h.totalPaid === "number" && h.totalPaid > 0) || (typeof h.totalAmountDue === "number" && h.totalAmountDue > 0)).length})
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                  if (historyTab === "prescriptions") {
+                    return items.map((h, i) => (
+                      <View key={h.id || i} style={styles.historyItemCard}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                          <Text style={styles.historyItemDate}>{h.date} {h.timeSlot ? `• ${h.timeSlot}` : ""}</Text>
+                          <View style={styles.badgePrescriptionCount}>
+                            <Text style={styles.badgePrescriptionText}>{h.prescriptionImages?.length || 0} Images</Text>
+                          </View>
+                        </View>
+                        <Text style={styles.historyItemDoc}>{h.doctorName} • {h.branch}</Text>
+                        {h.diagnosisNotes ? (
+                          <Text style={styles.historyItemNotes} numberOfLines={2}>
+                            Notes: {h.diagnosisNotes}
+                          </Text>
+                        ) : null}
 
-              {/* History Content */}
-              {(() => {
-                const items = historyTab === "prescriptions"
-                  ? patientHistory.filter((h) => h.prescriptionImages && h.prescriptionImages.length > 0)
-                  : historyTab === "payments"
-                  ? patientHistory.filter((h) => h.isFeeCollected || (typeof h.totalPaid === "number" && h.totalPaid > 0) || (typeof h.totalAmountDue === "number" && h.totalAmountDue > 0))
-                  : patientHistory;
+                        {/* Prescriptions Gallery */}
+                        {h.prescriptionImages && h.prescriptionImages.length > 0 && (
+                          <View style={{ marginTop: 8 }}>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: "row" }}>
+                              {h.prescriptionImages.map((rxUrl: string, rIdx: number) => (
+                                <TouchableOpacity
+                                  key={rIdx}
+                                  style={styles.rxThumbCard}
+                                  onPress={() => {
+                                    setUploadedImages(h.prescriptionImages);
+                                    setViewerInitialIndex(rIdx);
+                                    setIsViewerOpen(true);
+                                  }}
+                                  activeOpacity={0.7}
+                                >
+                                  <ExpoImage
+                                    source={resolvePrescriptionImageUrl(rxUrl)}
+                                    style={{ width: "100%", height: "100%" }}
+                                    contentFit="cover"
+                                  />
+                                  <View style={styles.rxThumbBadge}>
+                                    <Text style={styles.rxThumbBadgeText}>Rx {rIdx + 1}</Text>
+                                  </View>
+                                </TouchableOpacity>
+                              ))}
+                            </ScrollView>
+                          </View>
+                        )}
+                      </View>
+                    ));
+                  }
 
-                if (items.length === 0) {
-                  return (
-                    <View style={styles.historyEmptyBox}>
-                      <Ionicons name="document-text-outline" size={30} color="#94a3b8" />
-                      <Text style={styles.historyEmptyText}>
-                        {historyTab === "prescriptions"
-                          ? "No prescription records found for this patient."
-                          : historyTab === "payments"
-                          ? "No payment records found for this patient."
-                          : "No previous visits recorded for this patient."}
-                      </Text>
-                    </View>
-                  );
-                }
+                  if (historyTab === "payments") {
+                    return items.map((h, i) => (
+                      <View key={h.id || i} style={[styles.historyItemCard, { borderColor: "#a7f3d0", backgroundColor: "#f0fdf4" }]}>
+                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                              <Text style={styles.historyItemDate}>{h.date}</Text>
+                              {h.invoiceId ? (
+                                <View style={styles.invoicePill}>
+                                  <Text style={styles.invoicePillText}>{h.invoiceId}</Text>
+                                </View>
+                              ) : null}
+                              {h.isCurrent ? (
+                                <View style={styles.currentVisitPill}>
+                                  <Text style={styles.currentVisitPillText}>Current Visit</Text>
+                                </View>
+                              ) : null}
+                            </View>
+                            <Text style={[styles.historyItemDoc, { marginTop: 2 }]}>{h.doctorName} • {h.branch}</Text>
+                          </View>
+                          <View style={{ alignItems: "flex-end" }}>
+                            <Text style={{ fontSize: 9, color: "#64748b", fontWeight: "600" }}>Total Paid</Text>
+                            <Text style={{ fontSize: 15, fontWeight: "900", color: "#16a34a" }}>
+                              ₹{h.totalPaid ?? (h.totalAmountDue || h.consultationFee || 0)}
+                            </Text>
+                          </View>
+                        </View>
 
-                if (historyTab === "prescriptions") {
+                        {/* Payment Card Body */}
+                        <View style={styles.paymentReceiptBox}>
+                          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                            <Text style={{ fontSize: 11, color: "#475569", fontWeight: "600" }}>Payment Mode</Text>
+                            <View style={styles.paymentModePill}>
+                              <Text style={styles.paymentModeText}>{h.paymentMethod || "CASH"}</Text>
+                            </View>
+                          </View>
+
+                          <View style={styles.paymentGrid}>
+                            <View style={styles.paymentGridCol}>
+                              <Text style={styles.paymentGridLabel}>Consultation</Text>
+                              <Text style={styles.paymentGridVal}>₹{h.consultationFee || 0}</Text>
+                            </View>
+                            <View style={styles.paymentGridCol}>
+                              <Text style={styles.paymentGridLabel}>Medicine</Text>
+                              <Text style={styles.paymentGridVal}>₹{h.medicineFee || 0}</Text>
+                            </View>
+                            <View style={styles.paymentGridCol}>
+                              <Text style={styles.paymentGridLabel}>Discount</Text>
+                              <Text style={[styles.paymentGridVal, { color: "#e11d48" }]}>₹{h.discount || 0}</Text>
+                            </View>
+                            <View style={styles.paymentGridCol}>
+                              <Text style={styles.paymentGridLabel}>Total Due</Text>
+                              <Text style={styles.paymentGridVal}>₹{h.totalAmountDue || 0}</Text>
+                            </View>
+                          </View>
+
+                          {h.payLaterAmount > 0 && (
+                            <View style={styles.payLaterWarningBox}>
+                              <Text style={{ fontSize: 10, fontWeight: "700", color: "#b45309" }}>Pay Later (Pending):</Text>
+                              <Text style={{ fontSize: 11, fontWeight: "900", color: "#b45309" }}>₹{h.payLaterAmount}</Text>
+                            </View>
+                          )}
+
+                          {h.paidAt ? (
+                            <Text style={{ fontSize: 9, color: "#94a3b8", textAlign: "right", marginTop: 4 }}>
+                              Paid: {h.paidAt.replace("T", " ").slice(0, 16)}
+                            </Text>
+                          ) : null}
+                        </View>
+                      </View>
+                    ));
+                  }
+
+                  // Default "all" tab
                   return items.map((h, i) => (
                     <View key={h.id || i} style={styles.historyItemCard}>
                       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                        <Text style={styles.historyItemDate}>{h.date} {h.timeSlot ? `• ${h.timeSlot}` : ""}</Text>
-                        <View style={styles.badgePrescriptionCount}>
-                          <Text style={styles.badgePrescriptionText}>{h.prescriptionImages?.length || 0} Images</Text>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                          <Text style={styles.historyItemDate}>{h.date}</Text>
+                          {h.isCurrent ? (
+                            <View style={styles.currentVisitPill}>
+                              <Text style={styles.currentVisitPillText}>Current</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <View style={{ alignItems: "flex-end" }}>
+                          <Text style={styles.historyItemFee}>₹{h.totalPaid ?? (h.totalAmountDue || h.consultationFee || 0)}</Text>
+                          <Text style={[styles.historyStatusPill, h.isFeeCollected ? styles.historyStatusPaid : styles.historyStatusPending]}>
+                            {h.isFeeCollected ? "Paid" : h.status || "Pending"}
+                          </Text>
                         </View>
                       </View>
                       <Text style={styles.historyItemDoc}>{h.doctorName} • {h.branch}</Text>
@@ -1597,9 +1813,12 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                         </Text>
                       ) : null}
 
-                      {/* Prescriptions Gallery */}
+                      {/* Prescriptions Gallery for this History Visit */}
                       {h.prescriptionImages && h.prescriptionImages.length > 0 && (
-                        <View style={{ marginTop: 8 }}>
+                        <View style={{ marginTop: 6 }}>
+                          <Text style={{ fontSize: 10, fontWeight: "700", color: "#64748b", marginBottom: 3 }}>
+                            Prescriptions ({h.prescriptionImages.length}):
+                          </Text>
                           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: "row" }}>
                             {h.prescriptionImages.map((rxUrl: string, rIdx: number) => (
                               <TouchableOpacity
@@ -1625,588 +1844,454 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                           </ScrollView>
                         </View>
                       )}
-                    </View>
-                  ));
-                }
 
-                if (historyTab === "payments") {
-                  return items.map((h, i) => (
-                    <View key={h.id || i} style={[styles.historyItemCard, { borderColor: "#a7f3d0", backgroundColor: "#f0fdf4" }]}>
-                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                            <Text style={styles.historyItemDate}>{h.date}</Text>
-                            {h.invoiceId ? (
-                              <View style={styles.invoicePill}>
-                                <Text style={styles.invoicePillText}>{h.invoiceId}</Text>
-                              </View>
-                            ) : null}
-                            {h.isCurrent ? (
-                              <View style={styles.currentVisitPill}>
-                                <Text style={styles.currentVisitPillText}>Current Visit</Text>
-                              </View>
-                            ) : null}
-                          </View>
-                          <Text style={[styles.historyItemDoc, { marginTop: 2 }]}>{h.doctorName} • {h.branch}</Text>
-                        </View>
-                        <View style={{ alignItems: "flex-end" }}>
-                          <Text style={{ fontSize: 9, color: "#64748b", fontWeight: "600" }}>Total Paid</Text>
-                          <Text style={{ fontSize: 15, fontWeight: "900", color: "#16a34a" }}>
-                            ₹{h.totalPaid ?? (h.totalAmountDue || h.consultationFee || 0)}
-                          </Text>
-                        </View>
-                      </View>
-
-                      {/* Payment Card Body */}
-                      <View style={styles.paymentReceiptBox}>
-                        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-                          <Text style={{ fontSize: 11, color: "#475569", fontWeight: "600" }}>Payment Mode</Text>
-                          <View style={styles.paymentModePill}>
-                            <Text style={styles.paymentModeText}>{h.paymentMethod || "CASH"}</Text>
-                          </View>
-                        </View>
-
-                        <View style={styles.paymentGrid}>
-                          <View style={styles.paymentGridCol}>
-                            <Text style={styles.paymentGridLabel}>Consultation</Text>
-                            <Text style={styles.paymentGridVal}>₹{h.consultationFee || 0}</Text>
-                          </View>
-                          <View style={styles.paymentGridCol}>
-                            <Text style={styles.paymentGridLabel}>Medicine</Text>
-                            <Text style={styles.paymentGridVal}>₹{h.medicineFee || 0}</Text>
-                          </View>
-                          <View style={styles.paymentGridCol}>
-                            <Text style={styles.paymentGridLabel}>Discount</Text>
-                            <Text style={[styles.paymentGridVal, { color: "#e11d48" }]}>₹{h.discount || 0}</Text>
-                          </View>
-                          <View style={styles.paymentGridCol}>
-                            <Text style={styles.paymentGridLabel}>Total Due</Text>
-                            <Text style={styles.paymentGridVal}>₹{h.totalAmountDue || 0}</Text>
-                          </View>
-                        </View>
-
-                        {h.payLaterAmount > 0 && (
-                          <View style={styles.payLaterWarningBox}>
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: "#b45309" }}>Pay Later (Pending):</Text>
-                            <Text style={{ fontSize: 11, fontWeight: "900", color: "#b45309" }}>₹{h.payLaterAmount}</Text>
-                          </View>
+                      {/* Financial Summary */}
+                      <View style={styles.historyFeeSummaryRow}>
+                        <Text style={styles.historyFeeSummaryText}>Consultation: ₹{h.consultationFee || 0}</Text>
+                        {h.medicineFee > 0 && (
+                          <Text style={styles.historyFeeSummaryText}>Medicine: ₹{h.medicineFee}{h.medicineDuration ? ` (${h.medicineDuration})` : ""}</Text>
                         )}
-
-                        {h.paidAt ? (
-                          <Text style={{ fontSize: 9, color: "#94a3b8", textAlign: "right", marginTop: 4 }}>
-                            Paid: {h.paidAt.replace("T", " ").slice(0, 16)}
-                          </Text>
-                        ) : null}
+                        {h.discount > 0 && (
+                          <Text style={[styles.historyFeeSummaryText, { color: "#e11d48" }]}>Disc: -₹{h.discount}</Text>
+                        )}
+                        {h.paymentMethod && (
+                          <Text style={styles.historyFeeSummaryText}>Mode: {h.paymentMethod}</Text>
+                        )}
                       </View>
                     </View>
                   ));
-                }
+                })()}
+              </View>
+            </>
+          )}
+        </ScrollView>
 
-                // Default "all" tab
-                return items.map((h, i) => (
-                  <View key={h.id || i} style={styles.historyItemCard}>
-                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                        <Text style={styles.historyItemDate}>{h.date}</Text>
-                        {h.isCurrent ? (
-                          <View style={styles.currentVisitPill}>
-                            <Text style={styles.currentVisitPillText}>Current</Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <View style={{ alignItems: "flex-end" }}>
-                        <Text style={styles.historyItemFee}>₹{h.totalPaid ?? (h.totalAmountDue || h.consultationFee || 0)}</Text>
-                        <Text style={[styles.historyStatusPill, h.isFeeCollected ? styles.historyStatusPaid : styles.historyStatusPending]}>
-                          {h.isFeeCollected ? "Paid" : h.status || "Pending"}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={styles.historyItemDoc}>{h.doctorName} • {h.branch}</Text>
-                    {h.diagnosisNotes ? (
-                      <Text style={styles.historyItemNotes} numberOfLines={2}>
-                        Notes: {h.diagnosisNotes}
-                      </Text>
-                    ) : null}
+        {/* DRAWING CANVAS FULL POPUP MODAL */}
+        <DrawingCanvasModal
+          visible={isDrawingModalOpen}
+          patientName={patientData.patientName}
+          registrationId={patientData.registrationId}
+          onClose={() => setIsDrawingModalOpen(false)}
+          onSaveDrawing={handleSaveCanvasDrawing}
+        />
 
-                    {/* Prescriptions Gallery for this History Visit */}
-                    {h.prescriptionImages && h.prescriptionImages.length > 0 && (
-                      <View style={{ marginTop: 6 }}>
-                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#64748b", marginBottom: 3 }}>
-                          Prescriptions ({h.prescriptionImages.length}):
-                        </Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: "row" }}>
-                          {h.prescriptionImages.map((rxUrl: string, rIdx: number) => (
-                            <TouchableOpacity
-                              key={rIdx}
-                              style={styles.rxThumbCard}
-                              onPress={() => {
-                                setUploadedImages(h.prescriptionImages);
-                                setViewerInitialIndex(rIdx);
-                                setIsViewerOpen(true);
-                              }}
-                              activeOpacity={0.7}
-                            >
-                              <ExpoImage
-                                source={resolvePrescriptionImageUrl(rxUrl)}
-                                style={{ width: "100%", height: "100%" }}
-                                contentFit="cover"
-                              />
-                              <View style={styles.rxThumbBadge}>
-                                <Text style={styles.rxThumbBadgeText}>Rx {rIdx + 1}</Text>
-                              </View>
-                            </TouchableOpacity>
-                          ))}
-                        </ScrollView>
-                      </View>
-                    )}
-
-                    {/* Financial Summary */}
-                    <View style={styles.historyFeeSummaryRow}>
-                      <Text style={styles.historyFeeSummaryText}>Consultation: ₹{h.consultationFee || 0}</Text>
-                      {h.medicineFee > 0 && (
-                        <Text style={styles.historyFeeSummaryText}>Medicine: ₹{h.medicineFee}{h.medicineDuration ? ` (${h.medicineDuration})` : ""}</Text>
-                      )}
-                      {h.discount > 0 && (
-                        <Text style={[styles.historyFeeSummaryText, { color: "#e11d48" }]}>Disc: -₹{h.discount}</Text>
-                      )}
-                      {h.paymentMethod && (
-                        <Text style={styles.historyFeeSummaryText}>Mode: {h.paymentMethod}</Text>
-                      )}
-                    </View>
-                  </View>
-                ));
-              })()}
-            </View>
-          </>
-        )}
-      </ScrollView>
-
-      {/* DRAWING CANVAS FULL POPUP MODAL */}
-      <DrawingCanvasModal
-        visible={isDrawingModalOpen}
-        patientName={patientData.patientName}
-        registrationId={patientData.registrationId}
-        onClose={() => setIsDrawingModalOpen(false)}
-        onSaveDrawing={handleSaveCanvasDrawing}
-      />
-
-      {/* CALENDAR PICKER MODAL (FOLLOW-UP DATE) */}
-      <Modal
-        visible={isCalendarModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsCalendarModalOpen(false)}
-      >
-        <View style={styles.calendarModalOverlay}>
-          <View style={styles.calendarModalContent}>
-            {/* Header: Month & Year with Navigation */}
-            <View style={styles.calendarHeader}>
-              <TouchableOpacity
-                style={styles.calendarNavBtn}
-                onPress={handlePrevMonth}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="chevron-back" size={18} color="#0f172a" />
-              </TouchableOpacity>
-
-              <Text style={styles.calendarMonthTitle}>
-                {MONTH_NAMES[calendarViewDate.getMonth()]} {calendarViewDate.getFullYear()}
-              </Text>
-
-              <TouchableOpacity
-                style={styles.calendarNavBtn}
-                onPress={handleNextMonth}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="chevron-forward" size={18} color="#0f172a" />
-              </TouchableOpacity>
-            </View>
-
-            {/* Days of week header */}
-            <View style={styles.calendarDaysOfWeekRow}>
-              {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((dayName, idx) => (
-                <Text key={idx} style={styles.calendarDayOfWeekText}>
-                  {dayName}
-                </Text>
-              ))}
-            </View>
-
-            {/* Days Grid */}
-            <View style={styles.calendarGrid}>
-              {renderCalendarDays()}
-            </View>
-
-            {/* Footer Actions */}
-            <View style={styles.calendarActionsRow}>
-              <TouchableOpacity
-                style={styles.calendarActionBtn}
-                onPress={() => {
-                  const today = new Date();
-                  const d = String(today.getDate()).padStart(2, "0");
-                  const m = String(today.getMonth() + 1).padStart(2, "0");
-                  const y = today.getFullYear();
-                  setFollowUpDate(`${d}-${m}-${y}`);
-                  setFollowUpInterval("Custom Date");
-                  setIsCalendarModalOpen(false);
-                }}
-              >
-                <Text style={styles.calendarActionText}>Today</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.calendarActionBtn, styles.calendarActionBtnPrimary]}
-                onPress={() => setIsCalendarModalOpen(false)}
-              >
-                <Text style={[styles.calendarActionText, styles.calendarActionTextPrimary]}>Done</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      {/* FULL-SCREEN INTERACTIVE PRESCRIPTION VIEWER (SLIDER, ROTATE, ZOOM) */}
-      <PrescriptionViewerModal
-        visible={isViewerOpen}
-        images={uploadedImages.map(resolvePrescriptionImageUrl)}
-        initialIndex={viewerInitialIndex}
-        onClose={() => setIsViewerOpen(false)}
-        onDeleteImage={handleRemoveImage}
-      />
-
-      {/* PACKAGE REGISTRATION MODAL */}
-      <Modal
-        visible={isPackageModalOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsPackageModalOpen(false)}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1, backgroundColor: "rgba(15, 23, 42, 0.6)", justifyContent: "center", alignItems: "center", padding: 16 }}
+        {/* CALENDAR PICKER MODAL (FOLLOW-UP DATE) */}
+        <Modal
+          visible={isCalendarModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsCalendarModalOpen(false)}
         >
-          <View style={{ backgroundColor: "#ffffff", borderRadius: 20, width: "100%", maxWidth: 440, padding: 20, maxHeight: "90%" }}>
-            {/* Header */}
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <View style={{ backgroundColor: "#e0f2fe", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
-                  <Text style={{ fontSize: 11, fontWeight: "900", color: "#0284c7" }}>PKG</Text>
-                </View>
-                <View>
-                  <Text style={{ fontSize: 14, fontWeight: "800", color: "#0f172a" }}>Register Treatment Package</Text>
-                  <Text style={{ fontSize: 11, color: "#64748b" }}>Recurring constitutional care package</Text>
-                </View>
-              </View>
-              <TouchableOpacity onPress={() => setIsPackageModalOpen(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Ionicons name="close" size={22} color="#64748b" />
-              </TouchableOpacity>
-            </View>
+          <View style={styles.calendarModalOverlay}>
+            <View style={styles.calendarModalContent}>
+              {/* Header: Month & Year with Navigation */}
+              <View style={styles.calendarHeader}>
+                <TouchableOpacity
+                  style={styles.calendarNavBtn}
+                  onPress={handlePrevMonth}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="chevron-back" size={18} color="#0f172a" />
+                </TouchableOpacity>
 
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {/* Pre-filled Read-only details */}
-              <View style={{ backgroundColor: "#f8fafc", padding: 12, borderRadius: 12, borderWidth: 1, borderColor: "#e2e8f0", marginBottom: 14 }}>
-                <Text style={{ fontSize: 9.5, fontWeight: "800", color: "#64748b", textTransform: "uppercase", marginBottom: 8, letterSpacing: 0.5 }}>
-                  Patient Identity (Read-Only)
-                </Text>
-
-                <View style={{ marginBottom: 8 }}>
-                  <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#475569", marginBottom: 2 }}>Patient Name</Text>
-                  <TextInput
-                    value={patientData.patientName}
-                    editable={false}
-                    style={{ backgroundColor: "#e2e8f0", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: "700", color: "#334155" }}
-                  />
-                </View>
-
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#475569", marginBottom: 2 }}>Mobile Number</Text>
-                    <TextInput
-                      value={patientData.phone}
-                      editable={false}
-                      style={{ backgroundColor: "#e2e8f0", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: "700", color: "#334155" }}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#475569", marginBottom: 2 }}>Reg ID</Text>
-                    <TextInput
-                      value={patientData.registrationId}
-                      editable={false}
-                      style={{ backgroundColor: "#e2e8f0", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: "700", color: "#334155" }}
-                    />
-                  </View>
-                </View>
-              </View>
-
-              {/* Package Duration Dropdown Selector */}
-              <View style={{ marginBottom: 14 }}>
-                <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0f172a", marginBottom: 6 }}>
-                  Package Duration *
+                <Text style={styles.calendarMonthTitle}>
+                  {MONTH_NAMES[calendarViewDate.getMonth()]} {calendarViewDate.getFullYear()}
                 </Text>
 
                 <TouchableOpacity
-                  onPress={() => setIsDurationDropdownOpen(!isDurationDropdownOpen)}
-                  activeOpacity={0.7}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    borderWidth: 1,
-                    borderColor: packageDurationMonths > 0 ? "#0284c7" : "#cbd5e1",
-                    borderRadius: 8,
-                    paddingHorizontal: 12,
-                    paddingVertical: 10,
-                    backgroundColor: "#ffffff",
+                  style={styles.calendarNavBtn}
+                  onPress={handleNextMonth}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="chevron-forward" size={18} color="#0f172a" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Days of week header */}
+              <View style={styles.calendarDaysOfWeekRow}>
+                {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((dayName, idx) => (
+                  <Text key={idx} style={styles.calendarDayOfWeekText}>
+                    {dayName}
+                  </Text>
+                ))}
+              </View>
+
+              {/* Days Grid */}
+              <View style={styles.calendarGrid}>
+                {renderCalendarDays()}
+              </View>
+
+              {/* Footer Actions */}
+              <View style={styles.calendarActionsRow}>
+                <TouchableOpacity
+                  style={styles.calendarActionBtn}
+                  onPress={() => {
+                    const today = new Date();
+                    const d = String(today.getDate()).padStart(2, "0");
+                    const m = String(today.getMonth() + 1).padStart(2, "0");
+                    const y = today.getFullYear();
+                    setFollowUpDate(`${d}-${m}-${y}`);
+                    setFollowUpInterval("Custom Date");
+                    setIsCalendarModalOpen(false);
                   }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: packageDurationMonths > 0 ? "#0f172a" : "#94a3b8" }}>
-                    {packageDurationMonths > 0 ? `${packageDurationMonths} Month${packageDurationMonths > 1 ? "s" : ""} Course` : "-- Select Package Duration --"}
-                  </Text>
-                  <Ionicons name={isDurationDropdownOpen ? "chevron-up" : "chevron-down"} size={16} color="#64748b" />
+                  <Text style={styles.calendarActionText}>Today</Text>
                 </TouchableOpacity>
 
-                {isDurationDropdownOpen && (
-                  <View style={{ marginTop: 4, borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, backgroundColor: "#ffffff", overflow: "hidden", elevation: 3, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 4 }}>
-                    {[1, 2, 3, 4, 5, 6].map((m) => {
-                      const isSelected = packageDurationMonths === m;
-                      return (
-                        <TouchableOpacity
-                          key={m}
-                          onPress={() => {
-                            setPackageDurationMonths(m);
-                            setIsDurationDropdownOpen(false);
-                          }}
-                          style={{
-                            paddingHorizontal: 12,
-                            paddingVertical: 9,
-                            backgroundColor: isSelected ? "#e0f2fe" : "#ffffff",
-                            borderBottomWidth: m === 6 ? 0 : 1,
-                            borderBottomColor: "#f1f5f9",
-                            flexDirection: "row",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                          }}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: isSelected ? "800" : "600", color: isSelected ? "#0284c7" : "#334155" }}>
-                            {m} Month{m > 1 ? "s" : ""} Course
-                          </Text>
-                          {isSelected && <Ionicons name="checkmark" size={14} color="#0284c7" />}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                )}
-              </View>
-
-              {/* Total Package Amount */}
-              <View style={{ marginBottom: 14 }}>
-                <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0f172a", marginBottom: 6 }}>
-                  Total Package Amount (₹) *
-                </Text>
-                <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 10, backgroundColor: "#ffffff" }}>
-                  <Text style={{ fontSize: 14, fontWeight: "bold", color: "#94a3b8", marginRight: 4 }}>₹</Text>
-                  <TextInput
-                    value={packageTotalAmount}
-                    onChangeText={setPackageTotalAmount}
-                    keyboardType="numeric"
-                    placeholder="Enter total package fee"
-                    placeholderTextColor="#94a3b8"
-                    style={{ flex: 1, paddingVertical: 8, fontSize: 13, fontWeight: "700", color: "#0f172a" }}
-                  />
-                </View>
-              </View>
-
-              {/* Note about fee collection */}
-              <View style={{ backgroundColor: "#f0f9ff", padding: 10, borderRadius: 10, borderWidth: 1, borderColor: "#bae6fd", flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-                <Text style={{ fontSize: 11, color: "#0369a1" }}>Total Package Amount:</Text>
-                <Text style={{ fontSize: 13, fontWeight: "900", color: "#0284c7" }}>
-                  ₹{(parseFloat(packageTotalAmount) || 0).toLocaleString()}
-                </Text>
-              </View>
-
-              {/* Buttons */}
-              <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
                 <TouchableOpacity
-                  onPress={() => setIsPackageModalOpen(false)}
-                  style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: "#cbd5e1" }}
+                  style={[styles.calendarActionBtn, styles.calendarActionBtnPrimary]}
+                  onPress={() => setIsCalendarModalOpen(false)}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: "#475569" }}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleRegisterPackage}
-                  disabled={isRegisteringPackage}
-                  style={{ paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8, backgroundColor: "#0284c7", opacity: isRegisteringPackage ? 0.6 : 1 }}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: "900", color: "#ffffff" }}>
-                    {isRegisteringPackage ? "Registering..." : "Confirm & Register"}
-                  </Text>
+                  <Text style={[styles.calendarActionText, styles.calendarActionTextPrimary]}>Done</Text>
                 </TouchableOpacity>
               </View>
-            </ScrollView>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      {/* Appointment Payment Modal (Collect Fee) for Reception */}
-      {isPaymentModalOpen && selectedPaymentAppt && (
-        <AppointmentPaymentModal
-          visible={isPaymentModalOpen}
-          appointment={selectedPaymentAppt}
-          onClose={() => {
-            setIsPaymentModalOpen(false);
-            setSelectedPaymentAppt(null);
-            if (isCompleted || isPaymentCompleted) {
-              handleBack();
-            } else {
-              loadPatientFile();
-            }
-          }}
-          onPaymentSuccess={() => {
-            setIsPaymentModalOpen(false);
-            setSelectedPaymentAppt(null);
-            setIsPaymentCompleted(true);
-            handleBack();
-          }}
-        />
-      )}
-
-      {/* SELECT FROM SHARED MEDIA MODAL (MOBILE) */}
-      <Modal
-        visible={isSharedMediaPickerOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          setIsSharedMediaPickerOpen(false);
-          setSelectedSharedLinksMap({});
-        }}
-      >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
-          style={{ flex: 1, backgroundColor: "rgba(15, 23, 42, 0.6)", justifyContent: "center", alignItems: "center", padding: 16 }}
-        >
-          <View style={{ backgroundColor: "#ffffff", borderRadius: 20, width: "100%", maxWidth: 440, padding: 18, maxHeight: "85%" }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderBottomWidth: 1, borderBottomColor: "#f1f5f9", paddingBottom: 12, marginBottom: 12 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                <View style={{ backgroundColor: "#e0f2fe", width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" }}>
-                  <Ionicons name="folder-open" size={18} color="#0284c7" />
-                </View>
-                <View>
-                  <Text style={{ fontSize: 14, fontWeight: "800", color: "#0f172a" }}>Shared Media Library</Text>
-                  <Text style={{ fontSize: 11, color: "#64748b" }}>Attach links to patient file</Text>
-                </View>
-              </View>
-              <TouchableOpacity
-                onPress={() => {
-                  setIsSharedMediaPickerOpen(false);
-                  setSelectedSharedLinksMap({});
-                }}
-              >
-                <Ionicons name="close" size={22} color="#64748b" />
-              </TouchableOpacity>
             </View>
+          </View>
+        </Modal>
 
-            <ScrollView style={{ maxHeight: 380 }}>
-              {loadingSharedFolders ? (
-                <View style={{ padding: 30, alignItems: "center" }}>
-                  <ActivityIndicator size="small" color="#0284c7" />
-                  <Text style={{ fontSize: 12, color: "#64748b", marginTop: 8 }}>Loading shared folders...</Text>
-                </View>
-              ) : sharedFolders.length === 0 ? (
-                <View style={{ padding: 30, alignItems: "center" }}>
-                  <Text style={{ fontSize: 12, color: "#94a3b8" }}>No shared folders found</Text>
-                </View>
-              ) : (
-                sharedFolders.map((folder: any) => {
-                  const links = folder.links || [];
-                  return (
-                    <View key={folder.id} style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 12, padding: 10, marginBottom: 10 }}>
-                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <Ionicons name="folder" size={16} color="#0284c7" />
-                          <Text style={{ fontSize: 13, fontWeight: "800", color: "#0f172a" }}>{folder.name}</Text>
-                        </View>
-                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#64748b" }}>{links.length} links</Text>
-                      </View>
+        {/* FULL-SCREEN INTERACTIVE PRESCRIPTION VIEWER (SLIDER, ROTATE, ZOOM) */}
+        <PrescriptionViewerModal
+          visible={isViewerOpen}
+          images={uploadedImages.map(resolvePrescriptionImageUrl)}
+          initialIndex={viewerInitialIndex}
+          onClose={() => setIsViewerOpen(false)}
+          onDeleteImage={handleRemoveImage}
+        />
 
-                      {links.length === 0 ? (
-                        <Text style={{ fontSize: 11, color: "#94a3b8", fontStyle: "italic", marginLeft: 22 }}>Empty folder</Text>
-                      ) : (
-                        links.map((link: any) => {
-                          const isSelected = Boolean(selectedSharedLinksMap[link.id]);
-                          return (
-                            <TouchableOpacity
-                              key={link.id}
-                              style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                justifyContent: "space-between",
-                                backgroundColor: isSelected ? "#e0f2fe" : "#ffffff",
-                                borderWidth: 1,
-                                borderColor: isSelected ? "#38bdf8" : "#cbd5e1",
-                                borderRadius: 8,
-                                padding: 8,
-                                marginTop: 6,
-                              }}
-                              onPress={() => toggleSelectSharedLink(link)}
-                              activeOpacity={0.7}
-                            >
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-                                <Ionicons
-                                  name={isSelected ? "checkbox" : "square-outline"}
-                                  size={18}
-                                  color={isSelected ? "#0284c7" : "#94a3b8"}
-                                />
-                                <View style={{ flex: 1 }}>
-                                  <Text style={{ fontSize: 12, fontWeight: "700", color: "#0f172a" }} numberOfLines={1}>
-                                    {link.name}
-                                  </Text>
-                                  <Text style={{ fontSize: 10.5, color: "#64748b" }} numberOfLines={1}>
-                                    {link.url}
-                                  </Text>
-                                </View>
-                              </View>
-                            </TouchableOpacity>
-                          );
-                        })
-                      )}
+        {/* PACKAGE REGISTRATION MODAL */}
+        <Modal
+          visible={isPackageModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsPackageModalOpen(false)}
+        >
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={{ flex: 1, backgroundColor: "rgba(15, 23, 42, 0.6)", justifyContent: "center", alignItems: "center", padding: 16 }}
+          >
+            <View style={{ backgroundColor: "#ffffff", borderRadius: 20, width: "100%", maxWidth: 440, padding: 20, maxHeight: "90%" }}>
+              {/* Header */}
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <View style={{ backgroundColor: "#e0f2fe", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                    <Text style={{ fontSize: 11, fontWeight: "900", color: "#0284c7" }}>PKG</Text>
+                  </View>
+                  <View>
+                    <Text style={{ fontSize: 14, fontWeight: "800", color: "#0f172a" }}>Register Treatment Package</Text>
+                    <Text style={{ fontSize: 11, color: "#64748b" }}>Recurring constitutional care package</Text>
+                  </View>
+                </View>
+                <TouchableOpacity onPress={() => setIsPackageModalOpen(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                  <Ionicons name="close" size={22} color="#64748b" />
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView showsVerticalScrollIndicator={false}>
+                {/* Pre-filled Read-only details */}
+                <View style={{ backgroundColor: "#f8fafc", padding: 12, borderRadius: 12, borderWidth: 1, borderColor: "#e2e8f0", marginBottom: 14 }}>
+                  <Text style={{ fontSize: 9.5, fontWeight: "800", color: "#64748b", textTransform: "uppercase", marginBottom: 8, letterSpacing: 0.5 }}>
+                    Patient Identity (Read-Only)
+                  </Text>
+
+                  <View style={{ marginBottom: 8 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#475569", marginBottom: 2 }}>Patient Name</Text>
+                    <TextInput
+                      value={patientData.patientName}
+                      editable={false}
+                      style={{ backgroundColor: "#e2e8f0", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: "700", color: "#334155" }}
+                    />
+                  </View>
+
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#475569", marginBottom: 2 }}>Mobile Number</Text>
+                      <TextInput
+                        value={patientData.phone}
+                        editable={false}
+                        style={{ backgroundColor: "#e2e8f0", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: "700", color: "#334155" }}
+                      />
                     </View>
-                  );
-                })
-              )}
-            </ScrollView>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#475569", marginBottom: 2 }}>Reg ID</Text>
+                      <TextInput
+                        value={patientData.registrationId}
+                        editable={false}
+                        style={{ backgroundColor: "#e2e8f0", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, fontSize: 12, fontWeight: "700", color: "#334155" }}
+                      />
+                    </View>
+                  </View>
+                </View>
 
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderTopWidth: 1, borderTopColor: "#f1f5f9", paddingTop: 12, marginTop: 8 }}>
-              <Text style={{ fontSize: 12, fontWeight: "700", color: "#64748b" }}>
-                {Object.keys(selectedSharedLinksMap).length} selected
-              </Text>
-              <View style={{ flexDirection: "row", gap: 8 }}>
+                {/* Package Duration Dropdown Selector */}
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0f172a", marginBottom: 6 }}>
+                    Package Duration *
+                  </Text>
+
+                  <TouchableOpacity
+                    onPress={() => setIsDurationDropdownOpen(!isDurationDropdownOpen)}
+                    activeOpacity={0.7}
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      borderWidth: 1,
+                      borderColor: packageDurationMonths > 0 ? "#0284c7" : "#cbd5e1",
+                      borderRadius: 8,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      backgroundColor: "#ffffff",
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: packageDurationMonths > 0 ? "#0f172a" : "#94a3b8" }}>
+                      {packageDurationMonths > 0 ? `${packageDurationMonths} Month${packageDurationMonths > 1 ? "s" : ""} Course` : "-- Select Package Duration --"}
+                    </Text>
+                    <Ionicons name={isDurationDropdownOpen ? "chevron-up" : "chevron-down"} size={16} color="#64748b" />
+                  </TouchableOpacity>
+
+                  {isDurationDropdownOpen && (
+                    <View style={{ marginTop: 4, borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, backgroundColor: "#ffffff", overflow: "hidden", elevation: 3, shadowColor: "#000", shadowOpacity: 0.1, shadowRadius: 4 }}>
+                      {[1, 2, 3, 4, 5, 6].map((m) => {
+                        const isSelected = packageDurationMonths === m;
+                        return (
+                          <TouchableOpacity
+                            key={m}
+                            onPress={() => {
+                              setPackageDurationMonths(m);
+                              setIsDurationDropdownOpen(false);
+                            }}
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 9,
+                              backgroundColor: isSelected ? "#e0f2fe" : "#ffffff",
+                              borderBottomWidth: m === 6 ? 0 : 1,
+                              borderBottomColor: "#f1f5f9",
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: isSelected ? "800" : "600", color: isSelected ? "#0284c7" : "#334155" }}>
+                              {m} Month{m > 1 ? "s" : ""} Course
+                            </Text>
+                            {isSelected && <Ionicons name="checkmark" size={14} color="#0284c7" />}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+
+                {/* Total Package Amount */}
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0f172a", marginBottom: 6 }}>
+                    Total Package Amount (₹) *
+                  </Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, paddingHorizontal: 10, backgroundColor: "#ffffff" }}>
+                    <Text style={{ fontSize: 14, fontWeight: "bold", color: "#94a3b8", marginRight: 4 }}>₹</Text>
+                    <TextInput
+                      value={packageTotalAmount}
+                      onChangeText={setPackageTotalAmount}
+                      keyboardType="numeric"
+                      placeholder="Enter total package fee"
+                      placeholderTextColor="#94a3b8"
+                      style={{ flex: 1, paddingVertical: 8, fontSize: 13, fontWeight: "700", color: "#0f172a" }}
+                    />
+                  </View>
+                </View>
+
+                {/* Note about fee collection */}
+                <View style={{ backgroundColor: "#f0f9ff", padding: 10, borderRadius: 10, borderWidth: 1, borderColor: "#bae6fd", flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+                  <Text style={{ fontSize: 11, color: "#0369a1" }}>Total Package Amount:</Text>
+                  <Text style={{ fontSize: 13, fontWeight: "900", color: "#0284c7" }}>
+                    ₹{(parseFloat(packageTotalAmount) || 0).toLocaleString()}
+                  </Text>
+                </View>
+
+                {/* Buttons */}
+                <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>
+                  <TouchableOpacity
+                    onPress={() => setIsPackageModalOpen(false)}
+                    style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: "#cbd5e1" }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#475569" }}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleRegisterPackage}
+                    disabled={isRegisteringPackage}
+                    style={{ paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8, backgroundColor: "#0284c7", opacity: isRegisteringPackage ? 0.6 : 1 }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "900", color: "#ffffff" }}>
+                      {isRegisteringPackage ? "Registering..." : "Confirm & Register"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
+            </View>
+          </KeyboardAvoidingView>
+        </Modal>
+
+        {/* Appointment Payment Modal (Collect Fee) for Reception */}
+        {isPaymentModalOpen && selectedPaymentAppt && (
+          <AppointmentPaymentModal
+            visible={isPaymentModalOpen}
+            appointment={selectedPaymentAppt}
+            onClose={() => {
+              setIsPaymentModalOpen(false);
+              setSelectedPaymentAppt(null);
+              if (isCompleted || isPaymentCompleted) {
+                handleBack();
+              } else {
+                loadPatientFile();
+              }
+            }}
+            onPaymentSuccess={() => {
+              setIsPaymentModalOpen(false);
+              setSelectedPaymentAppt(null);
+              setIsPaymentCompleted(true);
+              handleBack();
+            }}
+          />
+        )}
+
+        {/* SELECT FROM SHARED MEDIA MODAL (MOBILE) */}
+        <Modal
+          visible={isSharedMediaPickerOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => {
+            setIsSharedMediaPickerOpen(false);
+            setSelectedSharedLinksMap({});
+          }}
+        >
+          <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={{ flex: 1, backgroundColor: "rgba(15, 23, 42, 0.6)", justifyContent: "center", alignItems: "center", padding: 16 }}
+          >
+            <View style={{ backgroundColor: "#ffffff", borderRadius: 20, width: "100%", maxWidth: 440, padding: 18, maxHeight: "85%" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderBottomWidth: 1, borderBottomColor: "#f1f5f9", paddingBottom: 12, marginBottom: 12 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                  <View style={{ backgroundColor: "#e0f2fe", width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" }}>
+                    <Ionicons name="folder-open" size={18} color="#0284c7" />
+                  </View>
+                  <View>
+                    <Text style={{ fontSize: 14, fontWeight: "800", color: "#0f172a" }}>Shared Media Library</Text>
+                    <Text style={{ fontSize: 11, color: "#64748b" }}>Attach links to patient file</Text>
+                  </View>
+                </View>
                 <TouchableOpacity
-                  style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: "#cbd5e1" }}
                   onPress={() => {
                     setIsSharedMediaPickerOpen(false);
                     setSelectedSharedLinksMap({});
                   }}
                 >
-                  <Text style={{ fontSize: 12, fontWeight: "700", color: "#64748b" }}>Cancel</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={{
-                    paddingHorizontal: 16,
-                    paddingVertical: 8,
-                    borderRadius: 8,
-                    backgroundColor: "#0284c7",
-                    opacity: Object.keys(selectedSharedLinksMap).length === 0 ? 0.5 : 1,
-                  }}
-                  disabled={Object.keys(selectedSharedLinksMap).length === 0}
-                  onPress={handleAttachSelectedSharedMedia}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: "800", color: "#ffffff" }}>Attach</Text>
+                  <Ionicons name="close" size={22} color="#64748b" />
                 </TouchableOpacity>
               </View>
+
+              <ScrollView style={{ maxHeight: 380 }}>
+                {loadingSharedFolders ? (
+                  <View style={{ padding: 30, alignItems: "center" }}>
+                    <ActivityIndicator size="small" color="#0284c7" />
+                    <Text style={{ fontSize: 12, color: "#64748b", marginTop: 8 }}>Loading shared folders...</Text>
+                  </View>
+                ) : sharedFolders.length === 0 ? (
+                  <View style={{ padding: 30, alignItems: "center" }}>
+                    <Text style={{ fontSize: 12, color: "#94a3b8" }}>No shared folders found</Text>
+                  </View>
+                ) : (
+                  sharedFolders.map((folder: any) => {
+                    const links = folder.links || [];
+                    return (
+                      <View key={folder.id} style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 12, padding: 10, marginBottom: 10 }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <Ionicons name="folder" size={16} color="#0284c7" />
+                            <Text style={{ fontSize: 13, fontWeight: "800", color: "#0f172a" }}>{folder.name}</Text>
+                          </View>
+                          <Text style={{ fontSize: 10, fontWeight: "700", color: "#64748b" }}>{links.length} links</Text>
+                        </View>
+
+                        {links.length === 0 ? (
+                          <Text style={{ fontSize: 11, color: "#94a3b8", fontStyle: "italic", marginLeft: 22 }}>Empty folder</Text>
+                        ) : (
+                          links.map((link: any) => {
+                            const isSelected = Boolean(selectedSharedLinksMap[link.id]);
+                            return (
+                              <TouchableOpacity
+                                key={link.id}
+                                style={{
+                                  flexDirection: "row",
+                                  alignItems: "center",
+                                  justifyContent: "space-between",
+                                  backgroundColor: isSelected ? "#e0f2fe" : "#ffffff",
+                                  borderWidth: 1,
+                                  borderColor: isSelected ? "#38bdf8" : "#cbd5e1",
+                                  borderRadius: 8,
+                                  padding: 8,
+                                  marginTop: 6,
+                                }}
+                                onPress={() => toggleSelectSharedLink(link)}
+                                activeOpacity={0.7}
+                              >
+                                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                                  <Ionicons
+                                    name={isSelected ? "checkbox" : "square-outline"}
+                                    size={18}
+                                    color={isSelected ? "#0284c7" : "#94a3b8"}
+                                  />
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#0f172a" }} numberOfLines={1}>
+                                      {link.name}
+                                    </Text>
+                                    <Text style={{ fontSize: 10.5, color: "#64748b" }} numberOfLines={1}>
+                                      {link.url}
+                                    </Text>
+                                  </View>
+                                </View>
+                              </TouchableOpacity>
+                            );
+                          })
+                        )}
+                      </View>
+                    );
+                  })
+                )}
+              </ScrollView>
+
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderTopWidth: 1, borderTopColor: "#f1f5f9", paddingTop: 12, marginTop: 8 }}>
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#64748b" }}>
+                  {Object.keys(selectedSharedLinksMap).length} selected
+                </Text>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <TouchableOpacity
+                    style={{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: "#cbd5e1" }}
+                    onPress={() => {
+                      setIsSharedMediaPickerOpen(false);
+                      setSelectedSharedLinksMap({});
+                    }}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#64748b" }}>Cancel</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={{
+                      paddingHorizontal: 16,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      backgroundColor: "#0284c7",
+                      opacity: Object.keys(selectedSharedLinksMap).length === 0 ? 0.5 : 1,
+                    }}
+                    disabled={Object.keys(selectedSharedLinksMap).length === 0}
+                    onPress={handleAttachSelectedSharedMedia}
+                  >
+                    <Text style={{ fontSize: 12, fontWeight: "800", color: "#ffffff" }}>Attach</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
             </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+          </KeyboardAvoidingView>
+        </Modal>
 
       </KeyboardAvoidingView>
 

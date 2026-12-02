@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { doctorNoShowService, doctorScheduleService, employeeService } from "@spiritualhomeo/database";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export async function GET(req: NextRequest) {
   try {
@@ -87,6 +88,15 @@ export async function POST(req: NextRequest) {
       endTime: type === "SPECIFIC_TIME" ? endTime : undefined,
       reason: reason || "",
     });
+
+    sendFcmNotification({
+      title: "Doctor No-Show Marked",
+      body: `Dr. ${doctorName} (${branch}) marked ${type} no-show for ${startDate}`,
+      roles: ["RECEPTION", "HR", "ADMIN"],
+      branch,
+      includeAllBranchesForRoles: ["HR", "ADMIN"],
+      data: { type: "DOCTOR_NO_SHOW", doctorId: String(doctorId), branch: String(branch) },
+    }).catch(() => {});
 
     return NextResponse.json({ success: true, record });
   } catch (error: any) {

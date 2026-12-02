@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cleaningTaskService, toDDMMYYYY } from "@spiritualhomeo/database";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export async function GET(req: NextRequest) {
   try {
@@ -58,6 +59,15 @@ export async function POST(req: NextRequest) {
       assignedRole: assignedRole || "ADMIN",
       fieldNames: fieldsList,
     });
+
+    sendFcmNotification({
+      title: "Cleaning Scheduled",
+      body: `Cleaning inspection scheduled for ${task.branchName} on ${task.assignedDate}`,
+      roles: ["RECEPTION"],
+      branch: task.branchName,
+      includeAllBranchesForRoles: [],
+      data: { type: "CLEANING_SCHEDULED", taskId: String(task.id || "") },
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

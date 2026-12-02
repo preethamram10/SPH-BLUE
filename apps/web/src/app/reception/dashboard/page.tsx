@@ -1309,7 +1309,8 @@ export default function ReceptionDashboardPage() {
                     {filteredAppointments.map((appt, index) => {
                       const status = (appt.status || "WAITING").toUpperCase();
                       const isCompleted = status === "COMPLETED" || !!appt.isFeeCollected;
-                      const isWaiting = !isCompleted && (status === "WAITING" || status === "SCHEDULED");
+                      const isWaiting = !isCompleted && (status === "WAITING" || status === "SCHEDULED" || status === "CONFIRMED");
+                      const isOnlineAppt = String(appt.consultationMode || "").toLowerCase().includes("online");
                       const isActive = !isCompleted && status === "IN_CONSULTATION";
                       const isSentToReception = !isCompleted && (status === "COLLECT_FEE" || !!appt.isSentToReception);
                       const isFirst = index === 0;
@@ -1383,30 +1384,60 @@ export default function ReceptionDashboardPage() {
                           </td>
                           <td className="py-2 px-3">
                             {isWaiting ? (
-                              <button
-                                type="button"
-                                onClick={() => handleStartConsultation(appt)}
-                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[10.5px] font-black text-white bg-[#0284c7] hover:bg-[#0369a1] shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95"
-                                title="Click to start prescription and open Patient File"
-                              >
-                                <Play className="w-3 h-3 fill-white" />
-                                <span>Start Prescription</span>
-                              </button>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartConsultation(appt)}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[10.5px] font-black text-white bg-[#0284c7] hover:bg-[#0369a1] shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                                  title="Click to start prescription and open Patient File"
+                                >
+                                  <Play className="w-3 h-3 fill-white" />
+                                  <span>Start Prescription</span>
+                                </button>
+                                {isOnlineAppt && !appt.isFeeCollected && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedPaymentAppt(appt);
+                                      setIsPaymentModalOpen(true);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[10.5px] font-black text-white bg-amber-500 hover:bg-amber-600 shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                                    title="Collect Fee before starting Online consultation"
+                                  >
+                                    <CreditCard className="w-3 h-3" />
+                                    <span>Collect Fee</span>
+                                  </button>
+                                )}
+                                {appt.isFeeCollected && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                                    <span>Fee Paid</span>
+                                  </span>
+                                )}
+                              </div>
                             ) : isActive ? (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const cleanPhone = (appt.phoneNumber || appt.phone || "").replace(/\D/g, "");
-                                  router.push(
-                                    `/reception/patient-file?id=${appt.id}&name=${encodeURIComponent(appt.patientName || appt.name || "")}&phone=${encodeURIComponent(cleanPhone)}&branch=${encodeURIComponent(branchName)}&registrationId=${encodeURIComponent(appt.registrationId || appt.patientId || "SPH-GEN")}`
-                                  );
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[10.5px] font-black text-white bg-[#0284c7] hover:bg-[#0369a1] shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95"
-                                title="Currently In Consultation - Click to view Patient File"
-                              >
-                                <Activity className="w-3 h-3 text-white" />
-                                <span>In Consultation</span>
-                              </button>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const cleanPhone = (appt.phoneNumber || appt.phone || "").replace(/\D/g, "");
+                                    router.push(
+                                      `/reception/patient-file?id=${appt.id}&name=${encodeURIComponent(appt.patientName || appt.name || "")}&phone=${encodeURIComponent(cleanPhone)}&branch=${encodeURIComponent(branchName)}&registrationId=${encodeURIComponent(appt.registrationId || appt.patientId || "SPH-GEN")}`
+                                    );
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[10.5px] font-black text-white bg-[#0284c7] hover:bg-[#0369a1] shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95"
+                                  title="Currently In Consultation - Click to view Patient File"
+                                >
+                                  <Activity className="w-3 h-3 text-white" />
+                                  <span>In Consultation</span>
+                                </button>
+                                {appt.isFeeCollected && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                                    <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
+                                    <span>Fee Paid</span>
+                                  </span>
+                                )}
+                              </div>
                             ) : isCompleted ? (
                               <button
                                 type="button"

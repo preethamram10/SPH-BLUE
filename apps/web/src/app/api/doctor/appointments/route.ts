@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { appointmentService, decorateAppointmentWithVisitInfo } from "@spiritualhomeo/database";
 import { sendAppointmentRescheduledSms } from "@/lib/sms";
 import { sendWhatsAppAppointmentRescheduled } from "@/lib/whatsapp";
+import { sendConsultationCompletedNotifications } from "@/lib/paymentNotifications";
 
 export const dynamic = "force-dynamic";
 
@@ -93,12 +94,14 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Appointment ID is required" }, { status: 400 });
     }
 
+    const existing = await appointmentService.getAppointmentById(id);
+    const alreadyPaid = Boolean(existing?.isFeeCollected);
+
     let targetStatus = status;
     if (action === "START_CONSULTATION") {
       targetStatus = "IN_CONSULTATION";
     } else if (action === "COMPLETE_CONSULTATION" || action === "SEND_TO_RECEPTION") {
-      // Consultation finished by doctor -> Dispatched to Reception for fee collection
-      targetStatus = "COLLECT_FEE";
+      targetStatus = alreadyPaid ? "COMPLETED" : "COLLECT_FEE";
     }
 
     const updated = await appointmentService.updateAppointmentStatus(id, targetStatus || "IN_CONSULTATION");
@@ -108,6 +111,8 @@ export async function PATCH(req: NextRequest) {
 
     if (targetStatus === "COLLECT_FEE") {
       await appointmentService.updatePatientFile(id, { isSentToReception: true, status: "COLLECT_FEE" });
+    } else if (targetStatus === "COMPLETED" && alreadyPaid) {
+      await sendConsultationCompletedNotifications(updated);
     }
 
     return NextResponse.json({

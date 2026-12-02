@@ -249,6 +249,14 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
             activePackage: pf.activePackage || null,
             pendingBalance: pf.pendingBalance || pf.payLaterBalance || 0,
             status: pf.status || "WAITING",
+            isFeeCollected: Boolean(pf.isFeeCollected || pf.paidAt || pf.preConsultationPayment),
+            preConsultationPayment: Boolean(pf.preConsultationPayment),
+            visitPaidAmount: pf.visitPaidAmount || pf.totalAmountDue || pf.consultationFee || 0,
+            totalAmountDue: pf.totalAmountDue || 0,
+            consultationFee: pf.consultationFee || 0,
+            paymentMethod: pf.paymentMethod || "",
+            paymentMode: pf.paymentMode || "",
+            paidAt: pf.paidAt || "",
           });
 
           // Also check live pending balance by phone
@@ -299,6 +307,10 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
   );
 
   const isCompleted = (patientData.status || "").toUpperCase() === "COMPLETED";
+  const isFeeAlreadyCollected = Boolean(patientData?.isFeeCollected);
+  const collectedAmountDisplay = Number(
+    patientData?.visitPaidAmount || patientData?.totalAmountDue || patientData?.consultationFee || consultationFee || 0
+  );
 
   const handleRegisterPackage = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -699,7 +711,14 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
         return;
       }
 
-      if (role === "RECEPTION") {
+      const alreadyPaidNow = Boolean(isFeeAlreadyCollected || data.appointment?.isFeeCollected);
+
+      if (alreadyPaidNow) {
+        alert(
+          `Consultation & prescription completed for ${patientData.patientName}!\nFee (₹${collectedAmountDisplay}) was already collected.`
+        );
+        handleBack();
+      } else if (role === "RECEPTION") {
         // Reception clicked Send to Reception / Save & Collect Fee:
         // Immediately open the Fee Collection modal right here
         setSelectedPaymentAppt({
@@ -781,7 +800,13 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
       }
 
       if (sendToReception) {
-        if (role === "RECEPTION") {
+        const alreadyPaidNow = Boolean(isFeeAlreadyCollected || data.appointment?.isFeeCollected);
+        if (alreadyPaidNow) {
+          alert(
+            `Diet Plan & consultation completed for ${patientData.patientName}! Fee was already collected.`
+          );
+          handleBack();
+        } else if (role === "RECEPTION") {
           setSelectedPaymentAppt({
             id: appointmentId || "temp-id",
             patientName: patientData.patientName,
@@ -848,28 +873,41 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
           </div>
 
           <div className="flex items-center gap-2">
-            {role === "RECEPTION" ? (
-              <button
-                type="button"
-                onClick={handleSendToReception}
-                disabled={isSubmitting}
-                className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-60"
-                title="Save notes and immediately collect fee"
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? "Saving..." : "Save & Collect Fee"}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleSendToReception}
-                disabled={isSubmitting}
-                className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-60"
-                title="Save prescription and send to Reception"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>{isSubmitting ? "Submitting..." : "Send to Reception"}</span>
-              </button>
+            {!isCompleted && (
+              isFeeAlreadyCollected ? (
+                <button
+                  type="button"
+                  onClick={handleSendToReception}
+                  disabled={isSubmitting}
+                  className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                  title="Fee already collected — complete consultation"
+                >
+                  <CheckCircle className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? "Completing..." : "Complete Consultation"}</span>
+                </button>
+              ) : role === "RECEPTION" ? (
+                <button
+                  type="button"
+                  onClick={handleSendToReception}
+                  disabled={isSubmitting}
+                  className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                  title="Save notes and immediately collect fee"
+                >
+                  <CreditCard className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? "Saving..." : "Save & Collect Fee"}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleSendToReception}
+                  disabled={isSubmitting}
+                  className="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer disabled:opacity-60"
+                  title="Save prescription and send to Reception"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>{isSubmitting ? "Submitting..." : "Send to Reception"}</span>
+                </button>
+              )
             )}
 
             <div className="w-8 h-8 rounded-full bg-sky-100 text-sky-700 font-black flex items-center justify-center text-sm border border-sky-200">
@@ -1541,19 +1579,44 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
 
               {/* 6. Enter Amount Section */}
               <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-2xs space-y-3">
-                <h3 className="font-extrabold text-slate-900 text-sm">Enter Amount</h3>
-
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1 text-xs">Amount (₹) (Optional - Can also be entered at Reception)</label>
-                  <input
-                    type="number"
-                    placeholder="Enter amount (optional)..."
-                    value={consultationFee}
-                    onChange={(e) => setConsultationFee(e.target.value)}
-                    disabled={isCompleted}
-                    className="w-full p-2.5 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 text-xs font-bold disabled:bg-slate-100 disabled:text-slate-500"
-                  />
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-extrabold text-slate-900 text-sm">
+                    {isFeeAlreadyCollected ? "Fee Collection (Frozen — Already Paid)" : "Enter Amount"}
+                  </h3>
+                  {isFeeAlreadyCollected && (
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 font-extrabold text-[11px]">
+                      Paid ₹{collectedAmountDisplay} ✓
+                    </span>
+                  )}
                 </div>
+
+                {isFeeAlreadyCollected ? (
+                  <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-extrabold text-emerald-800">
+                        Fee Already Collected ({patientData?.paymentMode || patientData?.paymentMethod || "Online"})
+                      </div>
+                      <div className="text-[11px] text-emerald-700 mt-0.5">
+                        Amount is frozen because payment was already taken. No need to re-enter.
+                      </div>
+                    </div>
+                    <div className="font-black text-base text-emerald-800 whitespace-nowrap">
+                      ₹{collectedAmountDisplay}
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1 text-xs">Amount (₹) (Optional - Can also be entered at Reception)</label>
+                    <input
+                      type="number"
+                      placeholder="Enter amount (optional)..."
+                      value={consultationFee}
+                      onChange={(e) => setConsultationFee(e.target.value)}
+                      disabled={isCompleted || isFeeAlreadyCollected}
+                      className="w-full p-2.5 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 text-xs font-bold disabled:bg-slate-100 disabled:text-slate-500"
+                    />
+                  </div>
+                )}
 
                 {/* Core CTA Button */}
                 {isCompleted ? (
@@ -1565,13 +1628,19 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                   <button
                     onClick={handleSendToReception}
                     disabled={isSubmitting}
-                    className="w-full py-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition-colors shadow-sm disabled:opacity-60 cursor-pointer"
+                    className={`w-full py-3 rounded-lg text-white font-extrabold text-xs transition-colors shadow-sm disabled:opacity-60 cursor-pointer ${
+                      isFeeAlreadyCollected
+                        ? "bg-emerald-600 hover:bg-emerald-700"
+                        : "bg-sky-600 hover:bg-sky-700"
+                    }`}
                   >
                     {isSubmitting
                       ? "Submitting..."
-                      : role === "RECEPTION"
-                        ? "Save & Collect Fee"
-                        : "Send to Reception"}
+                      : isFeeAlreadyCollected
+                        ? "Complete Consultation"
+                        : role === "RECEPTION"
+                          ? "Save & Collect Fee"
+                          : "Send to Reception"}
                   </button>
                 )}
               </div>

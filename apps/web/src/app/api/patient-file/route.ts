@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appointmentService, matchPatientProfile, packageService } from "@spiritualhomeo/database";
+import { sendConsultationCompletedNotifications } from "@/lib/paymentNotifications";
 
 export async function GET(req: NextRequest) {
   try {
@@ -86,6 +87,10 @@ export async function GET(req: NextRequest) {
         followUpDate: effectiveFollowUpDate,
         totalVisits: allPatientVisits.length,
         totalPaid: totalLifetimePaid,
+        visitPaidAmount:
+          typeof appt.totalPaid === "number" && appt.totalPaid > 0
+            ? appt.totalPaid
+            : appt.totalAmountDue || appt.consultationFee || 0,
         activePackage: activePkg || null,
         hasPackage: !!activePkg,
         packageName: activePkg?.packageName || "",
@@ -162,6 +167,9 @@ export async function POST(req: NextRequest) {
     if (!id) {
       return NextResponse.json({ success: false, error: "Appointment ID is required" }, { status: 400 });
     }
+    const existing = await appointmentService.getAppointmentById(id);
+    const alreadyPaid = Boolean(existing?.isFeeCollected);
+
     const updated = await appointmentService.updatePatientFile(id, {
       diagnosisNotes,
       prescriptionText,
@@ -169,23 +177,37 @@ export async function POST(req: NextRequest) {
       sharedMediaLinks,
       followUpInterval,
       followUpDate,
-      consultationFee: typeof consultationFee === "string" ? parseFloat(consultationFee) || 0 : consultationFee,
+      consultationFee: alreadyPaid
+        ? existing?.consultationFee
+        : typeof consultationFee === "string"
+          ? parseFloat(consultationFee) || 0
+          : consultationFee,
       dietPlan,
-      dietPlanFee: typeof dietPlanFee === "string" ? parseFloat(dietPlanFee) || 0 : dietPlanFee,
-      isSentToReception: true,
-      status: "COLLECT_FEE",
+      dietPlanFee: alreadyPaid
+        ? existing?.dietPlanFee
+        : typeof dietPlanFee === "string"
+          ? parseFloat(dietPlanFee) || 0
+          : dietPlanFee,
+      isSentToReception: alreadyPaid ? false : true,
+      status: alreadyPaid ? "COMPLETED" : "COLLECT_FEE",
     });
 
     if (!updated) {
       return NextResponse.json({ success: false, error: "Failed to update patient file" }, { status: 404 });
     }
 
+    if (alreadyPaid) {
+      await sendConsultationCompletedNotifications(updated);
+    }
+
     return NextResponse.json({
       success: true,
       appointment: updated,
-      message: sendToReception
-        ? "Prescription and notes sent to Reception for fee collection!"
-        : "Patient file saved successfully.",
+      message: alreadyPaid
+        ? "Consultation & prescription completed! Receipt SMS sent."
+        : sendToReception
+          ? "Prescription and notes sent to Reception for fee collection!"
+          : "Patient file saved successfully.",
     });
   } catch (error: any) {
     return NextResponse.json(

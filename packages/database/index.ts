@@ -3932,7 +3932,12 @@ export const appointmentService = {
       appt.invoiceId = `INV-${Date.now().toString().slice(-6)}`;
     }
 
-    appt.status = "COMPLETED";
+    const isPreConsult = Boolean((data as any).preConsultationPayment);
+    if (!isPreConsult) {
+      appt.status = "COMPLETED";
+    } else if (!appt.status || appt.status === "COLLECT_FEE") {
+      appt.status = "SCHEDULED";
+    }
     appt.isFeeCollected = true;
     appt.pendingAppPayment = false;
     appt.isSentToReception = false;
@@ -3946,10 +3951,12 @@ export const appointmentService = {
     const patients = getPatientsStore();
     const patIdx = patients.findIndex((p) => matchPatientProfile(appt, p));
     if (patIdx !== -1) {
-      const completedCount = store.filter(
-        (a) => !a.isDeleted && (a.status === "COMPLETED" || a.id === appt.id) && matchPatientProfile(a, patients[patIdx])
-      ).length;
-      patients[patIdx].completedVisitsCount = completedCount;
+      if (!isPreConsult) {
+        const completedCount = store.filter(
+          (a) => !a.isDeleted && (a.status === "COMPLETED" || a.id === appt.id) && matchPatientProfile(a, patients[patIdx])
+        ).length;
+        patients[patIdx].completedVisitsCount = completedCount;
+      }
       if (appt.followUpDate && appt.followUpDate.trim().length > 0) {
         patients[patIdx].activeFollowUpDate = appt.followUpDate.trim();
       }
@@ -10454,6 +10461,165 @@ export const rewardsService = {
       pointsPerAppointment: store.pointsPerAppointment,
       patients,
     };
+  },
+};
+
+// ============================================================================
+// FCM PUSH NOTIFICATION TOKEN STORE
+// ============================================================================
+export interface FcmTokenRecord {
+  token: string;
+  userId?: string;
+  role: string;
+  branch?: string;
+  name?: string;
+  phone?: string;
+  updatedAt: string;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sphFcmTokensStore: FcmTokenRecord[] | undefined;
+}
+
+function getFcmTokensCachePath(): string {
+  const webCache = path.resolve(process.cwd(), "apps/web/.cache");
+  const rootCache = path.resolve(process.cwd(), ".cache");
+  if (fs.existsSync(path.resolve(process.cwd(), "apps/web"))) {
+    if (!fs.existsSync(webCache)) fs.mkdirSync(webCache, { recursive: true });
+    return path.join(webCache, "fcm_tokens_store.json");
+  }
+  if (!fs.existsSync(rootCache)) {
+    try {
+      fs.mkdirSync(rootCache, { recursive: true });
+    } catch {
+      return path.resolve(process.cwd(), ".fcm_tokens_store.json");
+    }
+  }
+  return path.join(rootCache, "fcm_tokens_store.json");
+}
+
+function loadFcmTokens(): FcmTokenRecord[] {
+  if (global.__sphFcmTokensStore) return global.__sphFcmTokensStore;
+  const file = getFcmTokensCachePath();
+  if (fs.existsSync(file)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (Array.isArray(parsed)) {
+        global.__sphFcmTokensStore = parsed;
+        return global.__sphFcmTokensStore;
+      }
+    } catch {}
+  }
+  global.__sphFcmTokensStore = [];
+  return global.__sphFcmTokensStore;
+}
+
+function saveFcmTokens(tokens: FcmTokenRecord[]) {
+  global.__sphFcmTokensStore = tokens;
+  safeAtomicWrite(getFcmTokensCachePath(), tokens);
+}
+
+function normalizeFcmBranch(b?: string): string {
+  return String(b || "")
+    .toLowerCase()
+    .replace(/\bbranch\b/gi, "")
+    .replace(/[^a-z0-9]/g, "")
+    .trim();
+}
+
+export const fcmTokenService = {
+  async registerToken(entry: Omit<FcmTokenRecord, "updatedAt">): Promise<FcmTokenRecord> {
+    const cleanToken = String(entry.token || "").trim();
+    if (!cleanToken) throw new Error("FCM token is required");
+    const list = loadFcmTokens();
+    const record: FcmTokenRecord = {
+      token: cleanToken,
+      userId: entry.userId ? String(entry.userId).trim() : undefined,
+      role: String(entry.role || "STAFF").toUpperCase().trim(),
+      branch: entry.branch ? String(entry.branch).trim() : "",
+      name: entry.name ? String(entry.name).trim() : "",
+      phone: entry.phone ? String(entry.phone).replace(/\D/g, "").slice(-10) : "",
+      updatedAt: new Date().toISOString(),
+    };
+    const idx = list.findIndex((t) => t.token === cleanToken);
+    if (idx >= 0) {
+      list[idx] = record;
+    } else {
+      list.push(record);
+    }
+    saveFcmTokens(list);
+    return record;
+  },
+
+  async removeToken(token: string): Promise<void> {
+    const clean = String(token || "").trim();
+    if (!clean) return;
+    const list = loadFcmTokens();
+    const filtered = list.filter((t) => t.token !== clean);
+    if (filtered.length !== list.length) saveFcmTokens(filtered);
+  },
+
+  async removeTokens(tokens: string[]): Promise<void> {
+    if (!tokens || tokens.length === 0) return;
+    const drop = new Set(tokens);
+    const list = loadFcmTokens();
+    const filtered = list.filter((t) => !drop.has(t.token));
+    if (filtered.length !== list.length) saveFcmTokens(filtered);
+  },
+
+  async getTokensByFilter(filter: {
+    roles?: string[];
+    branch?: string;
+    userIds?: string[];
+    phones?: string[];
+    includeAllBranchesForRoles?: string[];
+  }): Promise<string[]> {
+    const list = loadFcmTokens();
+    const targetRoles = new Set((filter.roles || []).map((r) => String(r).toUpperCase().trim()));
+    const allBranchRoles = new Set(
+      (filter.includeAllBranchesForRoles || ["HR", "ADMIN"]).map((r) => String(r).toUpperCase().trim())
+    );
+    const targetBranch = normalizeFcmBranch(filter.branch);
+    const targetUserIds = new Set((filter.userIds || []).filter(Boolean).map((id) => String(id).trim()));
+    const targetPhones = new Set(
+      (filter.phones || [])
+        .map((p) => String(p || "").replace(/\D/g, "").slice(-10))
+        .filter((p) => p.length >= 10)
+    );
+
+    const matched = new Set<string>();
+
+    for (const item of list) {
+      if (!item.token) continue;
+
+      const itemRole = String(item.role || "").toUpperCase().trim();
+      const itemPhone = String(item.phone || "").replace(/\D/g, "").slice(-10);
+
+      // Direct userId or phone match
+      if (item.userId && targetUserIds.has(item.userId)) {
+        matched.add(item.token);
+        continue;
+      }
+      if (itemPhone && targetPhones.has(itemPhone)) {
+        matched.add(item.token);
+        continue;
+      }
+
+      // Role + optional branch match
+      if (targetRoles.size > 0 && targetRoles.has(itemRole)) {
+        if (!targetBranch || allBranchRoles.has(itemRole)) {
+          matched.add(item.token);
+          continue;
+        }
+        const itemBranch = normalizeFcmBranch(item.branch);
+        if (!itemBranch || itemBranch === "all" || itemBranch === "allbranches" || itemBranch === targetBranch) {
+          matched.add(item.token);
+        }
+      }
+    }
+
+    return Array.from(matched);
   },
 };
 

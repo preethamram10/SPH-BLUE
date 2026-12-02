@@ -99,6 +99,9 @@ export default function MobileStaffDashboard() {
   const [staffName, setStaffName] = useState("Staff Member");
   const [branchName, setBranchName] = useState("KPHB Branch");
   const [shiftStart, setShiftStart] = useState("09:00 AM");
+  const [shiftHoursText, setShiftHoursText] = useState("");
+  const [shift1Range, setShift1Range] = useState("");
+  const [shift2Range, setShift2Range] = useState("");
   const [graceMinutes, setGraceMinutes] = useState(15); // Configurable by HR/Admin
 
   // Filter for Daily Attendance History (This Month vs Last Month)
@@ -485,10 +488,39 @@ export default function MobileStaffDashboard() {
       const res = await fetch(`${API_BASE_URL}/staff/attendance/today?staffId=${staffId}`);
       if (res.ok) {
         const data = await res.json();
+        if (data.success && data.employeeShift) {
+          const empShift = data.employeeShift;
+          if (empShift.shiftType) setStaffShiftType(empShift.shiftType);
+          if (empShift.shiftType === "MULTI_STRICT") {
+            const s1 = empShift.shift1Start && empShift.shift1End ? `${empShift.shift1Start} - ${empShift.shift1End}` : "";
+            const s2 = empShift.shift2Start && empShift.shift2End ? `${empShift.shift2Start} - ${empShift.shift2End}` : "";
+            if (s1) setShift1Range(s1);
+            if (s2) setShift2Range(s2);
+            if (empShift.shiftHours && empShift.shiftHours !== "-") {
+              setShiftHoursText(empShift.shiftHours);
+            } else if (s1 && s2) {
+              setShiftHoursText(`${s1} & ${s2}`);
+            }
+            if (empShift.shift1Start) setShiftStart(empShift.shift1Start);
+          } else {
+            if (empShift.shiftHours && empShift.shiftHours !== "-") {
+              setShiftHoursText(empShift.shiftHours);
+              if (empShift.shiftHours.includes("-")) {
+                setShiftStart(empShift.shiftHours.split("-")[0].trim());
+              }
+            }
+            if (empShift.shiftStartTime) {
+              setShiftStart(empShift.shiftStartTime);
+            }
+          }
+        }
         if (data.success && data.record) {
           const rec = data.record;
           setTodayRecord(rec);
           if (rec.shiftType) setStaffShiftType(rec.shiftType);
+          if (rec.shiftHours && rec.shiftHours !== "-") {
+            setShiftHoursText((prev) => prev || rec.shiftHours);
+          }
 
           const s1In = rec.shift1PunchInTime || rec.punchInTime;
           const s1Out = rec.shift1PunchOutTime;
@@ -1078,8 +1110,8 @@ export default function MobileStaffDashboard() {
                 <Ionicons name="time-outline" size={14} color="#0284c7" />
                 <Text style={styles.shiftPolicyText}>
                   {staffShiftType === "MULTI_STRICT" || todayRecord?.shiftType === "MULTI_STRICT"
-                    ? `Split Shift: ${todayRecord?.shiftHours || "09:00 AM - 01:00 PM & 04:30 PM - 08:30 PM"}`
-                    : `Shift: ${shiftStart} - 08:30 PM • ${graceMinutes}m Grace (Late after ${cutoffTimeStr})`}
+                    ? `Split Shift: ${shiftHoursText || todayRecord?.shiftHours || (shift1Range && shift2Range ? `${shift1Range} & ${shift2Range}` : "09:00 AM - 01:00 PM & 04:30 PM - 08:30 PM")}`
+                    : `Shift: ${shiftHoursText && shiftHoursText !== "-" ? shiftHoursText : `${shiftStart} - 08:30 PM`} • ${graceMinutes}m Grace (Late after ${cutoffTimeStr})`}
                 </Text>
               </View>
 

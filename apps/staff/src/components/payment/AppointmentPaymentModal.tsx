@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -26,6 +26,8 @@ import { apiFetch } from "../../services/auth";
 import { getBranchPhone } from "../../app/(reception)/medical-requests/pdf/generateMedicineRequestPDF";
 import { PrescriptionViewerModal } from "../patient-file/PrescriptionViewerModal";
 import { resolvePrescriptionImageUrl } from "../patient-file/PatientFileView";
+
+const mobilePaymentDraftCache = new Map<string, any>();
 
 export type PaymentMethod = "Cash" | "Counter UPI" | "UPI / QR Code" | "Card" | "Split" | "Send Pay to app";
 
@@ -120,10 +122,16 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
   const [isViewerOpen, setIsViewerOpen] = useState<boolean>(false);
   const [viewerInitialIndex, setViewerInitialIndex] = useState<number>(0);
   const rxImages = currentRxImages.length > 0 ? currentRxImages : (appointment?.prescriptionImages || []);
+  const isPreConsultOnline =
+    String(appointment?.consultationMode || "").toLowerCase().includes("online") &&
+    appointment?.status !== "COMPLETED" &&
+    appointment?.status !== "COLLECT_FEE" &&
+    !appointment?.isSentToReception;
   const hasPrescription =
     rxImages.length > 0 ||
     Boolean(appointment?.hasPackage) ||
-    Boolean(appointment?.activePackage);
+    Boolean(appointment?.activePackage) ||
+    isPreConsultOnline;
 
   // Initial Target Amount from Doctor (no hardcoded default - blank if not entered)
   const initialDoctorFee =
@@ -211,6 +219,17 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isVerifyingUpi, setIsVerifyingUpi] = useState(false);
   const [isUpiPaid, setIsUpiPaid] = useState(false);
+  const [upiPaymentId, setUpiPaymentId] = useState<string | null>(null);
+  const [isGeneratingQr, setIsGeneratingQr] = useState(false);
+  const [razorpayQrData, setRazorpayQrData] = useState<{
+    qrId?: string;
+    paymentLinkId?: string;
+    qrImageUrl?: string;
+    upiIntentUri?: string;
+    shortUrl?: string;
+    amount?: number;
+  } | null>(null);
+  const isPollingUpiRef = useRef(false);
 
   // Split payment breakdown state
   const [splitUpi, setSplitUpi] = useState<number>(0);
@@ -282,14 +301,27 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
           const cFee = typeof a.consultationFee === "number" && a.consultationFee > 0 ? a.consultationFee : 0;
 
           // Existing prescribed medicines if already entered for this appointment
-          const existingMeds: MedicineItem[] = Array.isArray(a.medicines || a.medicinesList) && (a.medicines || a.medicinesList)!.length > 0
-            ? (a.medicines || a.medicinesList)!.map((m: any, mIdx: number) => ({
-              id: m.id || `med-${idx}-${mIdx}`,
-              name: m.name || "",
-              type: m.type || "Pills",
-              timing: m.timing || "1 - 0 - 1",
-              amount: Number(m.amount) || 0,
-            }))
+          const rawExistingMeds = a.medicines || a.medicinesList;
+          const existingMeds: MedicineItem[] = Array.isArray(rawExistingMeds) && rawExistingMeds.length > 0
+            ? rawExistingMeds
+                .filter((m: any) => m !== null && m !== undefined)
+                .map((m: any, mIdx: number) =>
+                  typeof m === "string"
+                    ? {
+                        id: `med-${idx}-${mIdx}`,
+                        name: m,
+                        type: "Pills",
+                        timing: "1 - 0 - 1",
+                        amount: 0,
+                      }
+                    : {
+                        id: m.id || `med-${idx}-${mIdx}`,
+                        name: m.name || "",
+                        type: m.type || "Pills",
+                        timing: m.timing || "1 - 0 - 1",
+                        amount: Number(m.amount) || 0,
+                      }
+                )
             : [];
           const hasPrescribedMeds = existingMeds.length > 0;
           const mFee = typeof a.medicineFee === "number" && a.medicineFee > 0
@@ -757,13 +789,25 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       let loadedMeds: MedicineItem[] = [];
       const rawMeds = appointment.medicinesList || appointment.medicines;
       if (Array.isArray(rawMeds) && rawMeds.length > 0) {
-        loadedMeds = rawMeds.map((m: any, idx: number) => ({
-          id: m.id || `med-${idx}-${Date.now()}`,
-          name: m.name || "",
-          type: m.type || "Pills",
-          timing: m.timing || "M - N - N",
-          amount: typeof m.amount === "number" ? m.amount : 0,
-        }));
+        loadedMeds = rawMeds
+          .filter((m: any) => m !== null && m !== undefined)
+          .map((m: any, idx: number) =>
+            typeof m === "string"
+              ? {
+                  id: `med-${idx}-${Date.now()}`,
+                  name: m,
+                  type: "Pills",
+                  timing: "M - N - N",
+                  amount: 0,
+                }
+              : {
+                  id: m.id || `med-${idx}-${Date.now()}`,
+                  name: m.name || "",
+                  type: m.type || "Pills",
+                  timing: m.timing || "M - N - N",
+                  amount: typeof m.amount === "number" ? m.amount : Number(m.amount) || 0,
+                }
+          );
       } else if (appointment.prescriptionText && typeof appointment.prescriptionText === "string") {
         const remedyLines = appointment.prescriptionText
           .split("\n")
@@ -882,8 +926,76 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       setSplitCardRef("");
       setDiscountStatus(appointment.discountStatus || "NONE");
       setDiscountApprovedAmount(appointment.discountApproved || 0);
+
+      if (!isPaid && appointment.id && mobilePaymentDraftCache.has(appointment.id)) {
+        const d = mobilePaymentDraftCache.get(appointment.id);
+        if (d.targetAmount !== undefined) setTargetAmount(d.targetAmount);
+        if (d.consultationFee !== undefined) setConsultationFee(d.consultationFee);
+        if (d.includeConsult !== undefined) setIncludeConsult(d.includeConsult);
+        if (d.includeMedicine !== undefined) setIncludeMedicine(d.includeMedicine);
+        if (d.medicineFee !== undefined) setMedicineFee(d.medicineFee);
+        if (Array.isArray(d.medicines)) setMedicines(d.medicines);
+        if (d.medicineDuration !== undefined) setMedicineDuration(d.medicineDuration);
+        if (d.includeDiet !== undefined) setIncludeDiet(d.includeDiet);
+        if (d.dietFee !== undefined) setDietFee(d.dietFee);
+        if (d.selectedMethod !== undefined) setSelectedMethod(d.selectedMethod);
+        if (d.isPayLater !== undefined) setIsPayLater(d.isPayLater);
+        if (d.amountPaidNow !== undefined) setAmountPaidNow(d.amountPaidNow);
+        if (d.payLaterNotes !== undefined) setPayLaterNotes(d.payLaterNotes);
+        if (d.packageInstallmentAmount !== undefined) setPackageInstallmentAmount(d.packageInstallmentAmount);
+        if (d.billingMode !== undefined) setBillingMode(d.billingMode);
+        if (d.paymentType !== undefined) setPaymentType(d.paymentType);
+      }
     }
   }, [visible, appointment]);
+
+  useEffect(() => {
+    if (!visible || !appointment?.id) return;
+    if (currentView === "invoice_receipt") {
+      mobilePaymentDraftCache.delete(appointment.id);
+      return;
+    }
+    if (currentView === "collect_fee") {
+      mobilePaymentDraftCache.set(appointment.id, {
+        targetAmount,
+        consultationFee,
+        includeConsult,
+        includeMedicine,
+        medicineFee,
+        medicines,
+        medicineDuration,
+        includeDiet,
+        dietFee,
+        selectedMethod,
+        isPayLater,
+        amountPaidNow,
+        payLaterNotes,
+        packageInstallmentAmount,
+        billingMode,
+        paymentType,
+      });
+    }
+  }, [
+    visible,
+    appointment?.id,
+    currentView,
+    targetAmount,
+    consultationFee,
+    includeConsult,
+    includeMedicine,
+    medicineFee,
+    medicines,
+    medicineDuration,
+    includeDiet,
+    dietFee,
+    selectedMethod,
+    isPayLater,
+    amountPaidNow,
+    payLaterNotes,
+    packageInstallmentAmount,
+    billingMode,
+    paymentType,
+  ]);
 
   const handlePickImage = async (useCamera: boolean) => {
     if (!appointment?.id) return;
@@ -1366,7 +1478,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                     ? "SPLIT"
                     : "SEND_TO_APP",
         paymentMode: method,
-        status: "COMPLETED",
+        preConsultationPayment: isPreConsultOnline,
+        status: isPreConsultOnline ? (appointment?.status || "CONFIRMED") : "COMPLETED",
         isFeeCollected: true,
         splitDetails: method === "Split" ? {
           upi: optedSplitModes.includes("upi") ? splitUpi : 0,
@@ -1432,12 +1545,29 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
   // --- MOBILE RAZORPAY UPI VERIFICATION ---
   const handleCheckUpiStatus = async (force: boolean = false) => {
-    if (!appointment?.id || totalAmountDue <= 0) return;
+    const upiTargetAmount =
+      selectedMethod === "Split"
+        ? splitUpi
+        : isMultiPayEnabled
+          ? multiPayGrandTotal
+          : isPayLater
+            ? effectivePaidToday
+            : totalAmountDue;
+    if (!appointment?.id || upiTargetAmount <= 0 || isVerifyingUpi) return;
     setIsVerifyingUpi(true);
     try {
-      const upiTargetAmount = isPayLater ? effectivePaidToday : totalAmountDue;
+      const qrParams = new URLSearchParams({
+        amount: String(upiTargetAmount),
+        appointmentId: appointment.id,
+        method: selectedMethod === "Card" ? "card" : "upi",
+      });
+      if (razorpayQrData?.qrId) qrParams.set("qrId", razorpayQrData.qrId);
+      if (razorpayQrData?.paymentLinkId) qrParams.set("paymentLinkId", razorpayQrData.paymentLinkId);
+      if (isPreConsultOnline) qrParams.set("preConsultationPayment", "true");
+      if (force) qrParams.set("forceVerify", "true");
+
       const res = await apiFetch<any>(
-        `/reception/razorpay/check-status?amount=${upiTargetAmount}&appointmentId=${appointment.id}${force ? "&forceVerify=true" : ""}`
+        `/reception/razorpay/check-status?${qrParams.toString()}`
       );
       if (res.success && res.isPaid) {
         if (selectedMethod === "Split") {
@@ -1450,6 +1580,15 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
           return;
         }
         setIsUpiPaid(true);
+        setUpiPaymentId(res.payment?.id || null);
+        if (isMultiPayEnabled) {
+          Alert.alert(
+            "Family Payment Detected! ✓",
+            `Payment of ₹${res.payment?.amount || upiTargetAmount} received via UPI (ID: ${res.payment?.id || 'Razorpay'}). Completing family checkout...`
+          );
+          await handleConfirmMultiPayment();
+          return;
+        }
         Alert.alert(
           "Payment Detected! ✓",
           `Payment of ₹${res.payment?.amount || upiTargetAmount} received via UPI (ID: ${res.payment?.id || 'Razorpay'}). Completing appointment...`
@@ -1473,7 +1612,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             packageInstallmentPaid: isPackageMode ? effectivePaidToday : undefined,
             paymentMethod: method === "UPI / QR Code" ? "ONLINE_UPI" : "COUNTER_UPI",
             paymentMode: method,
-            status: "COMPLETED",
+            preConsultationPayment: isPreConsultOnline,
+            status: isPreConsultOnline ? (appointment?.status || "CONFIRMED") : "COMPLETED",
             isFeeCollected: true,
             medicinesList: getMedsToSend(),
             medicines: getMedsToSend(),
@@ -1515,7 +1655,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       } else {
         Alert.alert(
           "Payment Pending",
-          "Payment not detected yet in Razorpay.\n\nIf the patient has already completed payment or money was debited, tap 'Patient Paid / Confirm Receipt' below."
+          "Payment not detected yet in Razorpay. Please wait a few seconds after the patient completes payment and tap 'Verify Status' again."
         );
       }
     } catch (err: any) {
@@ -1641,7 +1781,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         packageInstallmentPaid: isPackageMode ? effectivePaidToday : undefined,
         paymentMethod: "CARD",
         paymentMode: "Card",
-        status: "COMPLETED",
+        preConsultationPayment: isPreConsultOnline,
+        status: isPreConsultOnline ? (appointment?.status || "CONFIRMED") : "COMPLETED",
         isFeeCollected: true,
         medicinesList: getMedsToSend(),
         medicines: getMedsToSend(),
@@ -1686,20 +1827,124 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
     }
   };
 
-  // Background polling for live payment detection on mobile (UPI and Card)
+  // Create tracked Razorpay Dynamic QR Code when UPI / QR Code (or Split QR) is active
   useEffect(() => {
-    if (!visible || !appointment?.id || currentView !== "collect_fee" || isUpiPaid) return;
-    if (selectedMethod !== "UPI / QR Code" && selectedMethod !== "Card") return;
+    const isDirectQr = selectedMethod === "UPI / QR Code";
+    const isSplitQr = selectedMethod === "Split" && showSplitRazorpayQr && !isSplitUpiPaid;
+    const qrTargetAmount = isSplitQr
+      ? splitUpi
+      : isMultiPayEnabled
+        ? multiPayGrandTotal
+        : isPayLater
+          ? effectivePaidToday
+          : totalAmountDue;
+
+    if (!visible || !appointment?.id || currentView !== "collect_fee" || (!isDirectQr && !isSplitQr) || qrTargetAmount <= 0) {
+      return;
+    }
 
     let isMounted = true;
-    const interval = setInterval(async () => {
+    setIsGeneratingQr(true);
+    setRazorpayQrData(null);
+
+    const createQr = async () => {
       try {
-        const upiTargetAmount = isPayLater ? effectivePaidToday : totalAmountDue;
+        const res = await apiFetch<any>("/reception/razorpay/create-qr", {
+          method: "POST",
+          body: JSON.stringify({
+            appointmentId: appointment.id,
+            amount: qrTargetAmount,
+            patientName: appointment?.patientName || "Patient",
+            phone: appointment?.phoneNumber || appointment?.phone || "",
+          }),
+        });
+        if (isMounted && res?.success) {
+          setRazorpayQrData({
+            qrId: res.qrId,
+            paymentLinkId: res.paymentLinkId,
+            qrImageUrl: res.qrImageUrl,
+            upiIntentUri: res.upiIntentUri,
+            shortUrl: res.shortUrl,
+            amount: res.amount,
+          });
+        }
+      } catch {
+        // Fallback to direct UPI QR in UI
+      } finally {
+        if (isMounted) setIsGeneratingQr(false);
+      }
+    };
+
+    createQr();
+    return () => {
+      isMounted = false;
+    };
+  }, [
+    visible,
+    appointment?.id,
+    currentView,
+    selectedMethod,
+    showSplitRazorpayQr,
+    isSplitUpiPaid,
+    splitUpi,
+    isMultiPayEnabled,
+    multiPayGrandTotal,
+    isPayLater,
+    effectivePaidToday,
+    totalAmountDue,
+  ]);
+
+  // Background polling for live payment detection on mobile (UPI, Split UPI QR, and Card)
+  useEffect(() => {
+    const isDirectUpiOrCard = (selectedMethod === "UPI / QR Code" || selectedMethod === "Card") && !isUpiPaid;
+    const isSplitQrActive = selectedMethod === "Split" && showSplitRazorpayQr && !isSplitUpiPaid && splitUpi > 0;
+    if (!visible || !appointment?.id || currentView !== "collect_fee") return;
+    if (!isDirectUpiOrCard && !isSplitQrActive) return;
+
+    let isMounted = true;
+    isPollingUpiRef.current = false;
+
+    const pollOnce = async () => {
+      if (!isMounted || isPollingUpiRef.current) return;
+      const upiTargetAmount = isSplitQrActive
+        ? splitUpi
+        : isMultiPayEnabled
+          ? multiPayGrandTotal
+          : isPayLater
+            ? effectivePaidToday
+            : totalAmountDue;
+      if (upiTargetAmount <= 0) return;
+
+      isPollingUpiRef.current = true;
+      try {
+        const qrParams = new URLSearchParams({
+          amount: String(upiTargetAmount),
+          appointmentId: appointment.id,
+          method: selectedMethod === "Card" ? "card" : "upi",
+        });
+        if (razorpayQrData?.qrId) qrParams.set("qrId", razorpayQrData.qrId);
+        if (razorpayQrData?.paymentLinkId) qrParams.set("paymentLinkId", razorpayQrData.paymentLinkId);
+        if (isPreConsultOnline) qrParams.set("preConsultationPayment", "true");
+
         const res = await apiFetch<any>(
-          `/reception/razorpay/check-status?amount=${upiTargetAmount}&appointmentId=${appointment.id}&method=${selectedMethod === "Card" ? "card" : "upi"}`
+          `/reception/razorpay/check-status?${qrParams.toString()}`
         );
         if (isMounted && res.success && res.isPaid) {
+          if (isSplitQrActive) {
+            setIsSplitUpiPaid(true);
+            setSplitUpiRef(res.payment?.id || `RZP-${Date.now().toString().slice(-4)}`);
+            Alert.alert(
+              "Split UPI Verified ✓",
+              `Online UPI payment of ₹${res.payment?.amount || splitUpi} verified via Razorpay! Now complete any remaining split payment.`
+            );
+            return;
+          }
           setIsUpiPaid(true);
+          setUpiPaymentId(res.payment?.id || null);
+          if (isMultiPayEnabled) {
+            await handleConfirmMultiPayment();
+            return;
+          }
           const method = selectedMethod || "Card";
           const payload = {
             appointmentId: appointment.id,
@@ -1718,7 +1963,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             packageInstallmentPaid: isPackageMode ? effectivePaidToday : undefined,
             paymentMethod: method === "Card" ? "CARD" : (method === "UPI / QR Code" ? "ONLINE_UPI" : "COUNTER_UPI"),
             paymentMode: method,
-            status: "COMPLETED",
+            preConsultationPayment: isPreConsultOnline,
+            status: isPreConsultOnline ? (appointment?.status || "CONFIRMED") : "COMPLETED",
             isFeeCollected: true,
             medicinesList: getMedsToSend(),
             medicines: getMedsToSend(),
@@ -1758,14 +2004,34 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         }
       } catch {
         // silent
+      } finally {
+        isPollingUpiRef.current = false;
       }
-    }, 3000);
+    };
+
+    const interval = setInterval(pollOnce, 3000);
 
     return () => {
       isMounted = false;
       clearInterval(interval);
     };
-  }, [visible, appointment?.id, currentView, selectedMethod, totalAmountDue, isUpiPaid]);
+  }, [
+    visible,
+    appointment?.id,
+    currentView,
+    selectedMethod,
+    totalAmountDue,
+    isUpiPaid,
+    showSplitRazorpayQr,
+    isSplitUpiPaid,
+    splitUpi,
+    isMultiPayEnabled,
+    multiPayGrandTotal,
+    isPayLater,
+    effectivePaidToday,
+    razorpayQrData?.qrId,
+    razorpayQrData?.paymentLinkId,
+  ]);
 
   // --- WHATSAPP SHARE RECEIPT ---
   const handleShareWhatsApp = () => {
@@ -1926,6 +2192,112 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       // Ignored
     }
   };
+
+  const renderRazorpayUpiQrCard = (qrAmount: number, subtitleLabel?: string) => (
+    <View style={{ marginTop: 14, backgroundColor: "#f0f9ff", borderWidth: 2, borderColor: "#38bdf8", borderRadius: 20, padding: 14, alignItems: "center" }}>
+      {/* Header */}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", marginBottom: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: "#0284c7", alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="qr-code" size={18} color="#ffffff" />
+          </View>
+          <View>
+            <Text style={{ fontSize: 13, fontWeight: "900", color: "#0f172a" }}>Razorpay UPI QR Code</Text>
+            <Text style={{ fontSize: 10, fontWeight: "600", color: "#64748b" }}>Spiritual Homeopathy • Auto-Detect</Text>
+          </View>
+        </View>
+        <View style={{ backgroundColor: "#e0f2fe", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
+          <Text style={{ fontSize: 10, fontWeight: "800", color: "#0369a1" }}>LIVE QR</Text>
+        </View>
+      </View>
+
+      {/* Amount Due Pill */}
+      <View style={{ backgroundColor: "#dcfce7", borderWidth: 1, borderColor: "#86efac", borderRadius: 12, paddingVertical: 6, paddingHorizontal: 16, marginBottom: 12, alignItems: "center", width: "100%" }}>
+        <Text style={{ fontSize: 10, fontWeight: "800", color: "#166534", textTransform: "uppercase", letterSpacing: 0.5 }}>
+          {subtitleLabel || (isPayLater ? "Amount to Pay Today (Partial)" : "Amount Due to Pay")}
+        </Text>
+        <Text style={{ fontSize: 24, fontWeight: "900", color: "#14532d" }}>₹{qrAmount.toLocaleString()}</Text>
+        <Text style={{ fontSize: 9.5, fontWeight: "600", color: "#15803d" }}>VPA: sseomni9k9v0j291124pos@mairtel</Text>
+      </View>
+
+      {/* Dynamic QR Code Image */}
+      <View style={{ backgroundColor: "#ffffff", padding: 12, borderRadius: 18, borderWidth: 1.5, borderColor: "#cbd5e1", shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 6, elevation: 2, marginBottom: 12, width: 244, height: 244, alignItems: "center", justifyContent: "center" }}>
+        {isGeneratingQr ? (
+          <View style={{ alignItems: "center", gap: 8 }}>
+            <ActivityIndicator size="large" color="#0284c7" />
+            <Text style={{ fontSize: 11, fontWeight: "700", color: "#64748b" }}>Generating Razorpay QR...</Text>
+          </View>
+        ) : (
+          <Image
+            source={{
+              uri:
+                razorpayQrData?.qrImageUrl ||
+                `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(
+                  razorpayQrData?.upiIntentUri ||
+                    `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${qrAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`
+                )}`,
+            }}
+            style={{ width: 220, height: 220, borderRadius: 8 }}
+            resizeMode="contain"
+          />
+        )}
+      </View>
+
+      {/* Status indicator */}
+      {isUpiPaid ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12, backgroundColor: "#dcfce7", borderWidth: 1, borderColor: "#86efac", paddingVertical: 6, paddingHorizontal: 14, borderRadius: 20 }}>
+          <Ionicons name="checkmark-circle" size={16} color="#16a34a" />
+          <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#15803d" }}>
+            Payment Received! {upiPaymentId ? `(${upiPaymentId}) ` : ""}Completing...
+          </Text>
+        </View>
+      ) : (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12, backgroundColor: "#e0f2fe", paddingVertical: 6, paddingHorizontal: 12, borderRadius: 20 }}>
+          <ActivityIndicator size="small" color="#0284c7" />
+          <Text style={{ fontSize: 11, fontWeight: "700", color: "#0369a1" }}>
+            Waiting for patient scan • Auto-detecting...
+          </Text>
+        </View>
+      )}
+
+      {/* Action Buttons */}
+      {!isUpiPaid && (
+        <View style={{ width: "100%", gap: 8 }}>
+          <View style={{ flexDirection: "row", gap: 8, width: "100%" }}>
+            <TouchableOpacity
+              onPress={() => handleCheckUpiStatus(true)}
+              disabled={isVerifyingUpi}
+              style={{ flex: 1, backgroundColor: "#0f172a", borderRadius: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, opacity: isVerifyingUpi ? 0.7 : 1 }}
+            >
+              {isVerifyingUpi ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Ionicons name="refresh" size={15} color="#ffffff" />
+              )}
+              <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 12 }}>
+                {isVerifyingUpi ? "Checking..." : "Verify Status"}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => {
+                const cleanPh = (appointment?.phoneNumber || appointment?.phone || "").replace(/\D/g, "").slice(-10);
+                const upiUri = razorpayQrData?.shortUrl || razorpayQrData?.upiIntentUri || `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${qrAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`;
+                const msg = encodeURIComponent(`Hello ${appointment?.patientName || 'Patient'},\nPlease pay ₹${qrAmount} for your consultation at Spiritual Homeopathy using this UPI link:\n${upiUri}`);
+                Linking.openURL(`https://wa.me/91${cleanPh}?text=${msg}`).catch(() => {
+                  Alert.alert("Unable to open WhatsApp", "Please make sure WhatsApp is installed.");
+                });
+              }}
+              style={{ flex: 1, backgroundColor: "#16a34a", borderRadius: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}
+            >
+              <Ionicons name="logo-whatsapp" size={15} color="#ffffff" />
+              <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 12 }}>WhatsApp Link</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+    </View>
+  );
 
   if (!visible || !appointment) {
     return null;
@@ -2999,6 +3371,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                             );
                           })}
                         </View>
+                        {selectedMethod === "UPI / QR Code" && multiPayGrandTotal > 0 && renderRazorpayUpiQrCard(multiPayGrandTotal, "Family Group Total Due")}
                       </View>
                     </View>
                   ) : (
@@ -3886,100 +4259,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                         </View>
 
                         {/* RAZORPAY UPI QR CODE CARD (MOBILE APP) - ONLY FOR UPI / QR CODE */}
-                        {selectedMethod === "UPI / QR Code" && (
-                          <View style={{ marginTop: 14, backgroundColor: "#f0f9ff", borderWidth: 2, borderColor: "#38bdf8", borderRadius: 20, padding: 14, alignItems: "center" }}>
-                            {/* Header */}
-                            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", width: "100%", marginBottom: 10 }}>
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                                <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: "#0284c7", alignItems: "center", justifyContent: "center" }}>
-                                  <Ionicons name="qr-code" size={18} color="#ffffff" />
-                                </View>
-                                <View>
-                                  <Text style={{ fontSize: 13, fontWeight: "900", color: "#0f172a" }}>Razorpay UPI QR Code</Text>
-                                  <Text style={{ fontSize: 10, fontWeight: "600", color: "#64748b" }}>Spiritual Homeopathy • Auto-Detect</Text>
-                                </View>
-                              </View>
-                              <View style={{ backgroundColor: "#e0f2fe", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 }}>
-                                <Text style={{ fontSize: 10, fontWeight: "800", color: "#0369a1" }}>LIVE QR</Text>
-                              </View>
-                            </View>
-
-                            {/* Amount Due Pill */}
-                            <View style={{ backgroundColor: "#dcfce7", borderWidth: 1, borderColor: "#86efac", borderRadius: 12, paddingVertical: 6, paddingHorizontal: 16, marginBottom: 12, alignItems: "center", width: "100%" }}>
-                              <Text style={{ fontSize: 10, fontWeight: "800", color: "#166534", textTransform: "uppercase", letterSpacing: 0.5 }}>
-                                {isPayLater ? "Amount to Pay Today (Partial)" : "Amount Due to Pay"}
-                              </Text>
-                              <Text style={{ fontSize: 24, fontWeight: "900", color: "#14532d" }}>₹{(isPayLater ? effectivePaidToday : totalAmountDue).toLocaleString()}</Text>
-                              <Text style={{ fontSize: 9.5, fontWeight: "600", color: "#15803d" }}>VPA: sseomni9k9v0j291124pos@mairtel</Text>
-                            </View>
-
-                            {/* Dynamic QR Code Image */}
-                            <View style={{ backgroundColor: "#ffffff", padding: 12, borderRadius: 18, borderWidth: 1.5, borderColor: "#cbd5e1", shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 6, elevation: 2, marginBottom: 12 }}>
-                              <Image
-                                source={{
-                                  uri: `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(
-                                    `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${(isPayLater ? effectivePaidToday : totalAmountDue).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`
-                                  )}`,
-                                }}
-                                style={{ width: 220, height: 220, borderRadius: 8 }}
-                                resizeMode="contain"
-                              />
-                            </View>
-
-                            {/* Status indicator */}
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12, backgroundColor: "#e0f2fe", paddingVertical: 6, paddingHorizontal: 12, borderRadius: 20 }}>
-                              <ActivityIndicator size="small" color="#0284c7" />
-                              <Text style={{ fontSize: 11, fontWeight: "700", color: "#0369a1" }}>
-                                Waiting for patient scan • Auto-detecting...
-                              </Text>
-                            </View>
-
-                            {/* Action Buttons */}
-                            <View style={{ width: "100%", gap: 8 }}>
-                              <View style={{ flexDirection: "row", gap: 8, width: "100%" }}>
-                                <TouchableOpacity
-                                  onPress={() => handleCheckUpiStatus(true)}
-                                  disabled={isVerifyingUpi}
-                                  style={{ flex: 1, backgroundColor: "#0f172a", borderRadius: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}
-                                >
-                                  {isVerifyingUpi ? (
-                                    <ActivityIndicator size="small" color="#ffffff" />
-                                  ) : (
-                                    <Ionicons name="refresh" size={15} color="#ffffff" />
-                                  )}
-                                  <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 12 }}>
-                                    {isVerifyingUpi ? "Checking..." : "Verify Status"}
-                                  </Text>
-                                </TouchableOpacity>
-
-                                <TouchableOpacity
-                                  onPress={() => {
-                                    const cleanPh = (appointment?.phoneNumber || appointment?.phone || "").replace(/\D/g, "").slice(-10);
-                                    const upiUri = `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${(isPayLater ? effectivePaidToday : totalAmountDue).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`;
-                                    const msg = encodeURIComponent(`Hello ${appointment?.patientName || 'Patient'},\nPlease pay ₹${isPayLater ? effectivePaidToday : totalAmountDue} for your consultation at Spiritual Homeopathy using this UPI link:\n${upiUri}`);
-                                    Linking.openURL(`https://wa.me/91${cleanPh}?text=${msg}`).catch(() => {
-                                      Alert.alert("Unable to open WhatsApp", "Please make sure WhatsApp is installed.");
-                                    });
-                                  }}
-                                  style={{ flex: 1, backgroundColor: "#16a34a", borderRadius: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}
-                                >
-                                  <Ionicons name="logo-whatsapp" size={15} color="#ffffff" />
-                                  <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 12 }}>WhatsApp Link</Text>
-                                </TouchableOpacity>
-                              </View>
-
-                              {/* Direct Confirmation Button */}
-                              <TouchableOpacity
-                                onPress={handleManualConfirmUpi}
-                                disabled={isVerifyingUpi}
-                                style={{ backgroundColor: "#dcfce7", borderWidth: 1.5, borderColor: "#86efac", borderRadius: 12, paddingVertical: 10, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 }}
-                              >
-                                <Ionicons name="checkmark-circle" size={16} color="#16a34a" />
-                                <Text style={{ color: "#166534", fontWeight: "900", fontSize: 12 }}>Patient Paid / Confirm Receipt</Text>
-                              </TouchableOpacity>
-                            </View>
-                          </View>
-                        )}
+                        {selectedMethod === "UPI / QR Code" && renderRazorpayUpiQrCard(isPayLater ? effectivePaidToday : totalAmountDue)}
 
                         {/* COUNTER UPI (CLINIC DESK QR - SAME AS CASH) */}
                         {selectedMethod === "Counter UPI" && (
@@ -4473,24 +4753,39 @@ ${upiUri}`);
 
                                       {showSplitRazorpayQr && (
                                         <View style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 12, padding: 10, alignItems: "center", marginTop: 4 }}>
-                                          <Image
-                                            source={{
-                                              uri: `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
-                                                `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${splitUpi.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Split Payment for ' + (appointment?.patientName || 'Patient'))}`
-                                              )}`,
-                                            }}
-                                            style={{ width: 170, height: 170, borderRadius: 6, marginBottom: 8 }}
-                                            resizeMode="contain"
-                                          />
-                                          <Text style={{ fontSize: 10, fontWeight: "700", color: "#0369a1", marginBottom: 6 }}>
-                                            Auto-Detecting ₹{splitUpi.toLocaleString()} via Razorpay...
+                                          {isGeneratingQr ? (
+                                            <View style={{ width: 170, height: 170, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
+                                              <ActivityIndicator size="small" color="#0284c7" />
+                                            </View>
+                                          ) : (
+                                            <Image
+                                              source={{
+                                                uri:
+                                                  razorpayQrData?.qrImageUrl ||
+                                                  `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
+                                                    razorpayQrData?.upiIntentUri ||
+                                                      `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${splitUpi.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Split Payment for ' + (appointment?.patientName || 'Patient'))}`
+                                                  )}`,
+                                              }}
+                                              style={{ width: 170, height: 170, borderRadius: 6, marginBottom: 8 }}
+                                              resizeMode="contain"
+                                            />
+                                          )}
+                                          <Text style={{ fontSize: 10, fontWeight: "700", color: isSplitUpiPaid ? "#15803d" : "#0369a1", marginBottom: 6 }}>
+                                            {isSplitUpiPaid ? `Split UPI ₹${splitUpi.toLocaleString()} Paid ✓` : `Auto-Detecting ₹${splitUpi.toLocaleString()} via Razorpay...`}
                                           </Text>
-                                          <TouchableOpacity
-                                            onPress={() => handleCheckUpiStatus(true)}
-                                            style={{ backgroundColor: "#0284c7", borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12 }}
-                                          >
-                                            <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 10.5 }}>Check Status Now ⚡</Text>
-                                          </TouchableOpacity>
+                                          {!isSplitUpiPaid && (
+                                            <TouchableOpacity
+                                              onPress={() => handleCheckUpiStatus(true)}
+                                              disabled={isVerifyingUpi}
+                                              style={{ backgroundColor: "#0284c7", borderRadius: 8, paddingVertical: 6, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 6, opacity: isVerifyingUpi ? 0.7 : 1 }}
+                                            >
+                                              {isVerifyingUpi && <ActivityIndicator size="small" color="#ffffff" />}
+                                              <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 10.5 }}>
+                                                {isVerifyingUpi ? "Checking..." : "Check Status Now ⚡"}
+                                              </Text>
+                                            </TouchableOpacity>
+                                          )}
                                         </View>
                                       )}
                                     </View>
