@@ -120,6 +120,7 @@ export default function ReceptionDashboard() {
   const [rescheduleTargetAppt, setRescheduleTargetAppt] = useState<any>(null);
   const [rescheduleDate, setRescheduleDate] = useState(() => getTodayStr());
   const [rescheduleSlot, setRescheduleSlot] = useState("10:00 AM");
+  const [rescheduleMode, setRescheduleMode] = useState<"In-Clinic" | "Online">("In-Clinic");
   const [isRescheduling, setIsRescheduling] = useState(false);
   const [rescheduleShowCalendar, setRescheduleShowCalendar] = useState(false);
   const [rescheduleCalYear, setRescheduleCalYear] = useState(() => new Date().getFullYear());
@@ -903,6 +904,11 @@ export default function ReceptionDashboard() {
     const initialDt = appt.appointmentDate || selectedDate || getTodayStr();
     setRescheduleDate(initialDt);
     setRescheduleSlot(appt.timeSlot || appt.selectedTimeSlot || "10:00 AM");
+    setRescheduleMode(
+      String(appt.consultationMode || appt.mode || "").toLowerCase().includes("online")
+        ? "Online"
+        : "In-Clinic"
+    );
     setRescheduleShowCalendar(false);
     setRescheduleModalOpen(true);
 
@@ -943,6 +949,7 @@ export default function ReceptionDashboard() {
           timeSlot: rescheduleSlot,
           doctorId: docId,
           doctorName: docName,
+          consultationMode: rescheduleMode,
         }),
       });
       if (data.success) {
@@ -1694,6 +1701,45 @@ export default function ReceptionDashboard() {
                 </View>
 
                 <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+                  {/* 0. Consultation Mode (In-Clinic vs Online) */}
+                  <View style={{ marginBottom: 12 }}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#334155", marginBottom: 6 }}>
+                      Consultation Mode:
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      {(["In-Clinic", "Online"] as const).map((modeOpt) => {
+                        const isSel = rescheduleMode === modeOpt;
+                        return (
+                          <TouchableOpacity
+                            key={modeOpt}
+                            onPress={() => setRescheduleMode(modeOpt)}
+                            style={{
+                              flex: 1,
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "center",
+                              gap: 6,
+                              paddingVertical: 8,
+                              borderRadius: 10,
+                              borderWidth: 1.5,
+                              borderColor: isSel ? "#0284c7" : "#e2e8f0",
+                              backgroundColor: isSel ? "#e0f2fe" : "#f8fafc",
+                            }}
+                          >
+                            <Ionicons
+                              name={modeOpt === "Online" ? "videocam" : "business"}
+                              size={14}
+                              color={isSel ? "#0284c7" : "#64748b"}
+                            />
+                            <Text style={{ fontSize: 12, fontWeight: "800", color: isSel ? "#0284c7" : "#475569" }}>
+                              {modeOpt}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+
                   {/* 1. Date Selection Row */}
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
                     <Text style={{ fontSize: 11, fontWeight: "700", color: "#334155" }}>

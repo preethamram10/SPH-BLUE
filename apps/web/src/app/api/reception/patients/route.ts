@@ -40,14 +40,17 @@ export async function GET(req: NextRequest) {
 
     // Fast session counts summary for the tabs (TODAY, YESTERDAY, ALL) in a single ultra-fast call
     if (searchParams.get("summary") === "true") {
-      const allPatients = await patientService.getAllPatients(branch);
+      const [branchPatients, globalPatients, branchAppts] = await Promise.all([
+        patientService.getAllPatients(branch),
+        patientService.getAllPatients(undefined),
+        appointmentService.getAppointments(branch, undefined, undefined, false, false),
+      ]);
       const now = new Date();
       const todayStr = toDateStr(now);
       const yesterday = new Date(now);
       yesterday.setDate(now.getDate() - 1);
       const yesterdayStr = toDateStr(yesterday);
 
-      const branchAppts = await appointmentService.getAppointments(branch, undefined, undefined, false, false);
       const anyApptRegs = new Set<string>();
       const todayRegs = new Set<string>();
       const yesterdayRegs = new Set<string>();
@@ -79,9 +82,9 @@ export async function GET(req: NextRequest) {
         return false;
       };
 
-      const todayCount = allPatients.filter(isTodayPatient).length;
-      const yesterdayCount = allPatients.filter(isYesterdayPatient).length;
-      const allCount = allPatients.length;
+      const todayCount = branchPatients.filter(isTodayPatient).length;
+      const yesterdayCount = branchPatients.filter(isYesterdayPatient).length;
+      const allCount = globalPatients.length;
 
       return NextResponse.json({
         success: true,
@@ -93,10 +96,12 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // List patients: if search query is provided, search across all records using hash maps
+    // List patients: TODAY & YESTERDAY stay scoped to the selected branch; ALL (and search) show all branches
     let all: any[] = [];
     if (search) {
-      all = await patientService.searchPatients(search, branch, 200);
+      all = await patientService.searchPatients(search, session === "ALL" ? undefined : branch, 200);
+    } else if (session === "ALL") {
+      all = await patientService.getAllPatients(undefined);
     } else {
       all = await patientService.getAllPatients(branch);
     }
