@@ -62,7 +62,7 @@ export default function PatientLoginScreen() {
     };
   }, []);
 
-  const handleSendOtp = () => {
+  const handleSendOtp = async () => {
     const clean = mobileNumber.replace(/\D/g, "").slice(-10);
     if (clean.length !== 10) {
       Alert.alert("Invalid Number", "Please enter a valid 10-digit mobile number.");
@@ -72,8 +72,27 @@ export default function PatientLoginScreen() {
       Alert.alert("Terms & Conditions", "Please accept the Terms & Conditions to continue.");
       return;
     }
-    setOtp("1234");
-    setStep("OTP");
+
+    try {
+      setLoading(true);
+      const res = await patientFetch("/patient-app/auth", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "send_otp",
+          phone: clean,
+        }),
+      });
+      if (!res.success) {
+        Alert.alert("OTP Failed", res.error || "Unable to send OTP. Please try again.");
+        return;
+      }
+      setOtp("");
+      setStep("OTP");
+    } catch (e: any) {
+      Alert.alert("Network Error", e.message || "Unable to connect to server.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleVerifyOtp = async () => {

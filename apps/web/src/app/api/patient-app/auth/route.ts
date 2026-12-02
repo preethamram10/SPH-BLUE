@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { patientAppUserService, patientService } from "@spiritualhomeo/database";
 import { signPatientAppToken, verifyPatientAppToken } from "@/lib/patient-auth";
+import { issueOtpForPhone, verifyOtpForPhone } from "@/lib/otpStore";
+import { sendOtpSms } from "@/lib/sms";
 
 export const dynamic = "force-dynamic";
-
-const DEFAULT_OTP = "1234";
 
 function normalizeIndianMobile(raw: unknown): string {
   return String(raw || "").replace(/\D/g, "").slice(-10);
@@ -63,11 +63,40 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // 0. Send real 4-digit SMS OTP for Patient App
+    if (action === "send_otp") {
+      const issued = issueOtpForPhone(cleanPhone);
+      if (!issued.allowed || !issued.otp) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: issued.error || "Unable to send OTP.",
+            retryAfterSeconds: issued.retryAfterSeconds,
+          },
+          { status: issued.retryAfterSeconds ? 429 : 400 }
+        );
+      }
+
+      const smsResult = await sendOtpSms(cleanPhone, issued.otp);
+      if (!smsResult.ok) {
+        console.warn("[Patient App OTP Send] SMS gateway response:", smsResult);
+      }
+
+      return NextResponse.json({
+        success: true,
+        message: "4-digit OTP sent to your mobile number.",
+        expiresInSeconds: issued.expiresInSeconds,
+        attemptsUsed: issued.attemptsUsed,
+        maxAttempts: issued.maxAttempts,
+      });
+    }
+
     // 1. Verify OTP & check whether this mobile number is already registered in Patient App
     if (action === "verify_otp") {
-      if (String(otp || "").trim() !== DEFAULT_OTP) {
+      const otpCheck = verifyOtpForPhone(cleanPhone, String(otp || "").trim());
+      if (!otpCheck.valid) {
         return NextResponse.json(
-          { success: false, error: "Invalid OTP. Please enter 1234 for now." },
+          { success: false, error: otpCheck.error || "Invalid or expired OTP." },
           { status: 401 }
         );
       }
