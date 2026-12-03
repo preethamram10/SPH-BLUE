@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { getPatientProfile, patientFetch, PatientSessionProfile } from "../../../services/auth";
+import { syncPatientFollowUpReminders } from "../../../services/notifications";
 import { API_BASE_URL } from "../../../config/api";
 import {
   ActionableAppointment,
@@ -125,6 +126,7 @@ export default function PatientDashboardScreen() {
       patientFetch<any>(`/patient-app/appointments${qs}`)
         .then((res) => {
           if (res?.success && Array.isArray(res.appointments)) {
+            syncPatientFollowUpReminders(res.appointments).catch(() => {});
             const upcoming = res.appointments.filter((a: any) => {
               const st = String(a.status || "").toUpperCase();
               return st !== "COMPLETED" && st !== "CANCELLED";

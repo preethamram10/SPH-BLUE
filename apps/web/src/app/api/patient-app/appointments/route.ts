@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appointmentService, registrationSequenceService, rewardsService } from "@spiritualhomeo/database";
 import { verifyPatientAppToken } from "@/lib/patient-auth";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +98,15 @@ export async function POST(req: NextRequest) {
       visitType: providedRegId ? "REVISIT" : "NEW",
       isReback: false,
     });
+
+    sendFcmNotification({
+      title: "Appointment Booked ✓",
+      body: `Your appointment with ${created.doctorName || "Doctor"} is booked for ${created.appointmentDate} at ${created.timeSlot} (${created.branch}).`,
+      roles: ["PATIENT"],
+      phones: [cleanPhone],
+      includeAllBranchesForRoles: [],
+      data: { type: "PATIENT_APPOINTMENT_BOOKED", appointmentId: String(created.id || "") },
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

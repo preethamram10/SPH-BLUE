@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appointmentService, matchPatientProfile, packageService } from "@spiritualhomeo/database";
 import { sendConsultationCompletedNotifications } from "@/lib/paymentNotifications";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export async function GET(req: NextRequest) {
   try {
@@ -198,6 +199,36 @@ export async function POST(req: NextRequest) {
 
     if (alreadyPaid) {
       await sendConsultationCompletedNotifications(updated);
+      sendFcmNotification({
+        title: "Appointment Completed ✓",
+        body: `Your consultation at ${updated.branch || "Spiritual Homeopathy"} is completed. Thank you!`,
+        roles: ["PATIENT"],
+        phones: [updated.phone],
+        includeAllBranchesForRoles: [],
+        data: { type: "PATIENT_APPOINTMENT_COMPLETED", appointmentId: String(updated.id || "") },
+      }).catch(() => {});
+    }
+
+    if (dietPlan && String(dietPlan).trim().length > 0) {
+      sendFcmNotification({
+        title: "Diet Plan Shared ✓",
+        body: "Your personalized diet plan has been updated in the Spiritual Homeopathy app.",
+        roles: ["PATIENT"],
+        phones: [updated.phone],
+        includeAllBranchesForRoles: [],
+        data: { type: "PATIENT_DIET_PLAN", appointmentId: String(updated.id || "") },
+      }).catch(() => {});
+    }
+
+    if (updated.followUpDate && updated.followUpDate !== existing?.followUpDate) {
+      sendFcmNotification({
+        title: "Follow-Up Scheduled ✓",
+        body: `Your next follow-up is scheduled for ${updated.followUpDate}.`,
+        roles: ["PATIENT"],
+        phones: [updated.phone],
+        includeAllBranchesForRoles: [],
+        data: { type: "PATIENT_FOLLOW_UP_UPDATED", appointmentId: String(updated.id || "") },
+      }).catch(() => {});
     }
 
     return NextResponse.json({

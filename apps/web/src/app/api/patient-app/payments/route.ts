@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { appointmentService } from "@spiritualhomeo/database";
 import { verifyPatientAppToken } from "@/lib/patient-auth";
 import { getRazorpayAuthHeader } from "@/utils/razorpay";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
 
@@ -164,6 +165,15 @@ export async function POST(req: NextRequest) {
         razorpayPaymentLinkId: paymentLinkId,
         pendingAppPayment: false,
       } as any);
+
+      sendFcmNotification({
+        title: "Payment Completed ✓",
+        body: `Payment of ₹${paidAmount} received for ${appt.patientName || "your appointment"}. Thank you!`,
+        roles: ["PATIENT"],
+        phones: [appt.phone || ""],
+        includeAllBranchesForRoles: [],
+        data: { type: "PATIENT_PAYMENT_COMPLETED", appointmentId: String(appt.id || "") },
+      }).catch(() => {});
 
       return NextResponse.json({
         success: true,

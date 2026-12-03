@@ -4,7 +4,7 @@
     "slug": "spiritualhomeo-patient",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/1.png",
+    "icon": "./assets/App icon.png",
     "scheme": "spiritualhomeo-patient",
     "userInterfaceStyle": "light",
     "splash": {
@@ -14,15 +14,18 @@
     },
     "ios": {
       "bundleIdentifier": "com.spiritualhomeopatientstaff",
-      "icon": "./assets/1.png"
+      "icon": "./assets/App icon.png"
     },
     "android": {
       "package": "com.spiritualhomeopatientstaff",
       "usesCleartextTraffic": true,
       "softwareKeyboardLayoutMode": "resize",
+      "permissions": [
+        "POST_NOTIFICATIONS"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
-        "foregroundImage": "./assets/1.png"
+        "foregroundImage": "./assets/App icon.png"
       }
     },
     "web": {
@@ -31,6 +34,8 @@
     "plugins": [
       "expo-router",
       "expo-secure-store",
+      "expo-notifications",
+      "expo-notifications",
       [
         "expo-build-properties",
         {

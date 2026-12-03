@@ -1,5 +1,10 @@
 import * as SecureStore from "expo-secure-store";
 import { API_BASE_URL } from "../config/api";
+import {
+  registerPatientPushToken,
+  sendLocalLoginSuccessNotification,
+  unregisterPatientPushToken,
+} from "./notifications";
 
 const TOKEN_KEY = "sph_patient_token";
 const PATIENT_KEY = "sph_patient_profile";
@@ -26,6 +31,8 @@ export async function savePatientSession(token: string, profile: PatientSessionP
   cachedProfile = profile;
   await SecureStore.setItemAsync(TOKEN_KEY, token);
   await SecureStore.setItemAsync(PATIENT_KEY, JSON.stringify(profile));
+  registerPatientPushToken(profile).catch(() => {});
+  sendLocalLoginSuccessNotification(profile?.patientName).catch(() => {});
 }
 
 export async function getPatientToken(): Promise<string | null> {
@@ -50,6 +57,7 @@ export async function getPatientProfile(): Promise<PatientSessionProfile | null>
 }
 
 export async function clearPatientSession() {
+  unregisterPatientPushToken().catch(() => {});
   cachedToken = null;
   cachedProfile = null;
   responseCache.clear();

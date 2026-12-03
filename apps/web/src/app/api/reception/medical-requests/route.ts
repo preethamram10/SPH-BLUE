@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { medicineRequestService } from "@spiritualhomeo/database";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,18 @@ export async function POST(req: NextRequest) {
           { status: 404 }
         );
       }
+
+      if ((updated as any).phone) {
+        sendFcmNotification({
+          title: "Medical Request Updated ✓",
+          body: `Your medical request status is now ${status}.`,
+          roles: ["PATIENT"],
+          phones: [(updated as any).phone],
+          includeAllBranchesForRoles: [],
+          data: { type: "PATIENT_MEDICAL_REQUEST", requestId: String(id), status: String(status) },
+        }).catch(() => {});
+      }
+
       return NextResponse.json({
         success: true,
         message: `Status updated to ${status}.`,
@@ -78,6 +91,19 @@ export async function POST(req: NextRequest) {
           { success: false, error: "Medical request not found." },
           { status: 404 }
         );
+      }
+
+      if ((updated as any).phone) {
+        sendFcmNotification({
+          title: sendToApp ? "Medicine Request Shared ✓" : "Medicine Request Accepted ✓",
+          body: sendToApp
+            ? `Your medicine bill (₹${(updated as any).totalAmount || 0}) has been shared in the app.`
+            : "Your medicine request has been accepted by Reception.",
+          roles: ["PATIENT"],
+          phones: [(updated as any).phone],
+          includeAllBranchesForRoles: [],
+          data: { type: "PATIENT_MEDICAL_REQUEST", requestId: String(id), shared: String(Boolean(sendToApp)) },
+        }).catch(() => {});
       }
 
       return NextResponse.json({

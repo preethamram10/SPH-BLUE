@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appointmentService, branchService, registrationSequenceService, matchPatientProfile } from "@spiritualhomeo/database";
+import { sendFcmNotification } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
 
@@ -463,6 +464,15 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
+    sendFcmNotification({
+      title: "Follow-Up Updated ✓",
+      body: `Your follow-up date has been updated to ${normDate} by Reception.`,
+      roles: ["PATIENT"],
+      phones: [updated.phone],
+      includeAllBranchesForRoles: [],
+      data: { type: "PATIENT_FOLLOW_UP_UPDATED", appointmentId: String(updated.id || "") },
+    }).catch(() => {});
+
     return NextResponse.json({
       success: true,
       message: "Follow-up rescheduled successfully",
@@ -536,6 +546,15 @@ export async function POST(req: NextRequest) {
       regId: created.registrationId,
       name: created.patientName,
     });
+
+    sendFcmNotification({
+      title: "Follow-Up Appointment Booked ✓",
+      body: `Your follow-up appointment is booked for ${created.appointmentDate} at ${created.timeSlot} (${created.branch}).`,
+      roles: ["PATIENT"],
+      phones: [created.phone],
+      includeAllBranchesForRoles: [],
+      data: { type: "PATIENT_FOLLOW_UP_UPDATED", appointmentId: String(created.id || "") },
+    }).catch(() => {});
 
     return NextResponse.json({
       success: true,

@@ -191,6 +191,17 @@ export async function POST(req: NextRequest) {
       data: { type: "PAYMENT_COMPLETED", appointmentId: String(updated.id || "") },
     }).catch(() => {});
 
+    sendFcmNotification({
+      title: isPreConsultOnline ? "Payment Completed ✓" : "Appointment & Payment Completed ✓",
+      body: isPreConsultOnline
+        ? `Payment of ₹${paidAmt} received for your consultation. Thank you!`
+        : `Your appointment is completed and payment of ₹${paidAmt} received. Thank you for visiting Spiritual Homeopathy!`,
+      roles: ["PATIENT"],
+      phones: [updated.phone],
+      includeAllBranchesForRoles: [],
+      data: { type: isPreConsultOnline ? "PATIENT_PAYMENT_COMPLETED" : "PATIENT_APPOINTMENT_COMPLETED", appointmentId: String(updated.id || "") },
+    }).catch(() => {});
+
     if (isPreConsultOnline) {
       return NextResponse.json({
         success: true,

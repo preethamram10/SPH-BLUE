@@ -193,6 +193,14 @@ export async function POST(req: NextRequest) {
         phones: [bookedByPhone].filter(Boolean),
         data: { type: "APPOINTMENT_BOOKED", appointmentId: String(saved.id || ""), branch: String(saved.branch || "") },
       }),
+      sendFcmNotification({
+        title: "Appointment Booked ✓",
+        body: `Your appointment is booked for ${saved.appointmentDate} at ${saved.timeSlot} (${saved.branch}).`,
+        roles: ["PATIENT"],
+        phones: [saved.phone],
+        includeAllBranchesForRoles: [],
+        data: { type: "PATIENT_APPOINTMENT_BOOKED", appointmentId: String(saved.id || "") },
+      }),
     ]);
 
     return NextResponse.json({ success: true, appointment: saved });

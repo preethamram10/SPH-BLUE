@@ -1,7 +1,13 @@
+import { useEffect } from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { registerPatientPushToken } from "../services/notifications";
 
 export default function RootLayout() {
+  useEffect(() => {
+    registerPatientPushToken();
+  }, []);
+
   return (
     <>
       <StatusBar style="dark" />
