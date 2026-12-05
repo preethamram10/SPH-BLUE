@@ -13,7 +13,7 @@ export interface LeaveRequest {
   toDate: string;
   joiningDate: string;
   reason: string;
-  status: "Pending" | "Approved" | "Rejected";
+  status: "Pending" | "Approved" | "Rejected" | "Revoked";
   rejectionReason?: string;
   reviewedBy?: string;
   createdAt: string;

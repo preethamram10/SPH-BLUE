@@ -16,7 +16,21 @@ import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "../../../config/api";
 import { HRBottomNav } from "../../../components/hr/HRBottomNav";
 
-const FILTER_TABS = ["All", "Pending", "Approved", "Rejected"];
+const FILTER_TABS = ["All", "Pending", "Approved", "Rejected", "Revoked"];
+
+function toLeaveYMD(dStr: string): string {
+  const s = String(dStr || "").trim();
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  return s.slice(0, 10);
+}
+
+function getTodayYMD(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 export default function HRLeaveRequestsScreen() {
   const router = useRouter();
@@ -95,6 +109,41 @@ export default function HRLeaveRequestsScreen() {
               }
             } catch (err) {
               console.warn("Reject leave err:", err);
+            } finally {
+              setActionLoading(null);
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleRevoke = (id: string, name: string) => {
+    Alert.alert(
+      "Revoke Approved Leave",
+      `Revoke leave for ${name} from today onwards? Past leave days will remain approved and cannot be revoked.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Revoke Leave",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setActionLoading(id);
+              const res = await fetch(`${API_BASE_URL}/hr/leaves/${id}/revoke`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ reviewedBy: "HR", revokeReason: "Revoked by HR" }),
+              });
+              const data = await res.json();
+              if (res.ok && data.success) {
+                Alert.alert("Leave Revoked", `${name} can now punch in/out normally.`);
+                fetchLeaves();
+              } else {
+                Alert.alert("Cannot Revoke", data.error || "Failed to revoke leave.");
+              }
+            } catch (err: any) {
+              Alert.alert("Error", err.message || "Network error");
             } finally {
               setActionLoading(null);
             }
@@ -240,13 +289,25 @@ export default function HRLeaveRequestsScreen() {
                   <View
                     style={[
                       styles.statusBadge,
-                      isApproved ? styles.badgeApproved : isPending ? styles.badgePending : styles.badgeRejected,
+                      isApproved
+                        ? styles.badgeApproved
+                        : isPending
+                        ? styles.badgePending
+                        : item.status === "Revoked"
+                        ? { backgroundColor: "#ffedd5" }
+                        : styles.badgeRejected,
                     ]}
                   >
                     <Text
                       style={[
                         styles.statusBadgeText,
-                        isApproved ? { color: "#16a34a" } : isPending ? { color: "#d97706" } : { color: "#ef4444" },
+                        isApproved
+                          ? { color: "#16a34a" }
+                          : isPending
+                          ? { color: "#d97706" }
+                          : item.status === "Revoked"
+                          ? { color: "#c2410c" }
+                          : { color: "#ef4444" },
                       ]}
                     >
                       ● {item.status}
@@ -299,6 +360,27 @@ export default function HRLeaveRequestsScreen() {
                     >
                       <Ionicons name="close-circle-outline" size={16} color="#ef4444" />
                       <Text style={styles.rejectBtnText}>Decline</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {isApproved && toLeaveYMD(item.toDate) >= getTodayYMD() && (
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity
+                      disabled={isBusy}
+                      style={[styles.actionBtn, { backgroundColor: "#fff7ed", borderWidth: 1, borderColor: "#fdba74" }]}
+                      onPress={() => handleRevoke(item.id, item.staffName)}
+                    >
+                      {isBusy ? (
+                        <ActivityIndicator size="small" color="#c2410c" />
+                      ) : (
+                        <>
+                          <Ionicons name="refresh-circle-outline" size={16} color="#c2410c" />
+                          <Text style={{ color: "#c2410c", fontWeight: "800", fontSize: 12.5 }}>
+                            Revoke Leave (Today / Future)
+                          </Text>
+                        </>
+                      )}
                     </TouchableOpacity>
                   </View>
                 )}

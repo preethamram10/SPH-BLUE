@@ -97,6 +97,19 @@ export const StaffAttendancePunchCard: React.FC<StaffPunchProps> = ({
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>("");
+  const [isOnApprovedLeaveToday, setIsOnApprovedLeaveToday] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!staff?.id) return;
+    fetch(`/api/staff/attendance/today?staffId=${encodeURIComponent(staff.id)}`, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.success) {
+          setIsOnApprovedLeaveToday(Boolean(data.isOnApprovedLeaveToday));
+        }
+      })
+      .catch(() => {});
+  }, [staff?.id]);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -433,13 +446,18 @@ export const StaffAttendancePunchCard: React.FC<StaffPunchProps> = ({
 
             {/* Shift 1 Section */}
             <div className="bg-sky-50/40 rounded-2xl border border-sky-100 p-4">
+              {isOnApprovedLeaveToday && (
+                <div className="mb-4 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-semibold">
+                  You are on Approved Leave today. Punch In &amp; Punch Out are disabled. Please contact Administration (Admin / HR) to revoke your leave for punch access.
+                </div>
+              )}
               <div className="flex items-center gap-2 mb-3">
                 <span className="px-2 py-0.5 rounded text-xs font-black bg-sky-600 text-white">SHIFT 1</span>
                 <span className="text-xs font-semibold text-sky-900">Morning Session ({staff.shift1Start || "09:00 AM"} - {staff.shift1End || "01:00 PM"})</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* S1 In */}
-                <div className={`rounded-xl border p-4 transition-all ${s1In ? "bg-white border-emerald-300 shadow-2xs" : "bg-white/80 border-slate-200"}`}>
+                <div className={`rounded-xl border p-4 transition-all ${isOnApprovedLeaveToday ? "opacity-50 pointer-events-none" : ""} ${s1In ? "bg-white border-emerald-300 shadow-2xs" : "bg-white/80 border-slate-200"}`}>
                   <div className="flex items-center justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center">
@@ -688,7 +706,13 @@ export const StaffAttendancePunchCard: React.FC<StaffPunchProps> = ({
           </div>
         ) : (
           /* Single Shift (2 Logs Total) */
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div>
+            {isOnApprovedLeaveToday && (
+              <div className="mb-4 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 text-xs font-semibold">
+                You are on Approved Leave today. Punch In &amp; Punch Out are disabled. Please contact Administration (Admin / HR) to revoke your leave for punch access.
+              </div>
+            )}
+            <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 ${isOnApprovedLeaveToday ? "opacity-50 pointer-events-none" : ""}`}>
             {/* Punch In Card */}
             <div
               className={`rounded-xl border p-5 transition-all ${
@@ -846,6 +870,7 @@ export const StaffAttendancePunchCard: React.FC<StaffPunchProps> = ({
                 </button>
               )}
             </div>
+          </div>
           </div>
         )}
       </div>

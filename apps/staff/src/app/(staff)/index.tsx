@@ -106,6 +106,7 @@ export default function MobileStaffDashboard() {
 
   // Filter for Daily Attendance History (This Month vs Last Month)
   const [attendanceMonthFilter, setAttendanceMonthFilter] = useState<"this_month" | "last_month">("this_month");
+  const [isOnApprovedLeaveToday, setIsOnApprovedLeaveToday] = useState(false);
 
   // Daily Work Report State (1 submission per day)
   const [wrVideoReviews, setWrVideoReviews] = useState("");
@@ -576,6 +577,7 @@ export default function MobileStaffDashboard() {
       const res = await fetch(`${API_BASE_URL}/staff/attendance/today?staffId=${staffId}`);
       if (res.ok) {
         const data = await res.json();
+        setIsOnApprovedLeaveToday(Boolean(data.isOnApprovedLeaveToday));
         if (data.success && data.employeeShift) {
           const empShift = data.employeeShift;
           if (empShift.shiftType) setStaffShiftType(empShift.shiftType);
@@ -908,6 +910,13 @@ export default function MobileStaffDashboard() {
 
   // Open Punch Modal
   const openPunchModal = (type: "in" | "out", targetShift?: "shift1" | "shift2") => {
+    if (isOnApprovedLeaveToday) {
+      Alert.alert(
+        "On Approved Leave Today",
+        "Punch In & Punch Out are disabled while you are on approved leave. Please contact Administration (Admin / HR) to revoke your leave for punch access."
+      );
+      return;
+    }
     setPunchTypeToConfirm(type);
     if (targetShift) {
       setPunchShiftToConfirm(targetShift);
@@ -1334,7 +1343,27 @@ export default function MobileStaffDashboard() {
               </View>
 
               {/* Main Punch Action Button */}
-              {staffShiftType === "MULTI_STRICT" || todayRecord?.shiftType === "MULTI_STRICT" ? (
+              {isOnApprovedLeaveToday ? (
+                <View
+                  style={{
+                    backgroundColor: "#fef2f2",
+                    borderWidth: 1,
+                    borderColor: "#fecaca",
+                    borderRadius: 14,
+                    padding: 16,
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  <Ionicons name="lock-closed" size={26} color="#dc2626" />
+                  <Text style={{ fontSize: 13.5, fontWeight: "800", color: "#991b1b", textAlign: "center" }}>
+                    Punch In &amp; Punch Out Disabled (On Approved Leave)
+                  </Text>
+                  <Text style={{ fontSize: 12, color: "#b91c1c", textAlign: "center", lineHeight: 17 }}>
+                    Please contact Administration (Admin / HR) to revoke your leave for punch access.
+                  </Text>
+                </View>
+              ) : staffShiftType === "MULTI_STRICT" || todayRecord?.shiftType === "MULTI_STRICT" ? (
                 // MULTI-SHIFT FLOW (4 logs: Login 1, Logout 1, Login 2, Logout 2)
                 !(todayRecord?.shift1PunchInTime || punchInTime) ? (
                   <TouchableOpacity

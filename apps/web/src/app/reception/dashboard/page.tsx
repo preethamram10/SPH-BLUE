@@ -1455,7 +1455,7 @@ export default function ReceptionDashboardPage() {
                                 <CheckCircle2 className="w-2.5 h-2.5 text-emerald-600" />
                                 <span>COMPLETED</span>
                               </button>
-                            ) : isSentToReception ? (
+                            ) : isSentToReception && !appt.isFeeCollected ? (
                               <div className="flex items-center justify-end gap-2">
                                 <button
                                   type="button"

@@ -31,7 +31,9 @@ export default function LeaveRequestsPage() {
 
   const handleActionComplete = (updated: LeaveRequest) => {
     setLeaves((prev) =>
-      prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l))
+      prev.some((l) => l.id === updated.id)
+        ? prev.map((l) => (l.id === updated.id ? { ...l, ...updated } : l))
+        : [updated, ...prev]
     );
   };
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { staffAttendanceService, employeeService } from "@spiritualhomeo/database";
+import { staffAttendanceService, employeeService, staffLeaveService } from "@spiritualhomeo/database";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +13,10 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "staffId is required" }, { status: 400 });
     }
 
-    const [record, allEmployees] = await Promise.all([
+    const [record, allEmployees, approvedLeaveToday] = await Promise.all([
       staffAttendanceService.getTodayRecord(staffId, date),
       employeeService.getAllEmployees().catch(() => []),
+      staffLeaveService.hasApprovedLeaveOnDate(staffId, date).catch(() => null),
     ]);
 
     const cleanTarget = staffId.replace(/\D/g, "").slice(-10);
@@ -38,7 +39,13 @@ export async function GET(req: Request) {
         }
       : null;
 
-    return NextResponse.json({ success: true, record, employeeShift });
+    return NextResponse.json({
+      success: true,
+      record,
+      employeeShift,
+      isOnApprovedLeaveToday: Boolean(approvedLeaveToday),
+      approvedLeaveToday,
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to fetch attendance" }, { status: 500 });
   }

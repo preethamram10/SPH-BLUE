@@ -766,9 +766,40 @@ export default function ReceptionDashboard() {
     return days[d.getDay()] || "Mon";
   };
 
-  const fetchRescheduleDoctors = async (bName: string, dt: string, preferredDoctorName?: string) => {
+  const fetchRescheduleDoctors = async (
+    bName: string,
+    dt: string,
+    preferredDoctorName?: string,
+    modeOverride?: "In-Clinic" | "Online"
+  ) => {
     try {
       setLoadingRescheduleDoctors(true);
+      const isOnline = (modeOverride !== undefined ? modeOverride : rescheduleMode) === "Online";
+      if (isOnline) {
+        const res = await fetch(`${API_BASE_URL}/admin/employees?category=DOCTOR`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.success && Array.isArray(data.employees)) {
+            const mapped = data.employees.map((d: any) => ({
+              id: d.id,
+              doctorId: d.id,
+              name: d.name,
+              doctorName: d.name,
+              specialty: d.designation || d.specialty || "Homeopathic Consultant",
+              slots: [],
+            }));
+            setRescheduleDoctors(mapped);
+            const match = preferredDoctorName
+              ? mapped.find((d: any) =>
+                  (d.doctorName || d.name || "").toLowerCase().replace(/^dr\.?\s*/i, "").trim() ===
+                  preferredDoctorName.toLowerCase().replace(/^dr\.?\s*/i, "").trim()
+                )
+              : null;
+            setSelectedRescheduleDoctor(match || mapped[0] || null);
+            return;
+          }
+        }
+      }
       const day = getDayOfWeekAbbr(dt);
       const cleanBranch = (bName || "KPHB").replace(/Spiritual Homeopathy/gi, "").trim() || "KPHB";
 
@@ -905,11 +936,10 @@ export default function ReceptionDashboard() {
     const initialDt = appt.appointmentDate || selectedDate || getTodayStr();
     setRescheduleDate(initialDt);
     setRescheduleSlot(appt.timeSlot || appt.selectedTimeSlot || "10:00 AM");
-    setRescheduleMode(
-      String(appt.consultationMode || appt.mode || "").toLowerCase().includes("online")
-        ? "Online"
-        : "In-Clinic"
-    );
+    const initMode = String(appt.consultationMode || appt.mode || "").toLowerCase().includes("online")
+      ? "Online"
+      : "In-Clinic";
+    setRescheduleMode(initMode);
     setRescheduleShowCalendar(false);
     setRescheduleModalOpen(true);
 
@@ -924,14 +954,19 @@ export default function ReceptionDashboard() {
     }
 
     const bName = activeBranch?.name || appt.branch || "KPHB";
-    fetchRescheduleDoctors(bName, initialDt, appt.doctorName);
+    fetchRescheduleDoctors(bName, initialDt, appt.doctorName, initMode);
   };
 
   const handleSelectRescheduleDate = (dt: string) => {
     setRescheduleDate(dt);
     setRescheduleShowCalendar(false);
     const bName = activeBranch?.name || rescheduleTargetAppt?.branch || "KPHB";
-    fetchRescheduleDoctors(bName, dt, selectedRescheduleDoctor?.name || selectedRescheduleDoctor?.doctorName || rescheduleTargetAppt?.doctorName);
+    fetchRescheduleDoctors(
+      bName,
+      dt,
+      selectedRescheduleDoctor?.name || selectedRescheduleDoctor?.doctorName || rescheduleTargetAppt?.doctorName,
+      rescheduleMode
+    );
   };
 
   const handleConfirmReschedule = async () => {
@@ -1710,7 +1745,18 @@ export default function ReceptionDashboard() {
                         return (
                           <TouchableOpacity
                             key={modeOpt}
-                            onPress={() => setRescheduleMode(modeOpt)}
+                            onPress={() => {
+                              setRescheduleMode(modeOpt);
+                              const bName = activeBranch?.name || rescheduleTargetAppt?.branch || "KPHB";
+                              fetchRescheduleDoctors(
+                                bName,
+                                rescheduleDate,
+                                selectedRescheduleDoctor?.name ||
+                                  selectedRescheduleDoctor?.doctorName ||
+                                  rescheduleTargetAppt?.doctorName,
+                                modeOpt
+                              );
+                            }}
                             style={{
                               flex: 1,
                               flexDirection: "row",

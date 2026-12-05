@@ -6735,9 +6735,12 @@ export interface StaffLeaveRecord {
   toDate: string;
   joiningDate: string;
   reason: string;
-  status: "Pending" | "Approved" | "Rejected";
+  status: "Pending" | "Approved" | "Rejected" | "Revoked";
   rejectionReason?: string;
   reviewedBy?: string;
+  revokedBy?: string;
+  revokedAt?: string;
+  revokeReason?: string;
   createdAt: string;
   updatedAt?: string;
 }
@@ -6821,6 +6824,29 @@ function getStaffLeavesStore(): StaffLeaveRecord[] {
   return global.__sphStaffLeavesStore;
 }
 
+function toLeaveYMD(dStr: string): string {
+  const s = String(dStr || "").trim();
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  return s.slice(0, 10);
+}
+
+function formatSameLeaveDateStyle(ymd: string, templateStr: string): string {
+  if (/^\d{1,2}[-/]\d{1,2}[-/]\d{4}$/.test(String(templateStr || "").trim())) {
+    const [y, m, d] = ymd.split("-");
+    return `${d}-${m}-${y}`;
+  }
+  return ymd;
+}
+
+function shiftLeaveYMD(ymd: string, deltaDays: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
 export const staffLeaveService = {
   async getAllLeaves(staffId?: string): Promise<StaffLeaveRecord[]> {
     const store = getStaffLeavesStore();
@@ -6828,6 +6854,19 @@ export const staffLeaveService = {
       return store.filter((l) => l.staffId === staffId);
     }
     return store;
+  },
+
+  async hasApprovedLeaveOnDate(staffId: string, dateYMD?: string): Promise<StaffLeaveRecord | null> {
+    const target = dateYMD ? toLeaveYMD(dateYMD) : getISTDateString();
+    const store = getStaffLeavesStore();
+    return (
+      store.find((l) => {
+        if (l.staffId !== staffId || l.status !== "Approved") return false;
+        const fromY = toLeaveYMD(l.fromDate);
+        const toY = toLeaveYMD(l.toDate);
+        return Boolean(fromY && toY && target >= fromY && target <= toY);
+      }) || null
+    );
   },
 
   async applyLeave(payload: Omit<StaffLeaveRecord, "id">): Promise<StaffLeaveRecord> {
@@ -6867,6 +6906,73 @@ export const staffLeaveService = {
     global.__sphStaffLeavesStore = store;
     saveStaffLeavesToDisk(store);
     return item;
+  },
+
+  async revokeLeave(
+    id: string,
+    revokedBy: string = "Admin",
+    revokeReason: string = "Revoked by administration"
+  ): Promise<{ success: boolean; error?: string; leave?: StaffLeaveRecord; revokedRecord?: StaffLeaveRecord }> {
+    const store = getStaffLeavesStore();
+    const idx = store.findIndex((l) => l.id === id);
+    if (idx === -1) return { success: false, error: "Leave request not found" };
+
+    const item = store[idx];
+    if (item.status !== "Approved") {
+      return { success: false, error: "Only approved leaves can be revoked." };
+    }
+
+    const todayYMD = getISTDateString();
+    const fromY = toLeaveYMD(item.fromDate);
+    const toY = toLeaveYMD(item.toDate);
+
+    if (!toY || toY < todayYMD) {
+      return {
+        success: false,
+        error: "Past leave dates cannot be revoked. Only current or future leave days can be revoked.",
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (fromY >= todayYMD) {
+      // Entire leave is today or future -> revoke whole record
+      item.status = "Revoked";
+      item.revokedBy = revokedBy;
+      item.revokedAt = nowIso;
+      item.revokeReason = revokeReason;
+      item.updatedAt = nowIso;
+      global.__sphStaffLeavesStore = store;
+      saveStaffLeavesToDisk(store);
+      return { success: true, leave: item };
+    }
+
+    // Multi-day leave spanning past + today/future:
+    // Keep past days (fromY .. yesterday) as Approved, revoke today .. original toDate
+    const originalToDate = item.toDate;
+    const yesterdayYMD = shiftLeaveYMD(todayYMD, -1);
+    item.toDate = formatSameLeaveDateStyle(yesterdayYMD, item.toDate);
+    item.joiningDate = formatSameLeaveDateStyle(todayYMD, item.joiningDate || item.toDate);
+    item.updatedAt = nowIso;
+
+    const revokedRecord: StaffLeaveRecord = {
+      ...item,
+      id: `LV-REV-${Date.now()}`,
+      fromDate: formatSameLeaveDateStyle(todayYMD, item.fromDate),
+      toDate: originalToDate,
+      joiningDate: formatSameLeaveDateStyle(todayYMD, item.joiningDate || item.toDate),
+      status: "Revoked",
+      revokedBy,
+      revokedAt: nowIso,
+      revokeReason,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    store.splice(idx, 0, revokedRecord);
+    global.__sphStaffLeavesStore = store;
+    saveStaffLeavesToDisk(store);
+    return { success: true, leave: item, revokedRecord };
   },
 };
 

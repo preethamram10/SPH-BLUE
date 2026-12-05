@@ -257,6 +257,10 @@ export default function HRDashboard() {
               { label: "Target Mgmt", route: "/(hr)/target-management", icon: "locate" },
               { label: "Leave Requests", route: "/(hr)/leave-requests", icon: "calendar" },
               { label: "Daily Works", route: "/(hr)/employee-daily-works", icon: "document-text" },
+              { label: "Pay Cuts", route: "/(hr)/pay-cuts", icon: "cut" },
+              { label: "All Patients", route: "/(hr)/global-patients", icon: "people-circle" },
+              { label: "Banners", route: "/(hr)/manage-banners", icon: "images" },
+              { label: "Rewards", route: "/(hr)/rewards", icon: "gift" },
               { label: "Attendance", route: "/(hr)/attendance", icon: "checkmark-circle" },
               { label: "Branches", route: "/(hr)/branch-management", icon: "business" },
               { label: "Cleaning", route: "/(hr)/branch-cleaning", icon: "sparkles" },
@@ -753,7 +757,79 @@ export default function HRDashboard() {
                 <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
               </TouchableOpacity>
 
-              <Text style={styles.drawerSectionLabel}>HR & OPERATIONS</Text>
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(hr)/global-patients")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="people-outline" size={18} color="#0284c7" />
+                </View>
+                <Text style={styles.drawerMenuText}>All Patient List</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
+              <Text style={styles.drawerSectionLabel}>HR &amp; OPERATIONS</Text>
+
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(hr)/employee-management")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="people-circle-outline" size={18} color="#0284c7" />
+                </View>
+                <Text style={styles.drawerMenuText}>Staff Management</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(hr)/employee-daily-works")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="document-text-outline" size={18} color="#0284c7" />
+                </View>
+                <Text style={styles.drawerMenuText}>Employee Daily Works</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(hr)/pay-cuts")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="cut-outline" size={18} color="#dc2626" />
+                </View>
+                <Text style={styles.drawerMenuText}>Miscellaneous Pay Cuts</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(hr)/manage-banners")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="images-outline" size={18} color="#7c3aed" />
+                </View>
+                <Text style={styles.drawerMenuText}>Manage Banners</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(hr)/rewards")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="gift-outline" size={18} color="#d97706" />
+                </View>
+                <Text style={styles.drawerMenuText}>Rewards Points</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
 
               <TouchableOpacity
                 style={styles.drawerMenuItem}

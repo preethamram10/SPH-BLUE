@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { staffAttendanceService } from "@spiritualhomeo/database";
+import { staffAttendanceService, staffLeaveService } from "@spiritualhomeo/database";
 import { uploadAttendancePhotoToS3 } from "@/utils/s3Upload";
 import { sendFcmNotification } from "@/lib/fcm";
 
@@ -12,6 +12,18 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: "Staff ID, punch type (in/out), and selfie photo are required." },
         { status: 400 }
+      );
+    }
+
+    const activeLeave = await staffLeaveService.hasApprovedLeaveOnDate(String(staffId));
+    if (activeLeave) {
+      return NextResponse.json(
+        {
+          error:
+            "You are on approved leave today. Punch In/Out is disabled. Please contact Administration (Admin / HR) to revoke your leave.",
+          onApprovedLeave: true,
+        },
+        { status: 403 }
       );
     }
 

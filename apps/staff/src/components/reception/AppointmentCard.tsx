@@ -257,7 +257,7 @@ export const AppointmentCard = memo(function AppointmentCard({
           </View>
         )}
 
-        {variant === "COLLECT_FEE" && onOpenPaymentModal && (
+        {variant === "COLLECT_FEE" && !appt.isFeeCollected && onOpenPaymentModal && (
           <TouchableOpacity
             style={styles.collectFeeBtn}
             onPress={() => onOpenPaymentModal(appt)}
@@ -266,6 +266,25 @@ export const AppointmentCard = memo(function AppointmentCard({
             <Ionicons name="card-outline" size={12} color="#ffffff" style={{ marginRight: 3 }} />
             <Text style={styles.collectFeeBtnText}>COLLECT FEE</Text>
           </TouchableOpacity>
+        )}
+
+        {variant === "COLLECT_FEE" && appt.isFeeCollected && (
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 3,
+              backgroundColor: "#ecfdf5",
+              borderWidth: 1,
+              borderColor: "#a7f3d0",
+              paddingHorizontal: 7,
+              paddingVertical: 3,
+              borderRadius: 6,
+            }}
+          >
+            <Ionicons name="checkmark-circle" size={11} color="#059669" />
+            <Text style={{ fontSize: 9.5, fontWeight: "800", color: "#059669" }}>FEE PAID</Text>
+          </View>
         )}
 
         {variant === "COMPLETED" && (

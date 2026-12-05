@@ -1,8 +1,28 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check, X, AlertTriangle, ShieldCheck, Search } from "lucide-react";
+import { Check, X, AlertTriangle, ShieldCheck, Search, RotateCcw } from "lucide-react";
 import { LeaveRequest } from "../staff/StaffLeaveRequestSection";
+
+function toLeaveYMD(dStr: string): string {
+  const s = String(dStr || "").trim();
+  if (!s) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const dmy = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/);
+  if (dmy) return `${dmy[3]}-${dmy[2].padStart(2, "0")}-${dmy[1].padStart(2, "0")}`;
+  return s.slice(0, 10);
+}
+
+function getISTTodayYMD(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
 
 interface HRLeaveManagementProps {
   requests: LeaveRequest[];
@@ -82,6 +102,37 @@ export const HRLeaveApprovalManagement: React.FC<HRLeaveManagementProps> = ({
     }
   };
 
+  // Revoke Handler (Current or Future Leave Days Only)
+  const handleRevoke = async (req: LeaveRequest) => {
+    if (
+      !window.confirm(
+        `Revoke approved leave for ${req.staffName} from today onwards? (Past leave days will remain approved and cannot be revoked.)`
+      )
+    ) {
+      return;
+    }
+
+    setProcessingId(req.id || "action");
+    try {
+      const res = await fetch(`/api/admin/leaves/${req.id}/revoke`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reviewedBy: "Admin", revokeReason: "Revoked by administration" }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        alert(data.error || "Unable to revoke leave.");
+        return;
+      }
+      if (data.leave) onActionComplete(data.leave);
+      if (data.revokedRecord) onActionComplete(data.revokedRecord);
+    } catch (err: any) {
+      alert(err.message || "Failed to revoke leave.");
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       {/* Header */}
@@ -108,7 +159,7 @@ export const HRLeaveApprovalManagement: React.FC<HRLeaveManagementProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
-            {["Pending", "Approved", "Rejected", "All"].map((tab) => (
+            {["Pending", "Approved", "Rejected", "Revoked", "All"].map((tab) => (
               <button
                 type="button"
                 key={tab}
@@ -169,6 +220,8 @@ export const HRLeaveApprovalManagement: React.FC<HRLeaveManagementProps> = ({
                           ? "bg-emerald-100 text-emerald-800"
                           : req.status === "Rejected"
                           ? "bg-rose-100 text-rose-800"
+                          : req.status === "Revoked"
+                          ? "bg-orange-100 text-orange-800"
                           : "bg-amber-100 text-amber-800"
                       }`}
                     >
@@ -200,8 +253,21 @@ export const HRLeaveApprovalManagement: React.FC<HRLeaveManagementProps> = ({
                           <X className="w-4 h-4" />
                         </button>
                       </div>
+                    ) : req.status === "Approved" && toLeaveYMD(req.toDate) >= getISTTodayYMD() ? (
+                      <button
+                        type="button"
+                        disabled={processingId === req.id}
+                        onClick={() => handleRevoke(req)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                        title="Revoke current / future leave days"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Revoke Leave</span>
+                      </button>
                     ) : (
-                      <span className="text-xs text-slate-400 italic">Completed</span>
+                      <span className="text-xs text-slate-400 italic">
+                        {req.status === "Approved" ? "Past Leave" : req.status}
+                      </span>
                     )}
                   </td>
                 </tr>
