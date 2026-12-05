@@ -1,9 +1,10 @@
-import { sendPaymentReceiptSms } from "@/lib/sms";
-import { sendWhatsAppPaymentAndFeedbackFlow } from "@/lib/whatsapp";
+import { sendPaymentReceiptSms, SMS_SERVICE_ENABLED } from "@/lib/sms";
+import { sendWhatsAppPaymentAndFeedbackFlow, WHATSAPP_SERVICE_ENABLED } from "@/lib/whatsapp";
 import { buildInvoicePDFBlob } from "@/utils/generateInvoicePDF";
 
 export async function sendConsultationCompletedNotifications(appt: any): Promise<void> {
   if (!appt) return;
+  if (!SMS_SERVICE_ENABLED && !WHATSAPP_SERVICE_ENABLED) return;
   let pdfBuffer: Buffer | undefined;
   try {
     const pdfBlob = buildInvoicePDFBlob(appt as any);

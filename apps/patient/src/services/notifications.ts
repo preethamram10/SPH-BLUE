@@ -24,7 +24,6 @@ async function ensureAndroidChannelAndPermissions(): Promise<boolean> {
       importance: Notifications.AndroidImportance.MAX,
       vibrationPattern: [0, 250, 250, 250],
       lightColor: "#0284c7",
-      sound: "default",
       enableVibrate: true,
       showBadge: true,
       lockscreenVisibility: Notifications.AndroidNotificationVisibility.PUBLIC,
@@ -60,14 +59,14 @@ export async function registerPatientPushToken(profileOverride?: {
     }
     if (!fcmToken) return null;
 
-    await SecureStore.setItemAsync(PATIENT_FCM_TOKEN_KEY, fcmToken).catch(() => {});
+    await SecureStore.setItemAsync(PATIENT_FCM_TOKEN_KEY, fcmToken).catch(() => { });
 
     let profile = profileOverride;
     if (!profile) {
       try {
         const raw = await SecureStore.getItemAsync("sph_patient_profile");
         if (raw) profile = JSON.parse(raw);
-      } catch {}
+      } catch { }
     }
 
     if (!profile?.phone) return fcmToken;
@@ -83,7 +82,7 @@ export async function registerPatientPushToken(profileOverride?: {
         name: profile.patientName || "Patient",
         phone: profile.phone,
       }),
-    }).catch(() => {});
+    }).catch(() => { });
 
     return fcmToken;
   } catch (err) {
@@ -100,10 +99,10 @@ export async function unregisterPatientPushToken(): Promise<void> {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
-      }).catch(() => {});
-      await SecureStore.deleteItemAsync(PATIENT_FCM_TOKEN_KEY).catch(() => {});
+      }).catch(() => { });
+      await SecureStore.deleteItemAsync(PATIENT_FCM_TOKEN_KEY).catch(() => { });
     }
-  } catch {}
+  } catch { }
 }
 
 export async function sendLocalLoginSuccessNotification(patientName?: string): Promise<void> {
@@ -114,11 +113,10 @@ export async function sendLocalLoginSuccessNotification(patientName?: string): P
       content: {
         title: "Successfully Logged In ✓",
         body: `Welcome ${patientName || "to Spiritual Homeopathy"}! You will receive appointment, prescription & follow-up updates here.`,
-        sound: "default",
       },
       trigger: null,
     });
-  } catch {}
+  } catch { }
 }
 
 function parseFollowUpDate(raw?: string): Date | null {
@@ -162,14 +160,13 @@ export async function syncPatientFollowUpReminders(appointments: any[]): Promise
         content: {
           title: "Follow-Up Reminder (In 3 Days)",
           body: `Hi ${appt.patientName || "Patient"}, your follow-up visit is due on ${appt.followUpDate}. Book your slot in the app!`,
-          sound: "default",
           data: { type: "FOLLOW_UP_REMINDER", appointmentId: String(appt.id || "") },
         },
         trigger: {
           type: Notifications.SchedulableTriggerInputTypes.DATE,
           date: reminderDate,
         },
-      }).catch(() => {});
+      }).catch(() => { });
     }
-  } catch {}
+  } catch { }
 }

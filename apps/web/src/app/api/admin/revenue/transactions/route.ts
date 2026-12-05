@@ -25,8 +25,67 @@ export interface TransactionRecord {
   status: "PAID" | "PENDING" | "COMPLETED";
 }
 
+function toISTParts(date: Date): { yyyy_mm_dd: string; dd_mm_yyyy: string; timeStr: string } {
+  const parts = new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const day = parts.find((p) => p.type === "day")?.value || "01";
+  const month = parts.find((p) => p.type === "month")?.value || "01";
+  const year = parts.find((p) => p.type === "year")?.value || "2026";
+  const timeStr = date
+    .toLocaleTimeString("en-US", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .toUpperCase();
+  return {
+    yyyy_mm_dd: `${year}-${month}-${day}`,
+    dd_mm_yyyy: `${day}/${month}/${year}`,
+    timeStr,
+  };
+}
+
+function normalizeClockTime12h(raw?: string): string {
+  if (!raw || typeof raw !== "string") return "";
+  const firstPart = raw.includes("-") ? raw.split("-")[0].trim() : raw.trim();
+  const m = firstPart.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!m) return "";
+  let h = parseInt(m[1], 10);
+  const min = m[2];
+  let ampm = m[3]?.toUpperCase();
+  if (!ampm) {
+    ampm = h >= 12 ? "PM" : "AM";
+    if (h > 12) h -= 12;
+    if (h === 0) h = 12;
+  }
+  return `${String(h).padStart(2, "0")}:${min} ${ampm}`;
+}
+
+function isFullIsoTimestamp(val: unknown): boolean {
+  if (!val || typeof val !== "string") return false;
+  const s = val.trim();
+  return s.includes("T") && !s.includes("T00:00:00");
+}
+
 function formatTransactionDateTime(a: any): { timestamp: string; dateTime: string } {
-  // 1. Determine clean date (YYYY-MM-DD for sorting/filtering, and DD/MM/YYYY for display)
+  // 1. Prefer actual payment timestamp (paidAt) in IST when it has a real time component
+  if (isFullIsoTimestamp(a.paidAt)) {
+    const pDate = new Date(a.paidAt);
+    if (!isNaN(pDate.getTime())) {
+      const ist = toISTParts(pDate);
+      return {
+        timestamp: ist.yyyy_mm_dd,
+        dateTime: `${ist.dd_mm_yyyy}, ${ist.timeStr}`,
+      };
+    }
+  }
+
+  // 2. Determine clean date (YYYY-MM-DD for sorting/filtering, and DD/MM/YYYY for display)
   let yyyy_mm_dd = "";
   let dd_mm_yyyy = "";
 
@@ -46,78 +105,33 @@ function formatTransactionDateTime(a: any): { timestamp: string; dateTime: strin
       try {
         const pDate = new Date(trimmed);
         if (!isNaN(pDate.getTime())) {
-          const parts = new Intl.DateTimeFormat("en-IN", {
-            timeZone: "Asia/Kolkata",
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-          }).formatToParts(pDate);
-          const day = parts.find((p) => p.type === "day")?.value || "01";
-          const month = parts.find((p) => p.type === "month")?.value || "01";
-          const year = parts.find((p) => p.type === "year")?.value || "2026";
-          yyyy_mm_dd = `${year}-${month}-${day}`;
-          dd_mm_yyyy = `${day}/${month}/${year}`;
+          const ist = toISTParts(pDate);
+          yyyy_mm_dd = ist.yyyy_mm_dd;
+          dd_mm_yyyy = ist.dd_mm_yyyy;
         }
       } catch {}
     }
   }
 
   if (!yyyy_mm_dd) {
-    const now = new Date();
-    const parts = new Intl.DateTimeFormat("en-IN", {
-      timeZone: "Asia/Kolkata",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(now);
-    const day = parts.find((p) => p.type === "day")?.value || "01";
-    const month = parts.find((p) => p.type === "month")?.value || "01";
-    const year = parts.find((p) => p.type === "year")?.value || "2026";
-    yyyy_mm_dd = `${year}-${month}-${day}`;
-    dd_mm_yyyy = `${day}/${month}/${year}`;
+    const ist = toISTParts(new Date());
+    yyyy_mm_dd = ist.yyyy_mm_dd;
+    dd_mm_yyyy = ist.dd_mm_yyyy;
   }
 
-  // 2. Clean Time in IST (12-hour hh:mm A)
+  // 3. Fallback time in IST (prefer createdAt timestamp if full ISO, else valid clock timeSlot)
   let timeStr = "";
-  if (a.timeSlot && typeof a.timeSlot === "string" && a.timeSlot.trim()) {
-    const rawSlot = a.timeSlot.trim();
-    if (rawSlot.includes("-")) {
-      timeStr = rawSlot.split("-")[0].trim();
-    } else {
-      timeStr = rawSlot;
-    }
-  } else if (a.paidAt) {
-    try {
-      const pDate = new Date(a.paidAt);
-      if (!isNaN(pDate.getTime())) {
-        const formatted = pDate.toLocaleTimeString("en-US", {
-          timeZone: "Asia/Kolkata",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: true,
-        });
-        if (formatted !== "05:30 AM" && !String(a.paidAt).includes("T00:00:00")) {
-          timeStr = formatted;
-        }
-      }
-    } catch {}
-  }
-
-  if (!timeStr && a.createdAt) {
+  if (isFullIsoTimestamp(a.createdAt)) {
     try {
       const cDate = new Date(a.createdAt);
       if (!isNaN(cDate.getTime())) {
-        const formatted = cDate.toLocaleTimeString("en-US", {
-          timeZone: "Asia/Kolkata",
-          hour: "2-digit",
-          minute: "2-digit",
-          hour12: true,
-        });
-        if (formatted !== "05:30 AM" && !String(a.createdAt).includes("T00:00:00")) {
-          timeStr = formatted;
-        }
+        timeStr = toISTParts(cDate).timeStr;
       }
     } catch {}
+  }
+
+  if (!timeStr) {
+    timeStr = normalizeClockTime12h(a.timeSlot);
   }
 
   if (!timeStr) {

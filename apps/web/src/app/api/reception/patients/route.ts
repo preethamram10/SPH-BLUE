@@ -29,6 +29,17 @@ export async function GET(req: NextRequest) {
     // Lookup by Registration ID (Exact)
     if (regId) {
       const patient = await patientService.getByRegId(regId);
+      if (patient) {
+        const srcInfo = patientService.resolveNextAppointmentSourceForProfile(patient.regId, patient);
+        return NextResponse.json({
+          success: true,
+          patient: {
+            ...patient,
+            preserveOriginalSource: srcInfo.preserveOriginalSource,
+            nextAppointmentSource: srcInfo.nextAppointmentSource,
+          },
+        });
+      }
       return NextResponse.json({ success: true, patient });
     }
 

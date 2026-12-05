@@ -2298,10 +2298,58 @@ export const patientService = {
     return Array.from(resultsMap.values());
   },
 
+  resolveNextAppointmentSource(
+    patient: Partial<PatientRecord> | null | undefined,
+    pAppointments: AppointmentRecord[]
+  ): { preserveOriginalSource: boolean; nextAppointmentSource: string } {
+    const paidVisits = (pAppointments || []).filter(
+      (a) => !a.isDeleted && (a.isFeeCollected || a.status === "COMPLETED" || Boolean(a.paidAt))
+    );
+
+    // Check if all completed/paid visits so far were "Consultation Only" (no medicine/package taken yet)
+    const hasConsultOnlyHistory =
+      paidVisits.length > 0 &&
+      paidVisits.every((a) => {
+        const pt = String((a as any).paymentType || "").toLowerCase();
+        const medFee = Number((a as any).medicineFee || 0);
+        return pt === "consultation" && medFee <= 0 && !(a as any).hasPackage;
+      });
+
+    if (hasConsultOnlyHistory) {
+      const sortedAsc = [...(pAppointments || [])]
+        .filter((a) => !a.isDeleted)
+        .sort((a, b) => (a.createdAt || a.appointmentDate || "").localeCompare(b.createdAt || b.appointmentDate || ""));
+
+      const candidates = [
+        sortedAsc[0]?.marketingSource,
+        patient?.source,
+        patient?.marketingSource,
+      ];
+      const original = candidates.find(
+        (s) => s && String(s).trim().length > 0 && String(s).trim().toLowerCase() !== "old patient"
+      );
+      if (original) {
+        return { preserveOriginalSource: true, nextAppointmentSource: String(original).trim() };
+      }
+    }
+
+    return { preserveOriginalSource: false, nextAppointmentSource: "Old Patient" };
+  },
+
+  resolveNextAppointmentSourceForProfile(
+    regId?: string,
+    patient?: Partial<PatientRecord> | null
+  ): { preserveOriginalSource: boolean; nextAppointmentSource: string } {
+    const key = String(regId || patient?.regId || "").trim().toUpperCase();
+    const apptRegIndex = getAppointmentsRegIdIndex();
+    const pAppointments = key ? (apptRegIndex.get(key) || []).filter((a) => !a.isDeleted) : [];
+    return this.resolveNextAppointmentSource(patient, pAppointments);
+  },
+
   /**
    * Returns all active profiles sharing this mobile number
    */
-  async getProfilesByPhone(phone: string): Promise<Array<PatientRecord & { appointmentCount: number; lastVisit?: string }>> {
+  async getProfilesByPhone(phone: string): Promise<Array<PatientRecord & { appointmentCount: number; lastVisit?: string; preserveOriginalSource?: boolean; nextAppointmentSource?: string }>> {
     const cleanPhone = normalizePhone(phone);
     if (!cleanPhone || cleanPhone.length < 10) return [];
     const last10 = cleanPhone.slice(-10);
@@ -2312,10 +2360,13 @@ export const patientService = {
     return active.map((patient) => {
       const pAppointments = (apptRegIndex.get(patient.regId.toUpperCase()) || []).filter((a) => !a.isDeleted);
       const lastAppt = pAppointments[0];
+      const sourceInfo = this.resolveNextAppointmentSource(patient, pAppointments);
       return {
         ...patient,
         appointmentCount: pAppointments.length,
         lastVisit: lastAppt ? `${lastAppt.appointmentDate} (${lastAppt.doctorName})` : undefined,
+        preserveOriginalSource: sourceInfo.preserveOriginalSource,
+        nextAppointmentSource: sourceInfo.nextAppointmentSource,
       };
     });
   },

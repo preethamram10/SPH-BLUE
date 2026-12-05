@@ -123,7 +123,7 @@ export default function StaffLoginScreen() {
               break;
           }
         }
-      } catch {}
+      } catch { }
     }
     checkExistingSession();
   }, []);
@@ -157,8 +157,8 @@ export default function StaffLoginScreen() {
         activeTab === "doctor_reception"
           ? "DOCTOR_RECEPTION"
           : activeTab === "staff"
-          ? "STAFF"
-          : "TELECALLER";
+            ? "STAFF"
+            : "TELECALLER";
       let res: Response;
       try {
         res = await fetch(`${API_BASE_URL}/auth/validate-phone`, {
@@ -184,7 +184,7 @@ export default function StaffLoginScreen() {
         Alert.alert(
           "Not Authorized",
           data.error ||
-            "Please check your mobile number or contact clinic admin."
+          "Please check your mobile number or contact clinic admin."
         );
         return;
       }
@@ -279,7 +279,7 @@ export default function StaffLoginScreen() {
             });
             const actData = await actRes.json();
             if (actData.sessionId) await saveSessionId(actData.sessionId);
-          } catch {}
+          } catch { }
 
           router.replace("/(reception)" as any);
         }
@@ -309,7 +309,7 @@ export default function StaffLoginScreen() {
           });
           const actData = await actRes.json();
           if (actData.sessionId) await saveSessionId(actData.sessionId);
-        } catch {}
+        } catch { }
 
         router.replace("/(staff)" as any);
       } else if (activeTab === "telecaller") {
@@ -496,7 +496,7 @@ export default function StaffLoginScreen() {
           ]}
         >
           <Image
-            source={require("../../../assets/images/logo.png")}
+            source={require("../../../assets/Noti icon.png")}
             style={[styles.logo, isKeyboardVisible && styles.logoCompact]}
             resizeMode="contain"
           />
@@ -813,8 +813,8 @@ export default function StaffLoginScreen() {
                     activeTab === "doctor_reception"
                       ? "Doctor / Reception Phone"
                       : activeTab === "staff"
-                      ? "Staff Mobile Number"
-                      : "Telecaller Mobile Number"
+                        ? "Staff Mobile Number"
+                        : "Telecaller Mobile Number"
                   }
                   placeholderTextColor={COLORS.textLight}
                   value={mobileNumber}
@@ -935,14 +935,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   logo: {
-    width: 140,
-    height: 60,
-    marginBottom: 10,
+    width: 180,
+    height: 140,
+    marginBottom: 12,
   },
   logoCompact: {
-    width: 90,
-    height: 38,
-    marginBottom: 4,
+    width: 110,
+    height: 80,
+    marginBottom: 6,
   },
   mainTitle: {
     fontSize: 24,

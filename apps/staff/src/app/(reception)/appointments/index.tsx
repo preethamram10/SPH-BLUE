@@ -854,8 +854,7 @@ export default function ReceptionBookAppointmentScreen() {
     setIsRebackMode(true);
     setManualRegId(profile.regId);
     if (profile.diseases) setDiseases(profile.diseases);
-    // User requirement: IF PATIENT ALREADY CREATED, SOURCE TO DEFAULT "Old Patient"
-    setMarketingSource("Old Patient");
+    setMarketingSource(profile.nextAppointmentSource || "Old Patient");
     setIsProfilesModalOpen(false);
   };
 

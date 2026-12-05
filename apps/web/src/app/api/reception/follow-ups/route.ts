@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appointmentService, branchService, registrationSequenceService, matchPatientProfile } from "@spiritualhomeo/database";
+import { appointmentService, branchService, registrationSequenceService, matchPatientProfile, patientService } from "@spiritualhomeo/database";
 import { sendFcmNotification } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
@@ -522,13 +522,16 @@ export async function POST(req: NextRequest) {
         ? registrationId
         : await registrationSequenceService.getNextRegistrationId(branch || "KPB");
 
+    const matchedFollowUpPat = finalRegId ? await patientService.getByRegId(finalRegId) : null;
+    const followUpSrcInfo = patientService.resolveNextAppointmentSourceForProfile(finalRegId, matchedFollowUpPat);
+
     const created = await appointmentService.createAppointment({
       registrationId: finalRegId,
       patientName: String(patientName).trim(),
       phone: String(phoneNumber).replace(/\D/g, ""),
       email: emailAddress || "",
       diseases: diseases || "Follow-up Consultation",
-      marketingSource: "Follow-up Booking",
+      marketingSource: followUpSrcInfo.preserveOriginalSource ? followUpSrcInfo.nextAppointmentSource : "Follow-up Booking",
       consultationMode: consultationMode || "In-Clinic",
       doctorId: doctorId || "1793864791241",
       doctorName: doctorName || "Dr. Prashant K Vaidya",

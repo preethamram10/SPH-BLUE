@@ -3,13 +3,10 @@ import { patientAppUserService, patientService } from "@spiritualhomeo/database"
 import { signPatientAppToken, verifyPatientAppToken } from "@/lib/patient-auth";
 import { issueOtpForPhone, verifyOtpForPhone } from "@/lib/otpStore";
 import { sendOtpSms } from "@/lib/sms";
-
 export const dynamic = "force-dynamic";
-
 function normalizeIndianMobile(raw: unknown): string {
   return String(raw || "").replace(/\D/g, "").slice(-10);
 }
-
 /**
  * Isolated Patient App Authentication API
  * Completely independent from Staff App & Web Admin/HR auth, cookies, and tables.

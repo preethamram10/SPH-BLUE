@@ -111,12 +111,18 @@ export function resolveBranchThankYouTemplate(branch?: string): string {
   return WHATSAPP_TEMPLATES.THANK_KUKATPALLY;
 }
 
+// Global pause flag for all outgoing WhatsApp messages (set to true when ready to resume)
+export const WHATSAPP_SERVICE_ENABLED = false;
+
 async function sendWhatsAppTemplate(params: {
   mobile: string;
   templateName: string;
   languageCode?: string;
   components?: any[];
 }): Promise<{ ok: boolean; skippedNoWhatsApp?: boolean; data?: any; error?: string }> {
+  if (!WHATSAPP_SERVICE_ENABLED) {
+    return { ok: true, skippedNoWhatsApp: true };
+  }
   const to = formatSmsMobile(params.mobile);
   if (!to || to.length < 10) {
     return { ok: false, error: "Invalid recipient mobile number" };

@@ -773,7 +773,7 @@ export default function HRAppointmentsPage() {
     if (p.diseases) setDiseases(p.diseases);
     setFoundProfile(p);
     setIsRebackMode(true);
-    setMarketingSource("Old Patient");
+    setMarketingSource((p as any).nextAppointmentSource || "Old Patient");
     setShowSuggestions(false);
   };
 
@@ -837,8 +837,7 @@ export default function HRAppointmentsPage() {
     setIsRebackMode(true);
     setManualRegId(profile.regId);
     if (profile.diseases) setDiseases(profile.diseases);
-    // User requirement: IF PATIENT ALREADY CREATED, SOURCE TO DEFAULT "Old Patient"
-    setMarketingSource("Old Patient");
+    setMarketingSource((profile as any).nextAppointmentSource || "Old Patient");
     setIsProfilesModalOpen(false);
   };
 
@@ -966,7 +965,7 @@ export default function HRAppointmentsPage() {
           setPhoneNumber(prof.phone);
           if (prof.diseases) setDiseases(prof.diseases);
           setIsRebackMode(true);
-          setMarketingSource("Old Patient");
+          setMarketingSource(data.patient.nextAppointmentSource || "Old Patient");
         } else {
           setFoundProfile(null);
         }

@@ -1,3 +1,6 @@
+// Global pause flag for all outgoing SMS messages (set to true when ready to resume)
+export const SMS_SERVICE_ENABLED = false;
+
 const SMS_API_BASE = "https://smslogin.co/v3/api.php";
 const SMS_USERNAME = process.env.SMS_USERNAME || "SPHOMEO";
 const SMS_API_KEY = process.env.SMS_API_KEY || "a8d4619fdc029fd099a9";
@@ -66,6 +69,9 @@ export async function sendSms(params: {
   message: string;
   templateId: string;
 }): Promise<{ ok: boolean; response?: string; error?: string }> {
+  if (!SMS_SERVICE_ENABLED && params.templateId !== SMS_TEMPLATE_IDS.OTP) {
+    return { ok: true, response: "PAUSED" };
+  }
   const formattedMobile = formatSmsMobile(params.mobile);
   if (!formattedMobile || formattedMobile.length < 10) {
     return { ok: false, error: "Invalid mobile number" };

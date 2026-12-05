@@ -148,6 +148,13 @@ export async function POST(req: NextRequest) {
         : await registrationSequenceService.getNextRegistrationId(branch || "KPB");
 
     const finalIsReback = Boolean(isReback || matchedPatient);
+    let resolvedMarketingSource = marketingSource || "Walk-in Direct";
+    if (finalIsReback) {
+      const srcInfo = patientService.resolveNextAppointmentSourceForProfile(finalRegId, matchedPatient);
+      resolvedMarketingSource = srcInfo.preserveOriginalSource
+        ? srcInfo.nextAppointmentSource
+        : marketingSource || "Old Patient";
+    }
 
     const saved = await appointmentService.createAppointment({
       registrationId: finalRegId,
@@ -155,7 +162,7 @@ export async function POST(req: NextRequest) {
       phone: phoneNumber,
       email: emailAddress,
       diseases,
-      marketingSource: finalIsReback ? (marketingSource || "Old Patient") : (marketingSource || "Walk-in Direct"),
+      marketingSource: resolvedMarketingSource,
       consultationMode: consultationMode || "In-Clinic",
       doctorId: selectedDoctor || "doc-1",
       doctorName: doctorName || "Consultant Doctor",
