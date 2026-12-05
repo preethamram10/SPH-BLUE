@@ -26,8 +26,8 @@ export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
     const rawDoc = localStorage.getItem("doctor_name") || doctorName;
     const savedDoc =
       rawDoc.toLowerCase().includes("vaidya") ||
-      rawDoc.toLowerCase().includes("prasanth") ||
-      rawDoc.toLowerCase().includes("prashant")
+        rawDoc.toLowerCase().includes("Prashant") ||
+        rawDoc.toLowerCase().includes("prashant")
         ? "Dr. Prashant K Vaidya"
         : rawDoc;
     const savedIsHead = localStorage.getItem("is_head_doctor");
@@ -65,7 +65,7 @@ export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
             localStorage.setItem("doctor_category", "HEAD");
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     }
   }, []);
 
@@ -97,13 +97,13 @@ export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
     },
     ...(isHeadDoctor
       ? [
-          {
-            id: "total-revenue",
-            name: "Total Revenue",
-            href: "/doctor/total-revenue",
-            icon: DollarSign,
-          },
-        ]
+        {
+          id: "total-revenue",
+          name: "Total Revenue",
+          href: "/doctor/total-revenue",
+          icon: DollarSign,
+        },
+      ]
       : []),
   ];
 
@@ -140,8 +140,8 @@ export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
                 key={item.id}
                 href={item.href}
                 className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${isActive
-                    ? "bg-[#0284c7] text-white shadow-xs"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                  ? "bg-[#0284c7] text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
                   }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />

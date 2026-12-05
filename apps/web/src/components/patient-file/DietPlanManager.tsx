@@ -7,6 +7,7 @@ import {
   calculateBMI,
   generate30DayDietPlan,
   generate30DayDietSchedule,
+  parse30DayDietPlan,
   DayDietPlan,
   PatientMetrics,
 } from "./dietPlanData";
@@ -71,20 +72,33 @@ export function DietPlanManager({
   const [showBMIInfoModal, setShowBMIInfoModal] = useState(false);
   const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
 
-  const [dietFee, setDietFee] = useState<number>(initialDietFee || (initialDietPlan ? 500 : 0));
+  const [dietFee, setDietFee] = useState<number>(
+    typeof initialDietFee === "number" ? initialDietFee : initialDietPlan ? 500 : 0
+  );
   const [planText, setPlanText] = useState<string>(initialDietPlan || "");
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activeCategory, setActiveCategory] = useState<"all" | "digestive" | "deficiency" | "metabolic">("all");
-  const [viewMode, setViewMode] = useState<"table" | "raw">("table");
+  const [viewMode, setViewMode] = useState<"table" | "raw">(() =>
+    initialDietPlan && parse30DayDietPlan(initialDietPlan).length === 0 ? "raw" : "table"
+  );
   const [activeDayFilter, setActiveDayFilter] = useState<"all" | "1-15" | "16-30">("all");
 
-  // Sync initial plan if passed later
+  // Sync initial plan and fee if passed later
   useEffect(() => {
     if (initialDietPlan && !planText) {
       setPlanText(initialDietPlan);
+      if (parse30DayDietPlan(initialDietPlan).length === 0) {
+        setViewMode("raw");
+      }
     }
   }, [initialDietPlan]);
+
+  useEffect(() => {
+    if (typeof initialDietFee === "number") {
+      setDietFee(initialDietFee);
+    }
+  }, [initialDietFee]);
 
   const bmiInfo = useMemo(() => {
     return calculateBMI(metrics.heightCm, metrics.weightKg);
@@ -106,14 +120,16 @@ export function DietPlanManager({
     setSelectedConditions((prev) => prev.filter((id) => !ids.has(id)));
   };
 
-  // Parse or compute day-wise meals from planText / state
+  // Parse saved/edited planText first; fall back to generated schedule when creating a new plan
+  const parsedSchedule = useMemo(() => parse30DayDietPlan(planText), [planText]);
   const daySchedule = useMemo<DayDietPlan[]>(() => {
+    if (parsedSchedule.length > 0) return parsedSchedule;
     return generate30DayDietSchedule(
       selectedConditions,
       metrics.age,
       bmiInfo.category
     );
-  }, [selectedConditions, metrics.age, bmiInfo.category]);
+  }, [parsedSchedule, selectedConditions, metrics.age, bmiInfo.category]);
 
   const displayedDays = useMemo(() => {
     if (activeDayFilter === "1-15") return daySchedule.filter((d) => d.day <= 15);

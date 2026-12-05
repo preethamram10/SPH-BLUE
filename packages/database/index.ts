@@ -811,9 +811,15 @@ function getEmployeesStore(): EmployeeRecord[] {
   }
   return global.__sphEmployeesStore;
 }
+function normalizeDoctorSpelling(name?: string): string {
+  return String(name || "").replace(/\bprasanth\b/gi, "Prashant");
+}
+
 export const employeeService = {
   async getAllEmployees(category?: string): Promise<EmployeeRecord[]> {
-    const store = getEmployeesStore();
+    const store = getEmployeesStore().map((e) =>
+      e.name && /\bprasanth\b/i.test(e.name) ? { ...e, name: normalizeDoctorSpelling(e.name) } : e
+    );
     if (!category || category === "ALL") return store;
     return store.filter((e) => e.category === category.toUpperCase());
   },
@@ -822,7 +828,7 @@ export const employeeService = {
     const store = getEmployeesStore();
     const newRecord: EmployeeRecord = {
       id: Date.now().toString(),
-      name: input.name ? input.name.trim() : "Staff Member",
+      name: input.name ? normalizeDoctorSpelling(input.name.trim()) : "Staff Member",
       category: (input.category || "STAFF") as any,
       doctorCategory: input.doctorCategory,
       email: input.email ? input.email.trim() : undefined,
@@ -1007,7 +1013,7 @@ function getSchedulesCachePath(): string {
   return path.join(rootCache, "doctor_schedules_store.json");
 }
 
-function normalizeBranchName(name: string): string {
+export function normalizeBranchName(name: string): string {
   let clean = (name || "")
     .toLowerCase()
     .replace(/spiritual\s*homeopathy/gi, "")
@@ -1162,12 +1168,20 @@ function getDoctorSchedulesStore(): DoctorScheduleRecord[] {
 
 export const doctorScheduleService = {
   async getAllSchedules(): Promise<DoctorScheduleRecord[]> {
-    return getDoctorSchedulesStore();
+    return getDoctorSchedulesStore().map((s) =>
+      s.doctorName && /\bprasanth\b/i.test(s.doctorName)
+        ? { ...s, doctorName: normalizeDoctorSpelling(s.doctorName) }
+        : s
+    );
   },
 
   async getScheduleByDoctorId(doctorId: string): Promise<DoctorScheduleRecord | null> {
     const store = getDoctorSchedulesStore();
-    return store.find((s) => s.doctorId === doctorId || s.id === doctorId) || null;
+    const found = store.find((s) => s.doctorId === doctorId || s.id === doctorId) || null;
+    if (!found) return null;
+    return found.doctorName && /\bprasanth\b/i.test(found.doctorName)
+      ? { ...found, doctorName: normalizeDoctorSpelling(found.doctorName) }
+      : found;
   },
 
   async saveSchedule(record: DoctorScheduleRecord): Promise<DoctorScheduleRecord> {
@@ -1207,6 +1221,7 @@ export const doctorScheduleService = {
 
     const updatedRecord = {
       ...record,
+      doctorName: normalizeDoctorSpelling(record.doctorName),
       updatedAt: new Date().toISOString(),
     };
 
@@ -1341,7 +1356,7 @@ export const doctorScheduleService = {
             if (!existingDoc) {
               result.push({
                 doctorId: doc.doctorId || doc.id,
-                doctorName: doc.doctorName || (doc as any).name,
+                doctorName: normalizeDoctorSpelling(doc.doctorName || (doc as any).name),
                 phone: doc.phone || "",
                 slots: normalizedSlots,
               });
@@ -6909,18 +6924,45 @@ function getStaffDailyWorksStore(): StaffDailyWorkRecord[] {
   return global.__sphStaffDailyWorksStore;
 }
 
+function getISTDateString(d: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value || "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+function getLastThreeMonthKeys(): string[] {
+  const today = getISTDateString();
+  const [y, m] = today.split("-").map(Number);
+  const keys: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const dt = new Date(Date.UTC(y, m - 1 - i, 1));
+    keys.push(dt.toISOString().slice(0, 7));
+  }
+  return keys;
+}
+
 export const staffDailyWorkService = {
-  async getAllReports(staffId?: string, date?: string): Promise<StaffDailyWorkRecord[]> {
+  async getAllReports(staffId?: string, date?: string, monthKey?: string): Promise<StaffDailyWorkRecord[]> {
     const store = getStaffDailyWorksStore();
-    return store.filter((r) => {
-      const matchStaff = !staffId || r.staffId === staffId;
-      const matchDate = !date || r.date === date;
-      return matchStaff && matchDate;
-    });
+    const allowedMonths = new Set(getLastThreeMonthKeys());
+    return store
+      .filter((r) => {
+        const matchStaff = !staffId || r.staffId === staffId;
+        const matchDate = !date || r.date === date;
+        const rMonth = String(r.date || "").slice(0, 7);
+        const matchMonth = monthKey ? rMonth === monthKey : allowedMonths.has(rMonth);
+        return matchStaff && matchDate && matchMonth;
+      })
+      .sort((a, b) => (b.submittedAt || b.date || "").localeCompare(a.submittedAt || a.date || ""));
   },
 
   async getTodayReport(staffId: string, dateStr?: string): Promise<StaffDailyWorkRecord | null> {
-    const today = dateStr || new Date().toISOString().split("T")[0];
+    const today = dateStr || getISTDateString();
     const store = getStaffDailyWorksStore();
     return store.find((r) => r.staffId === staffId && r.date === today) || null;
   },
@@ -6929,8 +6971,6 @@ export const staffDailyWorkService = {
     const store = getStaffDailyWorksStore();
     const existing = store.find((r) => r.staffId === payload.staffId && r.date === payload.date);
     if (existing) {
-      Object.assign(existing, payload);
-      saveStaffDailyWorksToDisk(store);
       return existing;
     }
     const newRecord: StaffDailyWorkRecord = {
@@ -10671,6 +10711,164 @@ export const fcmTokenService = {
     }
 
     return Array.from(matched);
+  },
+};
+
+export interface AppNotificationRecord {
+  id: string;
+  title: string;
+  body: string;
+  roles: string[];
+  branch?: string;
+  userIds?: string[];
+  phones?: string[];
+  includeAllBranchesForRoles?: string[];
+  data?: Record<string, string>;
+  createdAt: string;
+  readBy: string[];
+}
+
+function getNotificationsCachePath(): string {
+  const fcmPath = getFcmTokensCachePath();
+  return path.join(path.dirname(fcmPath), "notifications_store.json");
+}
+
+function loadNotifications(): AppNotificationRecord[] {
+  if ((global as any).__sphNotificationsStore) return (global as any).__sphNotificationsStore;
+  const file = getNotificationsCachePath();
+  if (fs.existsSync(file)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (Array.isArray(parsed)) {
+        (global as any).__sphNotificationsStore = parsed;
+        return parsed;
+      }
+    } catch {}
+  }
+  (global as any).__sphNotificationsStore = [];
+  return (global as any).__sphNotificationsStore;
+}
+
+function saveNotifications(list: AppNotificationRecord[]) {
+  const capped = list.slice(0, 200);
+  (global as any).__sphNotificationsStore = capped;
+  safeAtomicWrite(getNotificationsCachePath(), capped);
+}
+
+function matchesNotificationTarget(
+  n: AppNotificationRecord,
+  filter: { role?: string; branch?: string; userId?: string }
+): boolean {
+  const role = String(filter.role || "").toUpperCase().trim();
+  const branch = normalizeFcmBranch(filter.branch);
+  const userId = String(filter.userId || "").trim();
+
+  if (userId && Array.isArray(n.userIds) && n.userIds.length > 0 && n.userIds.includes(userId)) {
+    return true;
+  }
+
+  const targetRoles = (n.roles || []).map((r) => String(r).toUpperCase().trim());
+  if (targetRoles.length > 0 && role && !targetRoles.includes(role)) {
+    // Allow ADMIN / HR to see staff/reception/doctor operational alerts
+    if (!(role === "ADMIN" || (role === "HR" && !targetRoles.every((r) => r === "PATIENT")))) {
+      return false;
+    }
+  }
+
+  const nBranch = normalizeFcmBranch(n.branch);
+  const allBranchRoles = new Set(
+    (n.includeAllBranchesForRoles || ["HR", "ADMIN"]).map((r) => String(r).toUpperCase().trim())
+  );
+  if (nBranch && branch && branch !== "all" && branch !== "allbranches" && !allBranchRoles.has(role)) {
+    return nBranch === branch || nBranch === "all" || nBranch === "allbranches";
+  }
+
+  return true;
+}
+
+export const notificationService = {
+  async addNotification(entry: {
+    title: string;
+    body: string;
+    roles?: string[];
+    branch?: string;
+    userIds?: string[];
+    phones?: string[];
+    includeAllBranchesForRoles?: string[];
+    data?: Record<string, string>;
+  }): Promise<AppNotificationRecord> {
+    const list = loadNotifications();
+    const record: AppNotificationRecord = {
+      id: `NTF-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: String(entry.title || "Notification").trim(),
+      body: String(entry.body || "").trim(),
+      roles: (entry.roles || []).map((r) => String(r).toUpperCase().trim()),
+      branch: entry.branch ? String(entry.branch).trim() : "",
+      userIds: entry.userIds,
+      phones: entry.phones,
+      includeAllBranchesForRoles: entry.includeAllBranchesForRoles,
+      data: entry.data,
+      createdAt: new Date().toISOString(),
+      readBy: [],
+    };
+    list.unshift(record);
+    saveNotifications(list);
+    return record;
+  },
+
+  async getLatestNotifications(filter: {
+    role?: string;
+    branch?: string;
+    userId?: string;
+    readerKey?: string;
+    limit?: number;
+  }) {
+    const list = loadNotifications();
+    const limit = Math.min(10, Math.max(1, filter.limit || 10));
+    const readerKey = String(filter.readerKey || filter.userId || filter.role || "STAFF").trim().toUpperCase();
+
+    const matched = list.filter((n) => matchesNotificationTarget(n, filter)).slice(0, limit);
+    const items = matched.map((n) => ({
+      id: n.id,
+      title: n.title,
+      body: n.body,
+      branch: n.branch || "",
+      createdAt: n.createdAt,
+      isRead: Array.isArray(n.readBy) && n.readBy.includes(readerKey),
+      data: n.data || {},
+    }));
+    const unreadCount = items.filter((i) => !i.isRead).length;
+    return { notifications: items, unreadCount };
+  },
+
+  async markAsRead(id: string, readerKey: string): Promise<void> {
+    const list = loadNotifications();
+    const key = String(readerKey || "STAFF").trim().toUpperCase();
+    const target = list.find((n) => n.id === id);
+    if (!target) return;
+    if (!Array.isArray(target.readBy)) target.readBy = [];
+    if (!target.readBy.includes(key)) {
+      target.readBy.push(key);
+      saveNotifications(list);
+    }
+  },
+
+  async markAllAsRead(
+    readerKey: string,
+    filter: { role?: string; branch?: string; userId?: string }
+  ): Promise<void> {
+    const list = loadNotifications();
+    const key = String(readerKey || "STAFF").trim().toUpperCase();
+    const latest10 = list.filter((n) => matchesNotificationTarget(n, filter)).slice(0, 10);
+    let changed = false;
+    for (const n of latest10) {
+      if (!Array.isArray(n.readBy)) n.readBy = [];
+      if (!n.readBy.includes(key)) {
+        n.readBy.push(key);
+        changed = true;
+      }
+    }
+    if (changed) saveNotifications(list);
   },
 };
 

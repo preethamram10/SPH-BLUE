@@ -18,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { removeAuthToken } from "../../services/auth";
 import { API_BASE_URL } from "../../config/api";
 import { HRBottomNav } from "../../components/hr/HRBottomNav";
+import { NotificationBellButton } from "../../components/NotificationBellButton";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 const DRAWER_WIDTH = Math.min(SCREEN_WIDTH * 0.78, 320);
@@ -140,6 +141,8 @@ export default function HRDashboard() {
         </View>
 
         <View style={styles.topBarActions}>
+          <NotificationBellButton role="HR" />
+
           <TouchableOpacity
             style={styles.refreshIconBtn}
             onPress={onRefresh}
@@ -253,6 +256,7 @@ export default function HRDashboard() {
               { label: "Total Revenue", route: "/(hr)/total-revenue", icon: "cash" },
               { label: "Target Mgmt", route: "/(hr)/target-management", icon: "locate" },
               { label: "Leave Requests", route: "/(hr)/leave-requests", icon: "calendar" },
+              { label: "Daily Works", route: "/(hr)/employee-daily-works", icon: "document-text" },
               { label: "Attendance", route: "/(hr)/attendance", icon: "checkmark-circle" },
               { label: "Branches", route: "/(hr)/branch-management", icon: "business" },
               { label: "Cleaning", route: "/(hr)/branch-cleaning", icon: "sparkles" },

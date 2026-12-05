@@ -1,5 +1,7 @@
 "use client";
 
+import { NotificationBellButton } from "@/components/NotificationBellButton";
+
 import React, { useState, useEffect, useCallback, useMemo, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -915,7 +917,7 @@ function TelecallerDashboardContent() {
     };
   }, [bookMode, activeTargetBranch, bookDate, bookDoctorId]);
 
-  // Compute 15-minute slot sessions with 3-capacity per slot for In-Clinic mode
+  // Compute 30-minute slot sessions with 3-capacity per slot for In-Clinic mode
   const bookingSlotSessions = useMemo(() => {
     if (bookMode === "Online" || !bookDoctorId || bookingAvailableDoctors.length === 0) return [];
 
@@ -999,7 +1001,7 @@ function TelecallerDashboardContent() {
 
       const sessionSlots: { time: string; bookedCount: number; maxCapacity: number; isFull: boolean; isNoShow: boolean; isPast: boolean }[] = [];
 
-      for (let cur = startMin; cur < endMin; cur += 15) {
+      for (let cur = startMin; cur < endMin; cur += 30) {
         const timeStr = minutesToTimeString(cur);
         const isNoShow = checkIsSlotNoShow(cur);
         const bookedCount = getSlotBookedCount(timeStr);
@@ -1317,6 +1319,7 @@ function TelecallerDashboardContent() {
                   <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin text-sky-600" : ""}`} />
                   <span className="hidden sm:inline">Refresh</span>
                 </button>
+                <NotificationBellButton role="TELECALLER" branch={selectedBranch} />
               </div>
             )}
           </div>
@@ -2085,7 +2088,7 @@ function TelecallerDashboardContent() {
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <label className="block text-xs font-bold text-slate-700 uppercase tracking-tight">
-                        Select Available Time Slot (15-min intervals) <span className="text-rose-500">*</span>
+                        Select Available Time Slot (30-min intervals) <span className="text-rose-500">*</span>
                       </label>
                       {bookTimeSlot && (
                         <span className="text-xs font-extrabold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-lg border border-sky-200">
@@ -2862,7 +2865,7 @@ function TelecallerDashboardContent() {
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-[11px] font-bold text-slate-600 uppercase">
-                      Select Time Slot (15-min intervals) *
+                      Select Time Slot (30-min intervals) *
                     </label>
                     {bookTimeSlot && (
                       <span className="text-[11px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">

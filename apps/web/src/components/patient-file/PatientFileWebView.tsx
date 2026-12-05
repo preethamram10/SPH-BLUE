@@ -281,8 +281,10 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
           if (pf.dietPlan) setDietPlan(pf.dietPlan);
           const hasLoadedDiet = Boolean(pf.dietPlan && String(pf.dietPlan).trim().length > 0);
           if (hasLoadedDiet) {
-            if (pf.dietPlanFee) setDietPlanFee(Number(pf.dietPlanFee));
-            else if (pf.dietFee) setDietPlanFee(Number(pf.dietFee));
+            if (typeof pf.dietPlanFee === "number") setDietPlanFee(pf.dietPlanFee);
+            else if (typeof pf.dietFee === "number") setDietPlanFee(pf.dietFee);
+            else if (pf.dietPlanFee !== undefined && pf.dietPlanFee !== null && pf.dietPlanFee !== "") setDietPlanFee(Number(pf.dietPlanFee) || 0);
+            else if (pf.dietFee !== undefined && pf.dietFee !== null && pf.dietFee !== "") setDietPlanFee(Number(pf.dietFee) || 0);
             else setDietPlanFee(500);
           } else {
             setDietPlanFee(0);
@@ -1904,11 +1906,47 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                             </div>
                           )}
 
+                          {(h.medicineDuration || (Array.isArray(h.medicinesList) && h.medicinesList.length > 0) || h.prescriptionText) && (
+                            <div className="text-[11px] text-slate-700 bg-sky-50/60 p-1.5 rounded border border-sky-200/80 space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-sky-900">Rx &amp; Medicines</span>
+                                {h.medicineDuration && (
+                                  <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-800 text-[10px] font-extrabold">
+                                    Duration: {h.medicineDuration}
+                                  </span>
+                                )}
+                              </div>
+                              {Array.isArray(h.medicinesList) && h.medicinesList.length > 0 && (
+                                <div className="text-[10px] text-slate-600">
+                                  {h.medicinesList.map((m: any) => typeof m === "string" ? m : `${m.name || m.medicineName || "Medicine"}${m.dosage ? ` (${m.dosage})` : ""}`).join(", ")}
+                                </div>
+                              )}
+                              {h.prescriptionText && (
+                                <div className="text-[10px] text-slate-600 whitespace-pre-wrap">{h.prescriptionText}</div>
+                              )}
+                            </div>
+                          )}
+
+                          {h.dietPlan && String(h.dietPlan).trim().length > 0 && (
+                            <details className="text-[11px] bg-emerald-50/70 rounded border border-emerald-200 p-1.5">
+                              <summary className="cursor-pointer font-bold text-emerald-900 flex items-center justify-between">
+                                <span>🥗 Saved Diet Plan ({h.dietPlanFee > 0 ? `₹${h.dietPlanFee}` : "Free"})</span>
+                                <span className="text-[10px] text-emerald-700 underline">View</span>
+                              </summary>
+                              <pre className="mt-1.5 text-[10px] text-slate-700 whitespace-pre-wrap font-mono bg-white p-2 rounded border border-emerald-100 max-h-48 overflow-y-auto">
+                                {h.dietPlan}
+                              </pre>
+                            </details>
+                          )}
+
                           {/* Fee summary line */}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500 pt-1 border-t border-slate-200/70">
                             <span>Consultation: <strong className="text-slate-700">₹{h.consultationFee}</strong></span>
                             {h.medicineFee > 0 && (
                               <span>Medicine: <strong className="text-slate-700">₹{h.medicineFee}</strong>{h.medicineDuration ? ` (${h.medicineDuration})` : ""}</span>
+                            )}
+                            {h.dietPlanFee > 0 && (
+                              <span>Diet: <strong className="text-slate-700">₹{h.dietPlanFee}</strong></span>
                             )}
                             {h.discount > 0 && (
                               <span className="text-rose-600">Discount: -₹{h.discount}</span>

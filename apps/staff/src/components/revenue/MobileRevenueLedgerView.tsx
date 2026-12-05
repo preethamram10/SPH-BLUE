@@ -56,7 +56,7 @@ export interface TransactionRecord {
   packageFee: number;
   dietFee?: number;
   totalAmount: number;
-  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi";
+  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free";
   displayPaymentMethod?: string;
   splitDetails?: { cash?: number; upi?: number; card?: number; counterUpi?: number };
   consultationMode?: "In-Clinic" | "Online" | string;
@@ -379,6 +379,8 @@ export function MobileRevenueLedgerView({
           if (!isCard) return false;
         } else if (selectedMethod === "split") {
           if (tx.paymentMethod !== "split" && !disp.includes("split")) return false;
+        } else if (selectedMethod === "free") {
+          if (tx.paymentMethod !== "free" && !disp.includes("free")) return false;
         }
       }
 
@@ -929,6 +931,7 @@ export function MobileRevenueLedgerView({
                     { id: "cash", label: "Cash" },
                     { id: "card", label: "Card" },
                     { id: "split", label: "Split" },
+                    { id: "free", label: "Free (₹0)" },
                   ].map((m) => {
                     const isSel = selectedMethod === m.id;
                     return (

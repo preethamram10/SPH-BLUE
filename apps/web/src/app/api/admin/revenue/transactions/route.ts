@@ -16,7 +16,7 @@ export interface TransactionRecord {
   packageFee: number;
   dietFee: number;
   totalAmount: number;
-  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi";
+  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free";
   displayPaymentMethod?: string;
   splitDetails?: { cash?: number; upi?: number; card?: number; counterUpi?: number };
   consultationMode?: "In-Clinic" | "Online" | string;
@@ -109,7 +109,7 @@ function formatTransactionDateTime(a: any): { timestamp: string; dateTime: strin
           yyyy_mm_dd = ist.yyyy_mm_dd;
           dd_mm_yyyy = ist.dd_mm_yyyy;
         }
-      } catch {}
+      } catch { }
     }
   }
 
@@ -127,7 +127,7 @@ function formatTransactionDateTime(a: any): { timestamp: string; dateTime: strin
       if (!isNaN(cDate.getTime())) {
         timeStr = toISTParts(cDate).timeStr;
       }
-    } catch {}
+    } catch { }
   }
 
   if (!timeStr) {
@@ -181,7 +181,7 @@ function normalizeDoctorDisplayName(doc?: string): string {
   if (!doc || typeof doc !== "string") return "Dr. Prashant K Vaidya";
   const trimmed = doc.trim();
   const lower = trimmed.toLowerCase();
-  if (lower.includes("vaidya") || lower.includes("prashant") || lower.includes("prasanth")) {
+  if (lower.includes("vaidya") || lower.includes("prashant") || lower.includes("Prashant")) {
     return "Dr. Prashant K Vaidya";
   }
   if (lower.includes("ramakrishna") || lower.includes("chanduri")) {
@@ -287,9 +287,11 @@ export async function GET(req: Request) {
         split = "Consultation";
       }
 
-      let method: "cash" | "upi" | "card" | "split" | "counter_upi" = "upi";
+      let method: "cash" | "upi" | "card" | "split" | "counter_upi" | "free" = "upi";
       const rawMethod = (a.paymentMethod || (a as any).paymentMode || "").toUpperCase();
-      if (rawMethod.includes("COUNTER")) {
+      if (rawMethod.includes("FREE")) {
+        method = "free";
+      } else if (rawMethod.includes("COUNTER")) {
         method = "counter_upi";
       } else if (rawMethod.includes("CASH")) {
         method = "cash";
@@ -306,7 +308,9 @@ export async function GET(req: Request) {
       }
 
       let displayMethod = "UPI";
-      if (rawMethod.includes("COUNTER")) {
+      if (rawMethod.includes("FREE")) {
+        displayMethod = "Free";
+      } else if (rawMethod.includes("COUNTER")) {
         displayMethod = "Counter UPI";
       } else if (rawMethod.includes("ONLINE") || rawMethod.includes("QR")) {
         displayMethod = "UPI / QR Code";

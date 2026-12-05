@@ -68,6 +68,11 @@ export const StaffDailyWorkSubmission: React.FC<DailyWorkProps> = ({
         body: JSON.stringify(payload),
       });
 
+      if (res.status === 409) {
+        const errData = await res.json().catch(() => ({}));
+        if (errData?.report) onWorkSubmitted(errData.report);
+        return;
+      }
       if (!res.ok) throw new Error("Daily work submission failed");
       const saved: DailyWorkReport = await res.json();
       onWorkSubmitted(saved);
@@ -110,7 +115,7 @@ export const StaffDailyWorkSubmission: React.FC<DailyWorkProps> = ({
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
             <div className="flex items-center gap-2 text-slate-700 font-semibold text-xs mb-2">
               <PhoneCall className="w-4 h-4 text-blue-500" />
-              <span>Total Calls Made</span>
+              <span>No. of Calls</span>
             </div>
             <input
               type="number"
@@ -142,7 +147,7 @@ export const StaffDailyWorkSubmission: React.FC<DailyWorkProps> = ({
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
             <div className="flex items-center gap-2 text-slate-700 font-semibold text-xs mb-2">
               <Users className="w-4 h-4 text-purple-500" />
-              <span>New Contacts Added</span>
+              <span>Contacts Added</span>
             </div>
             <input
               type="number"
@@ -158,7 +163,7 @@ export const StaffDailyWorkSubmission: React.FC<DailyWorkProps> = ({
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
             <div className="flex items-center gap-2 text-slate-700 font-semibold text-xs mb-2">
               <Star className="w-4 h-4 text-amber-500" />
-              <span>Google Reviews Generated</span>
+              <span>Google Reviews</span>
             </div>
             <input
               type="number"
@@ -174,7 +179,7 @@ export const StaffDailyWorkSubmission: React.FC<DailyWorkProps> = ({
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50">
             <div className="flex items-center gap-2 text-slate-700 font-semibold text-xs mb-2">
               <Video className="w-4 h-4 text-rose-500" />
-              <span>Video Reviews Captured</span>
+              <span>Video Reviews</span>
             </div>
             <input
               type="number"
@@ -191,7 +196,7 @@ export const StaffDailyWorkSubmission: React.FC<DailyWorkProps> = ({
         <div>
           <div className="flex items-center gap-2 text-slate-700 font-semibold text-xs mb-2">
             <FileText className="w-4 h-4 text-slate-500" />
-            <span>Summary of Key Accomplishments &amp; Notes</span>
+            <span>Digital Work</span>
           </div>
           <textarea
             rows={4}

@@ -125,6 +125,7 @@ export async function GET(req: NextRequest) {
             medicineFee,
             medicinesList: h.medicinesList || [],
             medicineDuration: h.medicineDuration || "",
+            dietPlan: h.dietPlan || "",
             dietPlanFee,
             discount,
             totalAmountDue,
@@ -137,6 +138,7 @@ export async function GET(req: NextRequest) {
             followUpDate: h.followUpDate || "",
             followUpInterval: h.followUpInterval || "",
             prescriptionImages: h.prescriptionImages || [],
+            prescriptionText: h.prescriptionText || "",
           };
         }),
       },

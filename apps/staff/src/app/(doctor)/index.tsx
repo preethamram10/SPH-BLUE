@@ -21,6 +21,7 @@ import { apiFetch, getActiveBranch, getActiveDoctor, clearAllAuthData } from "..
 import { DoctorDrawerSidebar } from "../../components/doctor/DoctorDrawerSidebar";
 import { DoctorHeader } from "../../components/doctor/DoctorHeader";
 import { DoctorBottomNav } from "../../components/doctor/DoctorBottomNav";
+import { NotificationBellButton } from "../../components/NotificationBellButton";
 
 const COLORS = {
   primary: "#0284c7",
@@ -86,7 +87,7 @@ export default function DoctorDashboard() {
       if (d?.name) {
         const lower = d.name.toLowerCase();
         const fixed =
-          lower.includes("vaidya") || lower.includes("prasanth") || lower.includes("prashant")
+          lower.includes("vaidya") || lower.includes("Prashant") || lower.includes("prashant")
             ? "Dr. Prashant K Vaidya"
             : d.name;
         setDoctorName(fixed);
@@ -377,12 +378,7 @@ export default function DoctorDashboard() {
         title={doctorName}
         onOpenDrawer={() => setIsDrawerOpen(true)}
         onLogout={handleLogout}
-        rightAction={{
-          icon: "notifications-outline",
-          onPress: handleNotificationsClick,
-          badgeCount: upcomingCount,
-          color: "#0f172a",
-        }}
+        rightNode={<NotificationBellButton role="DOCTOR" branch={branchName} />}
       />
 
       {/* Minimized Sidebar Drawer */}
@@ -485,9 +481,9 @@ export default function DoctorDashboard() {
               style={[
                 styles.currentDateBadge,
                 selectedDate !== todayStr &&
-                  selectedDate !== tomorrowStr &&
-                  selectedDate !== yesterdayStr &&
-                  styles.currentDateBadgeHighlight,
+                selectedDate !== tomorrowStr &&
+                selectedDate !== yesterdayStr &&
+                styles.currentDateBadgeHighlight,
               ]}
               onPress={() => setCalendarModalOpen(true)}
               activeOpacity={0.8}
@@ -570,12 +566,12 @@ export default function DoctorDashboard() {
             {activeFilter === "UPCOMING"
               ? "Upcoming Appointments"
               : activeFilter === "ACTIVE"
-              ? "Active Consultations"
-              : activeFilter === "SENT_TO_RECEPTION"
-              ? "Sent to Reception"
-              : activeFilter === "COMPLETED"
-              ? "Completed Consultations"
-              : "All Appointments Queue"}
+                ? "Active Consultations"
+                : activeFilter === "SENT_TO_RECEPTION"
+                  ? "Sent to Reception"
+                  : activeFilter === "COMPLETED"
+                    ? "Completed Consultations"
+                    : "All Appointments Queue"}
           </Text>
           <Text style={styles.sectionBadge}>
             {filtered.length} {filtered.length === 1 ? "Patient" : "Patients"}
@@ -692,10 +688,10 @@ export default function DoctorDashboard() {
                       {isCompleted
                         ? "✓ COMPLETED"
                         : isActive
-                        ? "IN CONSULTATION"
-                        : isSentToReception
-                        ? "SENT TO RECEPTION"
-                        : "START PRESCRIPTION"}
+                          ? "IN CONSULTATION"
+                          : isSentToReception
+                            ? "SENT TO RECEPTION"
+                            : "START PRESCRIPTION"}
                     </Text>
                   </TouchableOpacity>
                 </View>

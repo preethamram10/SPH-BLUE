@@ -1,5 +1,7 @@
 "use client";
 
+import { NotificationBellButton } from "@/components/NotificationBellButton";
+
 import React, { useState, useEffect, useMemo } from "react";
 import ReceptionSidebar from "@/components/reception/ReceptionSidebar";
 import AnalogClockPicker from "@/components/AnalogClockPicker";
@@ -932,6 +934,8 @@ export default function ReceptionDashboardPage() {
             </div>
 
             <div className="flex items-center space-x-2">
+              <NotificationBellButton role="RECEPTION" branch={branchName} />
+
               <Link
                 href="/reception/appointments"
                 className="flex items-center space-x-1.5 px-2.5 py-1.5 text-[11px] font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs transition-all"

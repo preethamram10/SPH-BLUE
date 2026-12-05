@@ -1,5 +1,7 @@
 "use client";
 
+import { NotificationBellButton } from "@/components/NotificationBellButton";
+
 export const dynamic = "force-dynamic";
 
 import React, { useState, useEffect, useMemo } from "react";
@@ -357,6 +359,7 @@ export default function DoctorDashboardPage() {
                 <RefreshCw className={`w-3 h-3 ${isLoading ? "animate-spin" : ""}`} />
                 <span>Refresh Queue</span>
               </button>
+              <NotificationBellButton role="DOCTOR" branch={branchName} />
             </div>
           </div>
         </header>

@@ -39,9 +39,9 @@ export const DoctorDrawerSidebar: React.FC<DoctorDrawerSidebarProps> = ({
 }) => {
   const doctorName =
     doctorNameProp &&
-    (doctorNameProp.toLowerCase().includes("vaidya") ||
-      doctorNameProp.toLowerCase().includes("prasanth") ||
-      doctorNameProp.toLowerCase().includes("prashant"))
+      (doctorNameProp.toLowerCase().includes("vaidya") ||
+        doctorNameProp.toLowerCase().includes("Prashant") ||
+        doctorNameProp.toLowerCase().includes("prashant"))
       ? "Dr. Prashant K Vaidya"
       : doctorNameProp || "Dr. Prashant K Vaidya";
   const router = useRouter();
@@ -87,7 +87,7 @@ export const DoctorDrawerSidebar: React.FC<DoctorDrawerSidebarProps> = ({
                 await saveActiveDoctor({ ...doc, isHeadDoctor: true, doctorCategory: "HEAD" });
               }
             }
-          } catch {}
+          } catch { }
         }
 
         setIsHeadDoctor(isHead);

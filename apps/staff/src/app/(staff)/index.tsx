@@ -107,6 +107,94 @@ export default function MobileStaffDashboard() {
   // Filter for Daily Attendance History (This Month vs Last Month)
   const [attendanceMonthFilter, setAttendanceMonthFilter] = useState<"this_month" | "last_month">("this_month");
 
+  // Daily Work Report State (1 submission per day)
+  const [wrVideoReviews, setWrVideoReviews] = useState("");
+  const [wrCalls, setWrCalls] = useState("");
+  const [wrGoogleReviews, setWrGoogleReviews] = useState("");
+  const [wrContacts, setWrContacts] = useState("");
+  const [wrDigitalWork, setWrDigitalWork] = useState("");
+  const [todayWorkReport, setTodayWorkReport] = useState<any | null>(null);
+  const [loadingWorkReport, setLoadingWorkReport] = useState(false);
+  const [submittingWorkReport, setSubmittingWorkReport] = useState(false);
+
+  const fetchTodayWorkReport = useCallback(async (id: string) => {
+    if (!id) return;
+    try {
+      setLoadingWorkReport(true);
+      const todayYmd = new Date().toISOString().split("T")[0];
+      const res = await fetch(
+        `${API_BASE_URL}/staff/daily-work?staffId=${encodeURIComponent(id)}&date=${encodeURIComponent(todayYmd)}`
+      );
+      const data = await res.json();
+      if (data.success && Array.isArray(data.reports) && data.reports.length > 0) {
+        setTodayWorkReport(data.reports[0]);
+      } else {
+        setTodayWorkReport(null);
+      }
+    } catch {
+      // Keep existing state
+    } finally {
+      setLoadingWorkReport(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "work_report" && staffId) {
+      fetchTodayWorkReport(staffId);
+    }
+  }, [activeTab, staffId, fetchTodayWorkReport]);
+
+  const handleSubmitWorkReport = async () => {
+    if (todayWorkReport) return;
+    if (
+      !wrVideoReviews.trim() &&
+      !wrCalls.trim() &&
+      !wrGoogleReviews.trim() &&
+      !wrContacts.trim() &&
+      !wrDigitalWork.trim()
+    ) {
+      Alert.alert("Empty Report", "Please fill at least one work report field before submitting.");
+      return;
+    }
+    try {
+      setSubmittingWorkReport(true);
+      const todayYmd = new Date().toISOString().split("T")[0];
+      const res = await fetch(`${API_BASE_URL}/staff/daily-work/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          staffId,
+          staffName,
+          branch: branchName,
+          date: todayYmd,
+          videoReviews: Number(wrVideoReviews) || 0,
+          totalCalls: Number(wrCalls) || 0,
+          gReviews: Number(wrGoogleReviews) || 0,
+          contacts: Number(wrContacts) || 0,
+          digitalWork: wrDigitalWork.trim(),
+          workNotes: wrDigitalWork.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 409 && data.report) {
+        setTodayWorkReport(data.report);
+        Alert.alert("Already Submitted", "You have already submitted your daily work report for today.");
+        return;
+      }
+      if (res.ok && (data.success || data.id)) {
+        const saved = data.report || data;
+        setTodayWorkReport(saved);
+        Alert.alert("Submitted ✓", "Daily work report submitted and HR has been notified.");
+      } else {
+        Alert.alert("Error", data.error || "Failed to submit daily work report.");
+      }
+    } catch (err: any) {
+      Alert.alert("Error", err.message || "Network error submitting work report.");
+    } finally {
+      setSubmittingWorkReport(false);
+    }
+  };
+
   // Dynamic Cutoff Time computed from shift start + grace minutes
   const cutoffTimeStr = useMemo(() => {
     try {
@@ -1515,6 +1603,142 @@ export default function MobileStaffDashboard() {
                   </View>
                 ))}
               </View>
+            </View>
+          </View>
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB 2A: DAILY WORK REPORT (ONCE PER DAY) */}
+        {/* ========================================================================= */}
+        {activeTab === "work_report" && (
+          <View style={styles.tabContent}>
+            <View style={{ backgroundColor: "#ffffff", borderRadius: 16, borderWidth: 1, borderColor: "#e2e8f0", padding: 16 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
+                <View>
+                  <Text style={{ fontSize: 16, fontWeight: "800", color: "#0f172a" }}>Daily Work Report</Text>
+                  <Text style={{ fontSize: 11.5, color: "#64748b", marginTop: 2 }}>
+                    Submit once per day • HR is notified automatically
+                  </Text>
+                </View>
+                {todayWorkReport && (
+                  <View style={{ backgroundColor: "#dcfce7", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+                    <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#15803d" }}>Submitted Today ✓</Text>
+                  </View>
+                )}
+              </View>
+
+              {loadingWorkReport ? (
+                <View style={{ paddingVertical: 28, alignItems: "center" }}>
+                  <ActivityIndicator size="small" color="#0284c7" />
+                  <Text style={{ fontSize: 12, color: "#64748b", marginTop: 8 }}>Checking today&apos;s submission...</Text>
+                </View>
+              ) : todayWorkReport ? (
+                <View style={{ gap: 10 }}>
+                  <View style={{ backgroundColor: "#f0fdf4", borderWidth: 1, borderColor: "#bbf7d0", borderRadius: 12, padding: 12 }}>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#166534" }}>
+                      Your daily work report for {todayWorkReport.date} has been submitted and locked for today.
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {[
+                      { label: "Video Reviews", val: todayWorkReport.videoReviews ?? 0 },
+                      { label: "No. of Calls", val: todayWorkReport.totalCalls ?? 0 },
+                      { label: "Google Reviews", val: todayWorkReport.gReviews ?? 0 },
+                      { label: "Contacts Added", val: todayWorkReport.contacts ?? 0 },
+                    ].map((m) => (
+                      <View key={m.label} style={{ width: "48%", backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 10, padding: 10 }}>
+                        <Text style={{ fontSize: 10.5, color: "#64748b", fontWeight: "700" }}>{m.label}</Text>
+                        <Text style={{ fontSize: 16, fontWeight: "800", color: "#0f172a", marginTop: 2 }}>{m.val}</Text>
+                      </View>
+                    ))}
+                  </View>
+                  <View style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 10, padding: 10 }}>
+                    <Text style={{ fontSize: 10.5, color: "#64748b", fontWeight: "700" }}>Digital Work</Text>
+                    <Text style={{ fontSize: 12.5, color: "#1e293b", marginTop: 4 }}>
+                      {todayWorkReport.workNotes || "—"}
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <View style={{ gap: 12 }}>
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#334155", marginBottom: 4 }}>Video Reviews</Text>
+                      <TextInput
+                        style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13, fontWeight: "700", color: "#0f172a" }}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        placeholderTextColor="#94a3b8"
+                        value={wrVideoReviews}
+                        onChangeText={(t) => setWrVideoReviews(t.replace(/\D/g, ""))}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#334155", marginBottom: 4 }}>No. of Calls</Text>
+                      <TextInput
+                        style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13, fontWeight: "700", color: "#0f172a" }}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        placeholderTextColor="#94a3b8"
+                        value={wrCalls}
+                        onChangeText={(t) => setWrCalls(t.replace(/\D/g, ""))}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: "row", gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#334155", marginBottom: 4 }}>Google Reviews</Text>
+                      <TextInput
+                        style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13, fontWeight: "700", color: "#0f172a" }}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        placeholderTextColor="#94a3b8"
+                        value={wrGoogleReviews}
+                        onChangeText={(t) => setWrGoogleReviews(t.replace(/\D/g, ""))}
+                      />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#334155", marginBottom: 4 }}>Contacts Added</Text>
+                      <TextInput
+                        style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, fontSize: 13, fontWeight: "700", color: "#0f172a" }}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        placeholderTextColor="#94a3b8"
+                        value={wrContacts}
+                        onChangeText={(t) => setWrContacts(t.replace(/\D/g, ""))}
+                      />
+                    </View>
+                  </View>
+
+                  <View>
+                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#334155", marginBottom: 4 }}>Digital Work</Text>
+                    <TextInput
+                      style={{ backgroundColor: "#f8fafc", borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 13, color: "#0f172a", minHeight: 84, textAlignVertical: "top" }}
+                      multiline
+                      placeholder="Describe digital work, reels, posts, patient follow-ups..."
+                      placeholderTextColor="#94a3b8"
+                      value={wrDigitalWork}
+                      onChangeText={setWrDigitalWork}
+                    />
+                  </View>
+
+                  <TouchableOpacity
+                    style={{ backgroundColor: "#0284c7", paddingVertical: 13, borderRadius: 12, alignItems: "center", opacity: submittingWorkReport ? 0.6 : 1 }}
+                    onPress={handleSubmitWorkReport}
+                    disabled={submittingWorkReport}
+                    activeOpacity={0.85}
+                  >
+                    {submittingWorkReport ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <Text style={{ color: "#ffffff", fontSize: 13.5, fontWeight: "800" }}>
+                        Submit Daily Work Report
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           </View>
         )}

@@ -167,8 +167,12 @@ export async function GET(req: NextRequest) {
         diagnosisNotes: a.diagnosisNotes || a.notes || a.diseases || "",
         subject: a.diseases || a.diagnosisNotes || a.notes || "",
         prescriptionImages: a.prescriptionImages || [],
+        prescriptionText: a.prescriptionText || "",
         medicinesList: a.medicinesList || [],
         medicineDuration: a.medicineDuration || "",
+        dietPlan: a.dietPlan || "",
+        followUpInterval: a.followUpInterval || "",
+        followUpDate: a.followUpDate || "",
       })),
       allPrescriptionImages,
     });

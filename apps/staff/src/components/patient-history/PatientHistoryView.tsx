@@ -59,6 +59,7 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
   const [isSourceModalOpen, setIsSourceModalOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
   const [isMobileModalOpen, setIsMobileModalOpen] = useState(false);
+  const [expandedDietIds, setExpandedDietIds] = useState<Record<string, boolean>>({});
   const [loggedInRole, setLoggedInRole] = useState<"RECEPTION" | "HR" | "ADMIN">("RECEPTION");
 
   useEffect(() => {
@@ -827,7 +828,45 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
                             </Text>
                           </View>
 
-                          <Text style={styles.remediesSubtext}>Remedies recorded in clinical file</Text>
+                          <Text style={styles.remediesSubtext}>
+                            Remedies recorded in clinical file
+                            {item.medicineDuration ? ` • Duration: ${item.medicineDuration}` : ""}
+                          </Text>
+
+                          {(Array.isArray(item.medicinesList) && item.medicinesList.length > 0) || item.prescriptionText ? (
+                            <View style={{ backgroundColor: "#f0f9ff", borderRadius: 8, padding: 8, marginTop: 6, borderWidth: 1, borderColor: "#bae6fd" }}>
+                              {Array.isArray(item.medicinesList) && item.medicinesList.length > 0 && (
+                                <Text style={{ fontSize: 11, color: "#0f172a", fontWeight: "600" }}>
+                                  Rx: {item.medicinesList.map((m: any) => typeof m === "string" ? m : `${m.name || m.medicineName || "Medicine"}${m.dosage ? ` (${m.dosage})` : ""}`).join(", ")}
+                                </Text>
+                              )}
+                              {!!item.prescriptionText && (
+                                <Text style={{ fontSize: 11, color: "#334155", marginTop: 3 }}>{item.prescriptionText}</Text>
+                              )}
+                            </View>
+                          ) : null}
+
+                          {!!item.dietPlan && String(item.dietPlan).trim().length > 0 && (
+                            <View style={{ backgroundColor: "#ecfdf5", borderRadius: 8, padding: 8, marginTop: 8, borderWidth: 1, borderColor: "#a7f3d0" }}>
+                              <TouchableOpacity
+                                activeOpacity={0.7}
+                                onPress={() => setExpandedDietIds((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                                style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+                              >
+                                <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#065f46" }}>
+                                  🥗 Saved Diet Plan ({item.dietPlanFee > 0 ? `₹${item.dietPlanFee}` : "Free"})
+                                </Text>
+                                <Text style={{ fontSize: 11, fontWeight: "700", color: "#059669" }}>
+                                  {expandedDietIds[item.id] ? "Hide ▲" : "View ▼"}
+                                </Text>
+                              </TouchableOpacity>
+                              {expandedDietIds[item.id] && (
+                                <Text style={{ fontSize: 10.5, color: "#334155", marginTop: 6, lineHeight: 15 }}>
+                                  {item.dietPlan}
+                                </Text>
+                              )}
+                            </View>
+                          )}
 
                           {/* Attached Prescription Images */}
                           {rxImages.length > 0 && (

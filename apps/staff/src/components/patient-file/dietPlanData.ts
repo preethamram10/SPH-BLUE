@@ -731,6 +731,27 @@ export function generate30DayDietSchedule(
   return schedule;
 }
 
+export function parse30DayDietPlan(planText: string): DayDietPlan[] {
+  if (!planText || !planText.trim()) return [];
+  const days: DayDietPlan[] = [];
+  const regex =
+    /\[DAY\s*(\d+)\]\s*[\r\n]+\s*(?:[•*-]\s*)?Breakfast:\s*([^\r\n]+)[\r\n]+\s*(?:[•*-]\s*)?Lunch:\s*([^\r\n]+)[\r\n]+\s*(?:[•*-]\s*)?Snacks:\s*([^\r\n]+)[\r\n]+\s*(?:[•*-]\s*)?Dinner:\s*([^\r\n]+)/gi;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(planText)) !== null) {
+    const dayNum = parseInt(match[1], 10);
+    if (!Number.isNaN(dayNum)) {
+      days.push({
+        day: dayNum,
+        breakfast: match[2].trim(),
+        lunch: match[3].trim(),
+        snacks: match[4].trim(),
+        dinner: match[5].trim(),
+      });
+    }
+  }
+  return days.sort((a, b) => a.day - b.day);
+}
+
 export function generate30DayDietPlan(
   patient: {
     name?: string;

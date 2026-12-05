@@ -293,8 +293,10 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
           if (pf.dietPlan) setDietPlan(pf.dietPlan);
           const hasLoadedDiet = Boolean(pf.dietPlan && String(pf.dietPlan).trim().length > 0);
           if (hasLoadedDiet) {
-            if (pf.dietPlanFee) setDietPlanFee(Number(pf.dietPlanFee));
-            else if (pf.dietFee) setDietPlanFee(Number(pf.dietFee));
+            if (typeof pf.dietPlanFee === "number") setDietPlanFee(pf.dietPlanFee);
+            else if (typeof pf.dietFee === "number") setDietPlanFee(pf.dietFee);
+            else if (pf.dietPlanFee !== undefined && pf.dietPlanFee !== null && pf.dietPlanFee !== "") setDietPlanFee(Number(pf.dietPlanFee) || 0);
+            else if (pf.dietFee !== undefined && pf.dietFee !== null && pf.dietFee !== "") setDietPlanFee(Number(pf.dietFee) || 0);
             else setDietPlanFee(500);
           } else {
             setDietPlanFee(0);
@@ -1845,11 +1847,44 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                         </View>
                       )}
 
+                      {(h.medicineDuration || (Array.isArray(h.medicinesList) && h.medicinesList.length > 0) || h.prescriptionText) && (
+                        <View style={{ backgroundColor: "#f0f9ff", borderRadius: 8, padding: 8, marginTop: 6, borderWidth: 1, borderColor: "#bae6fd" }}>
+                          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#0369a1" }}>Rx &amp; Medicines</Text>
+                            {!!h.medicineDuration && (
+                              <Text style={{ fontSize: 10, fontWeight: "800", color: "#0284c7" }}>Duration: {h.medicineDuration}</Text>
+                            )}
+                          </View>
+                          {Array.isArray(h.medicinesList) && h.medicinesList.length > 0 && (
+                            <Text style={{ fontSize: 10, color: "#334155", marginTop: 3 }}>
+                              {h.medicinesList.map((m: any) => typeof m === "string" ? m : `${m.name || m.medicineName || "Medicine"}${m.dosage ? ` (${m.dosage})` : ""}`).join(", ")}
+                            </Text>
+                          )}
+                          {!!h.prescriptionText && (
+                            <Text style={{ fontSize: 10, color: "#334155", marginTop: 3 }}>{h.prescriptionText}</Text>
+                          )}
+                        </View>
+                      )}
+
+                      {!!h.dietPlan && String(h.dietPlan).trim().length > 0 && (
+                        <View style={{ backgroundColor: "#ecfdf5", borderRadius: 8, padding: 8, marginTop: 6, borderWidth: 1, borderColor: "#a7f3d0" }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#065f46" }}>
+                            🥗 Saved Diet Plan ({h.dietPlanFee > 0 ? `₹${h.dietPlanFee}` : "Free"})
+                          </Text>
+                          <Text style={{ fontSize: 9.5, color: "#334155", marginTop: 4 }} numberOfLines={8}>
+                            {h.dietPlan}
+                          </Text>
+                        </View>
+                      )}
+
                       {/* Financial Summary */}
                       <View style={styles.historyFeeSummaryRow}>
                         <Text style={styles.historyFeeSummaryText}>Consultation: ₹{h.consultationFee || 0}</Text>
                         {h.medicineFee > 0 && (
                           <Text style={styles.historyFeeSummaryText}>Medicine: ₹{h.medicineFee}{h.medicineDuration ? ` (${h.medicineDuration})` : ""}</Text>
+                        )}
+                        {h.dietPlanFee > 0 && (
+                          <Text style={styles.historyFeeSummaryText}>Diet: ₹{h.dietPlanFee}</Text>
                         )}
                         {h.discount > 0 && (
                           <Text style={[styles.historyFeeSummaryText, { color: "#e11d48" }]}>Disc: -₹{h.discount}</Text>

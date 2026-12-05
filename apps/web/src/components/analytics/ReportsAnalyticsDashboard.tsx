@@ -49,7 +49,7 @@ export function normalizeDoctorName(name?: string): string {
   if (!name || typeof name !== "string") return "Dr. Prashant K Vaidya";
   const trimmed = name.trim();
   const lower = trimmed.toLowerCase();
-  if (lower.includes("vaidya") || lower.includes("prashant") || lower.includes("prasanth")) {
+  if (lower.includes("vaidya") || lower.includes("prashant") || lower.includes("Prashant")) {
     return "Dr. Prashant K Vaidya";
   }
   if (lower.includes("ramakrishna") || lower.includes("chanduri")) {
@@ -777,8 +777,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
               <span>This Month Revenue</span>
               <div
                 className={`flex items-center gap-1 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${momGrowth >= 0
-                    ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    : "bg-rose-50 text-rose-700 border border-rose-200"
+                  ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                  : "bg-rose-50 text-rose-700 border border-rose-200"
                   }`}
               >
                 {momGrowth >= 0 ? (
@@ -887,8 +887,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
                 <button
                   onClick={() => setGraphMode("revenue")}
                   className={`px-2.5 py-1 rounded-md font-bold transition ${graphMode === "revenue"
-                      ? "bg-white text-slate-900 shadow-2xs"
-                      : "text-slate-500 hover:text-slate-900"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-900"
                     }`}
                 >
                   💰 Revenue (₹)
@@ -896,8 +896,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
                 <button
                   onClick={() => setGraphMode("patients")}
                   className={`px-2.5 py-1 rounded-md font-bold transition ${graphMode === "patients"
-                      ? "bg-white text-slate-900 shadow-2xs"
-                      : "text-slate-500 hover:text-slate-900"
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-500 hover:text-slate-900"
                     }`}
                 >
                   👥 Patients
@@ -1277,8 +1277,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
                 key={id}
                 onClick={() => setDocTimeFilter(id)}
                 className={`px-3 py-1 text-xs font-bold rounded-lg transition ${docTimeFilter === id
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-900"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-900"
                   }`}
               >
                 {label}
@@ -1333,8 +1333,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
             <button
               onClick={() => setDocMatrixViewMode("revenue")}
               className={`px-3 py-1 rounded-md font-bold transition ${docMatrixViewMode === "revenue"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-500 hover:text-slate-900"
+                ? "bg-white text-slate-900 shadow-2xs"
+                : "text-slate-500 hover:text-slate-900"
                 }`}
             >
               💰 Revenue (₹)
@@ -1342,8 +1342,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
             <button
               onClick={() => setDocMatrixViewMode("consultations")}
               className={`px-3 py-1 rounded-md font-bold transition ${docMatrixViewMode === "consultations"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-500 hover:text-slate-900"
+                ? "bg-white text-slate-900 shadow-2xs"
+                : "text-slate-500 hover:text-slate-900"
                 }`}
             >
               👥 Consultations
@@ -1631,8 +1631,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
                 key={id}
                 onClick={() => setTimeFilter(id)}
                 className={`px-3 py-1 text-xs font-bold rounded-lg transition ${timeFilter === id
-                    ? "bg-white text-slate-900 shadow-xs"
-                    : "text-slate-500 hover:text-slate-900"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-500 hover:text-slate-900"
                   }`}
               >
                 {label}
@@ -1761,8 +1761,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
               <button
                 onClick={() => setMatrixViewMode("patients")}
                 className={`px-2.5 py-1 rounded-md font-bold transition ${matrixViewMode === "patients"
-                    ? "bg-white text-slate-900 shadow-2xs"
-                    : "text-slate-500 hover:text-slate-900"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-900"
                   }`}
               >
                 👥 Patients Count
@@ -1770,8 +1770,8 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
               <button
                 onClick={() => setMatrixViewMode("revenue")}
                 className={`px-2.5 py-1 rounded-md font-bold transition ${matrixViewMode === "revenue"
-                    ? "bg-white text-slate-900 shadow-2xs"
-                    : "text-slate-500 hover:text-slate-900"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-900"
                   }`}
               >
                 💰 Revenue (₹)

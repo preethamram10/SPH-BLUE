@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
           phone: { contains: clean10 },
         },
       });
-    } catch {}
+    } catch { }
 
     // Determine actual roles
     const isDoctor =
@@ -138,8 +138,8 @@ export async function POST(req: NextRequest) {
         "Doctor";
       const docName =
         rawDocName.toLowerCase().includes("vaidya") ||
-        rawDocName.toLowerCase().includes("prasanth") ||
-        rawDocName.toLowerCase().includes("prashant")
+          rawDocName.toLowerCase().includes("Prashant") ||
+          rawDocName.toLowerCase().includes("prashant")
           ? "Dr. Prashant K Vaidya"
           : rawDocName;
       const docId =
@@ -359,8 +359,8 @@ export async function POST(req: NextRequest) {
           "Doctor";
         const docName =
           rawDocName.toLowerCase().includes("vaidya") ||
-          rawDocName.toLowerCase().includes("prasanth") ||
-          rawDocName.toLowerCase().includes("prashant")
+            rawDocName.toLowerCase().includes("Prashant") ||
+            rawDocName.toLowerCase().includes("prashant")
             ? "Dr. Prashant K Vaidya"
             : rawDocName;
         const docId =
@@ -381,7 +381,7 @@ export async function POST(req: NextRequest) {
           dbUser?.role === "HEAD_DOCTOR" ||
           dbUser?.doctorCategory === "HEAD" ||
           docName.toLowerCase().includes("prashant") ||
-        docName.toLowerCase().includes("prashanth") ||
+          docName.toLowerCase().includes("prashanth") ||
           docName.toLowerCase().includes("head") ||
           docName.toLowerCase().includes("vaidya") ||
           docName.toLowerCase().includes("chief");

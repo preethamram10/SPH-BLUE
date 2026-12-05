@@ -8,6 +8,7 @@ interface DoctorHeaderProps {
   onOpenDrawer?: () => void;
   onBack?: () => void;
   onLogout?: () => void;
+  rightNode?: React.ReactNode;
   rightAction?: {
     icon: keyof typeof Ionicons.glyphMap;
     onPress: () => void;
@@ -22,6 +23,7 @@ export const DoctorHeader: React.FC<DoctorHeaderProps> = ({
   onOpenDrawer,
   onBack,
   onLogout,
+  rightNode,
   rightAction,
 }) => {
   return (
@@ -60,6 +62,7 @@ export const DoctorHeader: React.FC<DoctorHeaderProps> = ({
       </View>
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        {rightNode}
         {rightAction ? (
           <TouchableOpacity
             onPress={rightAction.onPress}

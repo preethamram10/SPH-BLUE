@@ -19,6 +19,7 @@ import { removeAuthToken, clearAllAuthData, getAssignedBranch, getActiveStaff, a
 import { API_BASE_URL } from "../../config/api";
 import { TelecallerBottomNav } from "../../components/telecaller/TelecallerBottomNav";
 import AnalogClockPicker from "../../components/AnalogClockPicker";
+import { NotificationBellButton } from "../../components/NotificationBellButton";
 
 type TelecallerTab = "followups" | "log_call" | "logged_calls" | "book_appointment";
 
@@ -34,19 +35,28 @@ const LOG_OUTCOME_FILTER_OPTIONS = [
   "Other",
 ];
 
-function getLogMonthKey(log: any): string {
-  const raw = log?.createdAt || log?.dateTime || "";
+function getLogDateYMD(log: any): string {
+  const raw = String(log?.dateTime || log?.createdAt || "").trim();
   if (!raw) return "";
-  const str = String(raw).trim();
-  const dmyMatch = str.match(/^(\d{2})[/-](\d{2})[/-](\d{4})/);
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+  const dmyMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})/);
   if (dmyMatch) {
-    return `${dmyMatch[3]}-${dmyMatch[2]}`;
+    const day = dmyMatch[1].padStart(2, "0");
+    const mon = dmyMatch[2].padStart(2, "0");
+    const yr = dmyMatch[3].length === 2 ? `20${dmyMatch[3]}` : dmyMatch[3];
+    return `${yr}-${mon}-${day}`;
   }
-  const dt = new Date(str);
+  const dt = new Date(raw);
   if (!isNaN(dt.getTime())) {
-    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}-${String(dt.getDate()).padStart(2, "0")}`;
   }
   return "";
+}
+
+function getLogMonthKey(log: any): string {
+  const ymd = getLogDateYMD(log);
+  return ymd ? ymd.slice(0, 7) : "";
 }
 
 function formatMonthLabel(monthKey: string): string {
@@ -102,6 +112,65 @@ function getTodayDDMMYYYY(): string {
   const month = String(d.getMonth() + 1).padStart(2, "0");
   const year = d.getFullYear();
   return `${day}-${month}-${year}`;
+}
+
+const BOOKING_SOURCES = [
+  "Old Patient",
+  "Referral",
+  "Google",
+  "Youtube",
+  "Walk-in",
+  "Practo",
+  "Facebook",
+  "Instagram",
+  "Other",
+];
+
+function toYYYYMMDD(dateStr: string): string {
+  if (!dateStr) return new Date().toISOString().slice(0, 10);
+  const parts = dateStr.trim().split(/[-/]/);
+  if (parts.length === 3 && parts[2].length === 4) {
+    return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+  }
+  return dateStr.slice(0, 10);
+}
+
+function getDayOfWeekAbbr(dateStr: string): string {
+  const ymd = toYYYYMMDD(dateStr);
+  const d = new Date(`${ymd}T12:00:00`);
+  if (isNaN(d.getTime())) return "Mon";
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d.getDay()];
+}
+
+function parseTimeToMinutes(timeStr: string): number {
+  if (!timeStr) return 0;
+  const m = timeStr.trim().match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+  if (!m) return 0;
+  let hr = parseInt(m[1], 10);
+  const min = parseInt(m[2], 10);
+  const ampm = m[3].toUpperCase();
+  if (ampm === "PM" && hr < 12) hr += 12;
+  if (ampm === "AM" && hr === 12) hr = 0;
+  return hr * 60 + min;
+}
+
+function minutesToTimeString(totalMin: number): string {
+  let hr = Math.floor(totalMin / 60);
+  const min = totalMin % 60;
+  const ampm = hr >= 12 ? "PM" : "AM";
+  hr = hr % 12 || 12;
+  return `${String(hr).padStart(2, "0")}:${String(min).padStart(2, "0")} ${ampm}`;
+}
+
+function isSlotTimePassed(timeStr: string, dateStr: string): boolean {
+  const ymd = toYYYYMMDD(dateStr);
+  const todayYmd = new Date().toISOString().slice(0, 10);
+  if (ymd > todayYmd) return false;
+  if (ymd < todayYmd) return true;
+  const now = new Date();
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const slotMinutes = parseTimeToMinutes(timeStr);
+  return slotMinutes < currentMinutes;
 }
 
 export default function TelecallerPortalScreen() {
@@ -166,6 +235,11 @@ export default function TelecallerPortalScreen() {
   const [logBranchFilter, setLogBranchFilter] = useState("All Branches");
   const [logOutcomeFilter, setLogOutcomeFilter] = useState("All Outcomes");
   const [logMonthFilter, setLogMonthFilter] = useState("");
+  const [logPeriodFilter, setLogPeriodFilter] = useState<
+    "all" | "due_today" | "due_tomorrow" | "this_month" | "next_month" | "overdue" | "month" | "range"
+  >("all");
+  const [logStartDate, setLogStartDate] = useState("");
+  const [logEndDate, setLogEndDate] = useState("");
   const [logCurrentPage, setLogCurrentPage] = useState(1);
   const [showLogMonthModal, setShowLogMonthModal] = useState(false);
 
@@ -175,11 +249,19 @@ export default function TelecallerPortalScreen() {
   const [bookMobileNumber, setBookMobileNumber] = useState("");
   const [bookBranch, setBookBranch] = useState("");
   const [bookDoctor, setBookDoctor] = useState("");
+  const [bookDoctorId, setBookDoctorId] = useState("");
   const [bookDate, setBookDate] = useState(getTodayDDMMYYYY());
-  const [bookSlot, setBookSlot] = useState("11:00 AM");
+  const [bookSlot, setBookSlot] = useState("");
   const [bookMode, setBookMode] = useState<"In-Clinic" | "Online">("In-Clinic");
   const [bookSource, setBookSource] = useState("Referral");
   const [bookNotes, setBookNotes] = useState("");
+  const [isBookBranchOpen, setIsBookBranchOpen] = useState(false);
+  const [isBookDoctorOpen, setIsBookDoctorOpen] = useState(false);
+  const [isBookSourceOpen, setIsBookSourceOpen] = useState(false);
+  const [bookingAvailableDoctors, setBookingAvailableDoctors] = useState<any[]>([]);
+  const [loadingBookingDoctors, setLoadingBookingDoctors] = useState(false);
+  const [activeBookingNoShows, setActiveBookingNoShows] = useState<any[]>([]);
+  const [bookedAppointments, setBookedAppointments] = useState<any[]>([]);
 
   // Calendar Modal State
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
@@ -290,7 +372,7 @@ export default function TelecallerPortalScreen() {
     })();
   }, []);
 
-  // Fetch doctors
+  // Fetch all doctors (for filters/reschedule fallback)
   useEffect(() => {
     (async () => {
       try {
@@ -298,17 +380,244 @@ export default function TelecallerPortalScreen() {
         const data = await res.json();
         if (data.success && Array.isArray(data.employees) && data.employees.length > 0) {
           setAvailableDoctors(data.employees);
-          const prashant = data.employees.find((d: any) => (d.name || "").toLowerCase().includes("prashant"));
-          const chosen = prashant || data.employees[0];
-          if (chosen) {
-            setBookDoctor((prev) => prev || chosen.name);
-          }
         }
       } catch (err) {
         console.warn("Failed fetching doctors:", err);
       }
     })();
   }, []);
+
+  // Fetch branch/date/mode-aware Doctor Availability & No-Shows for Book Appointment
+  useEffect(() => {
+    const targetBranch = bookBranch || bookingBranches[0] || "Kphb Branch";
+    if (!targetBranch || !bookDate) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        setLoadingBookingDoctors(true);
+        if (bookMode === "Online") {
+          const res = await authFetch(`${API_BASE_URL}/admin/employees?category=DOCTOR`);
+          const data = await res.json();
+          if (!cancelled && data.success && Array.isArray(data.employees)) {
+            const mapped = data.employees.map((d: any) => ({
+              id: d.id,
+              doctorId: d.id,
+              name: d.name,
+              specialty: d.designation || d.specialty || "Homeopathic Consultant",
+              slots: [],
+            }));
+            setBookingAvailableDoctors(mapped);
+            setActiveBookingNoShows([]);
+            if (mapped.length > 0) {
+              const existing = mapped.find((d: any) => d.id === bookDoctorId || d.name === bookDoctor);
+              const pick = existing || mapped[0];
+              setBookDoctorId(pick.id);
+              setBookDoctor(pick.name);
+            } else {
+              setBookDoctorId("");
+              setBookDoctor("");
+            }
+          }
+          return;
+        }
+
+        const day = getDayOfWeekAbbr(bookDate);
+        const ymd = toYYYYMMDD(bookDate);
+        const cleanBranch = targetBranch.replace(/Spiritual Homeopathy/gi, "").trim() || "KPHB";
+
+        const [timingsRes, noShowRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/admin/doctor-timings?branch=${encodeURIComponent(cleanBranch)}&day=${encodeURIComponent(day)}`),
+          fetch(`${API_BASE_URL}/reception/doctor-no-show?branch=${encodeURIComponent(cleanBranch)}&date=${encodeURIComponent(ymd)}`),
+        ]);
+
+        let currentNoShows: any[] = [];
+        if (noShowRes.ok) {
+          const nsData = await noShowRes.json();
+          if (nsData.success && Array.isArray(nsData.noShows)) {
+            currentNoShows = nsData.noShows;
+          }
+        }
+        if (!cancelled) setActiveBookingNoShows(currentNoShows);
+
+        if (timingsRes.ok) {
+          const tData = await timingsRes.json();
+          if (!cancelled && tData.success && Array.isArray(tData.doctors)) {
+            const mapped = tData.doctors
+              .map((d: any) => ({
+                id: d.doctorId || d.id,
+                doctorId: d.doctorId || d.id,
+                name: d.doctorName || d.name,
+                specialty: d.specialty || "Homeopathic Consultant",
+                slots: d.slots || [],
+              }))
+              .filter((doc: any) => {
+                const ns = currentNoShows.find(
+                  (n: any) => n.doctorId === doc.doctorId || n.doctorName === doc.name
+                );
+                return !(ns && ns.type === "FULL_DAY");
+              });
+            setBookingAvailableDoctors(mapped);
+            if (mapped.length > 0) {
+              const existing = mapped.find((d: any) => d.id === bookDoctorId || d.name === bookDoctor);
+              const pick = existing || mapped[0];
+              setBookDoctorId(pick.id);
+              setBookDoctor(pick.name);
+            } else {
+              setBookDoctorId("");
+              setBookDoctor("");
+            }
+            return;
+          }
+        }
+        if (!cancelled) {
+          setBookingAvailableDoctors([]);
+          setBookDoctorId("");
+          setBookDoctor("");
+        }
+      } catch (err) {
+        console.warn("Failed fetching booking doctors:", err);
+      } finally {
+        if (!cancelled) setLoadingBookingDoctors(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [bookBranch, bookDate, bookMode, bookingBranches]);
+
+  // Fetch existing appointments for selected branch + date + doctor for live slot capacity
+  useEffect(() => {
+    const targetBranch = bookBranch || bookingBranches[0] || "Kphb Branch";
+    if (!targetBranch || !bookDate || bookMode === "Online") {
+      setBookedAppointments([]);
+      return;
+    }
+    const ymd = toYYYYMMDD(bookDate);
+    const cleanBranch = targetBranch.replace(/Spiritual Homeopathy/gi, "").trim() || "KPHB";
+    fetch(`${API_BASE_URL}/reception/appointments?branch=${encodeURIComponent(cleanBranch)}&date=${encodeURIComponent(ymd)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.appointments)) {
+          const docFiltered = bookDoctorId
+            ? data.appointments.filter(
+                (a: any) => a.doctorId === bookDoctorId || a.doctorName === bookDoctor
+              )
+            : data.appointments;
+          setBookedAppointments(docFiltered);
+        } else {
+          setBookedAppointments([]);
+        }
+      })
+      .catch(() => setBookedAppointments([]));
+  }, [bookBranch, bookDate, bookMode, bookDoctorId, bookDoctor, bookingBranches]);
+
+  // Compute 30-minute slot sessions with 3-capacity per slot for In-Clinic mode
+  const bookingSlotSessions = useMemo(() => {
+    if (bookMode === "Online" || !bookDoctorId || bookingAvailableDoctors.length === 0) return [];
+    const selectedDoc = bookingAvailableDoctors.find(
+      (d: any) => (d.doctorId || d.id) === bookDoctorId
+    );
+    if (!selectedDoc) return [];
+
+    let ranges = Array.isArray(selectedDoc.slots) ? selectedDoc.slots : [];
+    if (ranges.length === 0) {
+      ranges = [
+        { displayText: "10:00 AM - 01:00 PM" },
+        { displayText: "05:00 PM - 09:00 PM" },
+      ];
+    }
+
+    const doctorNoShow = activeBookingNoShows.find(
+      (ns: any) =>
+        ns.doctorId === selectedDoc.doctorId ||
+        ns.doctorId === selectedDoc.id ||
+        ns.doctorName === selectedDoc.name
+    );
+
+    const checkIsSlotNoShow = (curMin: number): boolean => {
+      if (!doctorNoShow) return false;
+      if (doctorNoShow.type === "FULL_DAY") return true;
+      if (doctorNoShow.type === "HALF_DAY") {
+        return doctorNoShow.halfDayType === "FIRST_HALF" ? curMin < 840 : curMin >= 840;
+      }
+      if (doctorNoShow.type === "SPECIFIC_TIME" && doctorNoShow.startTime && doctorNoShow.endTime) {
+        const startNoShow = parseTimeToMinutes(doctorNoShow.startTime);
+        const endNoShow = parseTimeToMinutes(doctorNoShow.endTime);
+        return curMin >= startNoShow && curMin < endNoShow;
+      }
+      return false;
+    };
+
+    const getSlotBookedCount = (timeStr: string) => {
+      const normTime = timeStr.trim().toUpperCase();
+      return bookedAppointments.filter(
+        (a: any) => (a.timeSlot || "").trim().toUpperCase() === normTime && a.status !== "CANCELLED"
+      ).length;
+    };
+
+    return ranges.map((r: any, sIdx: number) => {
+      let startMin = 0;
+      let endMin = 0;
+      const rText = typeof r === "string" ? r : r?.displayText || "";
+
+      if (typeof r === "object" && r?.startHour && r?.endHour) {
+        const sHour = r.startHour;
+        const sMin = r.startMin ?? r.startMinute ?? "00";
+        const sAmPm = r.startAmPm || "AM";
+        const eHour = r.endHour;
+        const eMin = r.endMin ?? r.endMinute ?? "00";
+        const eAmPm = r.endAmPm || "PM";
+        startMin = parseTimeToMinutes(`${sHour}:${sMin} ${sAmPm}`);
+        endMin = parseTimeToMinutes(`${eHour}:${eMin} ${eAmPm}`);
+      } else if (rText) {
+        const parts = rText.split(/[-–—]|to/i);
+        if (parts.length === 2) {
+          startMin = parseTimeToMinutes(parts[0]);
+          endMin = parseTimeToMinutes(parts[1]);
+        }
+      }
+
+      if (startMin === 0 && endMin === 0) {
+        startMin = 600;
+        endMin = 780;
+      }
+      if (endMin <= startMin) {
+        endMin = startMin + 180;
+      }
+
+      const sessionSlots: {
+        time: string;
+        bookedCount: number;
+        maxCapacity: number;
+        isFull: boolean;
+        isNoShow: boolean;
+        isPast: boolean;
+      }[] = [];
+
+      for (let cur = startMin; cur < endMin; cur += 30) {
+        const timeStr = minutesToTimeString(cur);
+        const isNoShow = checkIsSlotNoShow(cur);
+        const bookedCount = getSlotBookedCount(timeStr);
+        const isPast = isSlotTimePassed(timeStr, bookDate);
+        const isFull = isNoShow || bookedCount >= 3 || isPast;
+        sessionSlots.push({
+          time: timeStr,
+          bookedCount,
+          maxCapacity: 3,
+          isFull,
+          isNoShow,
+          isPast,
+        });
+      }
+
+      return {
+        sessionName: `Session ${sIdx + 1} (${minutesToTimeString(startMin)} - ${minutesToTimeString(endMin)})`,
+        slots: sessionSlots,
+      };
+    });
+  }, [bookMode, bookDoctorId, bookingAvailableDoctors, activeBookingNoShows, bookedAppointments, bookDate]);
 
   // Fetch Follow-Ups (Synced with Reception Follow-ups)
   const fetchFollowUps = useCallback(async () => {
@@ -378,7 +687,23 @@ export default function TelecallerPortalScreen() {
     return Array.from(set).sort((a, b) => b.localeCompare(a));
   }, [recentLogs]);
 
-  const filteredCallLogs = useMemo(() => {
+  const logTodayYMD = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }, []);
+  const logTomorrowYMD = useMemo(() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }, []);
+  const logThisMonthKey = useMemo(() => logTodayYMD.slice(0, 7), [logTodayYMD]);
+  const logNextMonthKey = useMemo(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  }, []);
+
+  const baseFilteredCallLogs = useMemo(() => {
     const q = logSearch.trim().toLowerCase();
     return recentLogs.filter((log) => {
       if (logBranchFilter !== "All Branches") {
@@ -387,14 +712,13 @@ export default function TelecallerPortalScreen() {
       if (logOutcomeFilter !== "All Outcomes") {
         const outcome = (log.callOutcome || "").trim().toLowerCase();
         if (logOutcomeFilter === "Other") {
-          const standard = ["interested", "callback", "not interested", "no response", "switched off / busy"];
+          const standard = ["interested", "callback", "callback requested", "not interested", "no response", "switched off / busy"];
           if (standard.includes(outcome)) return false;
+        } else if (logOutcomeFilter === "Callback") {
+          if (!outcome.includes("callback")) return false;
         } else if (outcome !== logOutcomeFilter.toLowerCase()) {
           return false;
         }
-      }
-      if (logMonthFilter) {
-        if (getLogMonthKey(log) !== logMonthFilter) return false;
       }
       if (q) {
         const hay = `${log.patientName || ""} ${log.phone || ""} ${log.branch || ""} ${log.callOutcome || ""} ${log.notes || ""} ${log.agentName || ""}`.toLowerCase();
@@ -402,11 +726,87 @@ export default function TelecallerPortalScreen() {
       }
       return true;
     });
-  }, [recentLogs, logSearch, logBranchFilter, logOutcomeFilter, logMonthFilter]);
+  }, [recentLogs, logSearch, logBranchFilter, logOutcomeFilter]);
+
+  const logOutcomeStats = useMemo(() => {
+    const counts: Record<string, number> = {
+      "All Outcomes": 0,
+      Interested: 0,
+      Callback: 0,
+      "Not Interested": 0,
+      "No Response": 0,
+      "Switched Off / Busy": 0,
+      Other: 0,
+    };
+    const standard = ["interested", "callback", "callback requested", "not interested", "no response", "switched off / busy"];
+    recentLogs.forEach((log) => {
+      if (logBranchFilter !== "All Branches" && (log.branch || "").toLowerCase() !== logBranchFilter.toLowerCase()) {
+        return;
+      }
+      counts["All Outcomes"]++;
+      const oc = (log.callOutcome || "").trim().toLowerCase();
+      if (oc === "interested") counts["Interested"]++;
+      else if (oc.includes("callback")) counts["Callback"]++;
+      else if (oc === "not interested") counts["Not Interested"]++;
+      else if (oc === "no response") counts["No Response"]++;
+      else if (oc === "switched off / busy") counts["Switched Off / Busy"]++;
+      else if (!standard.includes(oc)) counts["Other"]++;
+    });
+    return counts;
+  }, [recentLogs, logBranchFilter]);
+
+  const logPeriodStats = useMemo(() => {
+    let dueToday = 0;
+    let dueTomorrow = 0;
+    let thisMonth = 0;
+    let nextMonth = 0;
+    let overdue = 0;
+    baseFilteredCallLogs.forEach((log) => {
+      const ymd = getLogDateYMD(log);
+      if (!ymd) return;
+      if (ymd === logTodayYMD) dueToday++;
+      if (ymd === logTomorrowYMD) dueTomorrow++;
+      if (ymd.slice(0, 7) === logThisMonthKey) thisMonth++;
+      if (ymd.slice(0, 7) === logNextMonthKey) nextMonth++;
+      if (ymd < logTodayYMD) overdue++;
+    });
+    return {
+      total: baseFilteredCallLogs.length,
+      dueToday,
+      dueTomorrow,
+      thisMonth,
+      nextMonth,
+      overdue,
+    };
+  }, [baseFilteredCallLogs, logTodayYMD, logTomorrowYMD, logThisMonthKey, logNextMonthKey]);
+
+  const filteredCallLogs = useMemo(() => {
+    if (logPeriodFilter === "all" && !logMonthFilter) return baseFilteredCallLogs;
+    return baseFilteredCallLogs.filter((log) => {
+      const ymd = getLogDateYMD(log);
+      if (!ymd) return false;
+      if (logPeriodFilter === "due_today") return ymd === logTodayYMD;
+      if (logPeriodFilter === "due_tomorrow") return ymd === logTomorrowYMD;
+      if (logPeriodFilter === "this_month") return ymd.slice(0, 7) === logThisMonthKey;
+      if (logPeriodFilter === "next_month") return ymd.slice(0, 7) === logNextMonthKey;
+      if (logPeriodFilter === "overdue") return ymd < logTodayYMD;
+      if (logPeriodFilter === "month" || (logPeriodFilter === "all" && logMonthFilter)) {
+        return logMonthFilter ? ymd.slice(0, 7) === logMonthFilter : true;
+      }
+      if (logPeriodFilter === "range") {
+        const startYmd = logStartDate ? toYYYYMMDD(logStartDate) : "";
+        const endYmd = logEndDate ? toYYYYMMDD(logEndDate) : "";
+        if (startYmd && ymd < startYmd) return false;
+        if (endYmd && ymd > endYmd) return false;
+        return true;
+      }
+      return true;
+    });
+  }, [baseFilteredCallLogs, logPeriodFilter, logMonthFilter, logStartDate, logEndDate, logTodayYMD, logTomorrowYMD, logThisMonthKey, logNextMonthKey]);
 
   useEffect(() => {
     setLogCurrentPage(1);
-  }, [logSearch, logBranchFilter, logOutcomeFilter, logMonthFilter]);
+  }, [logSearch, logBranchFilter, logOutcomeFilter, logPeriodFilter, logMonthFilter, logStartDate, logEndDate]);
 
   const logTotalPages = Math.max(1, Math.ceil(filteredCallLogs.length / LOGGED_CALLS_PAGE_SIZE));
   const safeLogPage = Math.min(logCurrentPage, logTotalPages);
@@ -573,10 +973,21 @@ export default function TelecallerPortalScreen() {
       Alert.alert("Validation", "Appointment Date is required.");
       return;
     }
+    if (!bookDoctor.trim()) {
+      Alert.alert("Validation", "Please select an available doctor.");
+      return;
+    }
+    if (!bookSlot.trim()) {
+      Alert.alert("Validation", "Please select an available time slot.");
+      return;
+    }
 
     try {
       setBookingAppt(true);
-      const matchedDoctor = availableDoctors.find((d) => d.name === bookDoctor) || availableDoctors[0];
+      const matchedDoctor =
+        bookingAvailableDoctors.find((d) => d.id === bookDoctorId || d.name === bookDoctor) ||
+        availableDoctors.find((d) => d.name === bookDoctor) ||
+        availableDoctors[0];
 
       const res = await authFetch(`${API_BASE_URL}/reception/follow-ups`, {
         method: "POST",
@@ -586,8 +997,8 @@ export default function TelecallerPortalScreen() {
           followUpAppointmentId: bookFollowUpId,
           patientName: bookPatientName.trim(),
           phoneNumber: cleanPhone,
-          branch: bookBranch,
-          doctorId: matchedDoctor?.id || "1793864791241",
+          branch: bookMode === "Online" ? "Online Consultation" : bookBranch,
+          doctorId: bookDoctorId || matchedDoctor?.id || "1793864791241",
           doctorName: matchedDoctor?.name || bookDoctor,
           appointmentDate: bookDate,
           selectedTimeSlot: bookSlot,
@@ -659,10 +1070,17 @@ export default function TelecallerPortalScreen() {
           </View>
         </View>
 
-        <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
-          <Ionicons name="log-out-outline" size={16} color="#ef4444" />
-          <Text style={styles.logoutBtnText}>Exit</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <NotificationBellButton
+            role="TELECALLER"
+            branch={telecallerProfile.assignedBranch}
+            userId={telecallerProfile.telecallerId}
+          />
+          <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout}>
+            <Ionicons name="log-out-outline" size={16} color="#ef4444" />
+            <Text style={styles.logoutBtnText}>Exit</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* ========================================================================= */}
@@ -1147,6 +1565,78 @@ export default function TelecallerPortalScreen() {
             </ScrollView>
           </View>
 
+          {/* Period Filter Pills (Same UI as Follow-ups) */}
+          <View style={[styles.filterBar, { paddingTop: 6, paddingBottom: 4 }]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {[
+                { key: "due_today", label: `Today (${logPeriodStats.dueToday})` },
+                { key: "due_tomorrow", label: `Tomorrow (${logPeriodStats.dueTomorrow})` },
+                { key: "this_month", label: `This Month (${logPeriodStats.thisMonth})` },
+                { key: "next_month", label: `Next Month (${logPeriodStats.nextMonth})` },
+                { key: "overdue", label: `Overdue (${logPeriodStats.overdue})` },
+                { key: "month", label: "Custom Month" },
+                { key: "range", label: "Custom Date" },
+                { key: "all", label: `All (${logPeriodStats.total})` },
+              ].map((pf) => {
+                const active = logPeriodFilter === pf.key;
+                return (
+                  <TouchableOpacity
+                    key={`log-pf-${pf.key}`}
+                    onPress={() => {
+                      setLogPeriodFilter(pf.key as any);
+                      if (pf.key === "month" && !logMonthFilter) {
+                        setShowLogMonthModal(true);
+                      }
+                    }}
+                    style={[
+                      styles.branchFilterChip,
+                      active && styles.branchFilterChipActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.branchFilterText,
+                        active && styles.branchFilterTextActive,
+                      ]}
+                    >
+                      {pf.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          {logPeriodFilter === "range" && (
+            <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingBottom: 6, alignItems: "center" }}>
+              <TextInput
+                style={[styles.textInput, { flex: 1, marginBottom: 0, paddingVertical: 6, fontSize: 11 }]}
+                placeholder="From (YYYY-MM-DD)"
+                placeholderTextColor="#94a3b8"
+                value={logStartDate}
+                onChangeText={setLogStartDate}
+              />
+              <TextInput
+                style={[styles.textInput, { flex: 1, marginBottom: 0, paddingVertical: 6, fontSize: 11 }]}
+                placeholder="To (YYYY-MM-DD)"
+                placeholderTextColor="#94a3b8"
+                value={logEndDate}
+                onChangeText={setLogEndDate}
+              />
+              {(logStartDate || logEndDate) ? (
+                <TouchableOpacity
+                  style={styles.monthClearBtn}
+                  onPress={() => {
+                    setLogStartDate("");
+                    setLogEndDate("");
+                  }}
+                >
+                  <Text style={styles.monthClearBtnText}>Clear</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          )}
+
           {/* Call Outcome Filter Chips */}
           <View style={[styles.filterBar, { paddingTop: 2, paddingBottom: 8 }]}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -1165,7 +1655,7 @@ export default function TelecallerPortalScreen() {
                       logOutcomeFilter === out && styles.branchFilterTextActive,
                     ]}
                   >
-                    {out}
+                    {out} ({logOutcomeStats[out] ?? 0})
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -1213,6 +1703,51 @@ export default function TelecallerPortalScreen() {
                     </View>
                     <Text style={styles.streamNotes}>{log.notes}</Text>
                     <Text style={styles.streamTime}>{log.dateTime} • by {log.agentName}</Text>
+                    {!!log.phone && (
+                      <View style={{ flexDirection: "row", gap: 8, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#f1f5f9" }}>
+                        <TouchableOpacity
+                          style={{
+                            flex: 1,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 5,
+                            backgroundColor: "#f0f9ff",
+                            borderWidth: 1,
+                            borderColor: "#bae6fd",
+                            paddingVertical: 7,
+                            borderRadius: 8,
+                          }}
+                          onPress={() => Linking.openURL(`tel:${String(log.phone).replace(/\D/g, "")}`)}
+                        >
+                          <Ionicons name="call" size={14} color="#0284c7" />
+                          <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#0284c7" }}>Call</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{
+                            flex: 1,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 5,
+                            backgroundColor: "#ecfdf5",
+                            borderWidth: 1,
+                            borderColor: "#a7f3d0",
+                            paddingVertical: 7,
+                            borderRadius: 8,
+                          }}
+                          onPress={() => {
+                            const digits = String(log.phone).replace(/\D/g, "");
+                            const clean10 = digits.length > 10 ? digits.slice(-10) : digits;
+                            const msg = `Hello ${log.patientName || "Patient"}, following up from Spiritual Homeopathy Clinic (${log.branch || "Clinic"}).`;
+                            Linking.openURL(`https://wa.me/91${clean10}?text=${encodeURIComponent(msg)}`);
+                          }}
+                        >
+                          <Ionicons name="logo-whatsapp" size={14} color="#16a34a" />
+                          <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#16a34a" }}>WhatsApp</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
                 ))}
 
@@ -1315,109 +1850,20 @@ export default function TelecallerPortalScreen() {
               onChangeText={(val) => setBookMobileNumber(val.replace(/\D/g, ""))}
             />
 
-            {/* Hospital Branch Selector */}
+            {/* Consultation Mode */}
             <Text style={styles.inputLabel}>
-              Hospital Branch: <Text style={{ color: "#ef4444" }}>*</Text>
+              Consultation Mode: <Text style={{ color: "#ef4444" }}>*</Text>
             </Text>
-            <View style={styles.pillSelectorWrap}>
-              {bookingBranches.map((b) => (
-                <TouchableOpacity
-                  key={b}
-                  style={[
-                    styles.selectorPill,
-                    bookBranch === b && styles.selectorPillActive,
-                  ]}
-                  onPress={() => setBookBranch(b)}
-                >
-                  <Text
-                    style={[
-                      styles.selectorPillText,
-                      bookBranch === b && styles.selectorPillTextActive,
-                    ]}
-                  >
-                    {b}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Doctor Selector */}
-            <Text style={styles.inputLabel}>
-              Select Doctor: <Text style={{ color: "#ef4444" }}>*</Text>
-            </Text>
-            <View style={styles.pillSelectorWrap}>
-              {availableDoctors.map((doc) => (
-                <TouchableOpacity
-                  key={doc.id || doc.name}
-                  style={[
-                    styles.selectorPill,
-                    bookDoctor === doc.name && styles.selectorPillActive,
-                  ]}
-                  onPress={() => setBookDoctor(doc.name)}
-                >
-                  <Text
-                    style={[
-                      styles.selectorPillText,
-                      bookDoctor === doc.name && styles.selectorPillTextActive,
-                    ]}
-                  >
-                    {doc.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Appointment Date with Interactive Calendar Picker */}
-            <Text style={styles.inputLabel}>
-              Appointment Date: <Text style={{ color: "#ef4444" }}>*</Text>
-            </Text>
-            <TouchableOpacity
-              onPress={() => openCalendar("book")}
-              style={styles.dateSelectorBtn}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="calendar-outline" size={18} color="#0284c7" />
-              <Text style={styles.dateSelectorBtnText}>
-                {bookDate || "Select Appointment Date"}
-              </Text>
-              <Ionicons name="chevron-down" size={16} color="#64748b" />
-            </TouchableOpacity>
-
-            {/* Time Slot */}
-            <Text style={styles.inputLabel}>
-              Time Slot: <Text style={{ color: "#ef4444" }}>*</Text>
-            </Text>
-            <View style={styles.slotWrap}>
-              {TIME_SLOTS.map((slot) => (
-                <TouchableOpacity
-                  key={slot}
-                  style={[
-                    styles.slotChip,
-                    bookSlot === slot && styles.slotChipActive,
-                  ]}
-                  onPress={() => setBookSlot(slot)}
-                >
-                  <Text
-                    style={[
-                      styles.slotChipText,
-                      bookSlot === slot && styles.slotChipTextActive,
-                    ]}
-                  >
-                    {slot}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Mode */}
-            <Text style={styles.inputLabel}>Consultation Mode:</Text>
             <View style={{ flexDirection: "row", gap: 10, marginBottom: 12 }}>
               <TouchableOpacity
                 style={[
                   styles.modeBtn,
                   bookMode === "In-Clinic" && styles.modeBtnActive,
                 ]}
-                onPress={() => setBookMode("In-Clinic")}
+                onPress={() => {
+                  setBookMode("In-Clinic");
+                  setBookSlot("");
+                }}
               >
                 <Ionicons
                   name="business"
@@ -1439,7 +1885,10 @@ export default function TelecallerPortalScreen() {
                   styles.modeBtn,
                   bookMode === "Online" && styles.modeBtnActive,
                 ]}
-                onPress={() => setBookMode("Online")}
+                onPress={() => {
+                  setBookMode("Online");
+                  setBookSlot("");
+                }}
               >
                 <Ionicons
                   name="videocam"
@@ -1452,38 +1901,279 @@ export default function TelecallerPortalScreen() {
                     bookMode === "Online" && styles.modeBtnTextActive,
                   ]}
                 >
-                  Teleconsultation
+                  Online / Teleconsult
                 </Text>
               </TouchableOpacity>
             </View>
 
-            {/* Patient Source */}
+            {/* Hospital Branch Dropdown */}
+            {bookMode === "In-Clinic" && (
+              <View style={{ marginBottom: 12 }}>
+                <Text style={styles.inputLabel}>
+                  Hospital Branch: <Text style={{ color: "#ef4444" }}>*</Text>
+                </Text>
+                <TouchableOpacity
+                  style={styles.dropdownTrigger}
+                  onPress={() => {
+                    setIsBookBranchOpen((prev) => !prev);
+                    setIsBookDoctorOpen(false);
+                    setIsBookSourceOpen(false);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                    <Ionicons name="business-outline" size={16} color="#0284c7" />
+                    <Text style={styles.dropdownTriggerText} numberOfLines={1}>
+                      {bookBranch || "Select Branch"}
+                    </Text>
+                  </View>
+                  <Ionicons name={isBookBranchOpen ? "chevron-up" : "chevron-down"} size={16} color="#64748b" />
+                </TouchableOpacity>
+                {isBookBranchOpen && (
+                  <View style={styles.dropdownMenu}>
+                    {bookingBranches.map((b) => {
+                      const active = bookBranch === b;
+                      return (
+                        <TouchableOpacity
+                          key={b}
+                          style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
+                          onPress={() => {
+                            setBookBranch(b);
+                            setBookSlot("");
+                            setIsBookBranchOpen(false);
+                          }}
+                        >
+                          <Text style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
+                            {b}
+                          </Text>
+                          {active && <Ionicons name="checkmark" size={15} color="#0284c7" />}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Appointment Date with Interactive Calendar Picker */}
             <Text style={styles.inputLabel}>
-              Patient Source:{bookFollowUpId ? " (Locked — Existing Patient)" : ""}
+              Appointment Date: <Text style={{ color: "#ef4444" }}>*</Text>
+            </Text>
+            <TouchableOpacity
+              onPress={() => openCalendar("book")}
+              style={styles.dateSelectorBtn}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="calendar-outline" size={18} color="#0284c7" />
+              <Text style={styles.dateSelectorBtnText}>
+                {bookDate || "Select Appointment Date"}
+              </Text>
+              <Ionicons name="chevron-down" size={16} color="#64748b" />
+            </TouchableOpacity>
+
+            {/* Doctor Dropdown (Live Availability) */}
+            <View style={{ marginBottom: 12 }}>
+              <Text style={styles.inputLabel}>
+                Select Doctor: <Text style={{ color: "#ef4444" }}>*</Text>
+              </Text>
+              {loadingBookingDoctors ? (
+                <View style={[styles.dropdownTrigger, { justifyContent: "flex-start", gap: 8 }]}>
+                  <ActivityIndicator size="small" color="#0284c7" />
+                  <Text style={{ fontSize: 12, color: "#64748b", fontWeight: "600" }}>
+                    Checking doctor availability...
+                  </Text>
+                </View>
+              ) : bookingAvailableDoctors.length === 0 ? (
+                <View style={[styles.dropdownTrigger, { backgroundColor: "#fef2f2", borderColor: "#fecaca" }]}>
+                  <Text style={{ fontSize: 12, color: "#b91c1c", fontWeight: "700" }}>
+                    {bookMode === "Online"
+                      ? "No online doctors available"
+                      : `No doctors scheduled at ${(bookBranch || "Branch").replace(" Branch", "")} on ${getDayOfWeekAbbr(bookDate)}`}
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  <TouchableOpacity
+                    style={styles.dropdownTrigger}
+                    onPress={() => {
+                      setIsBookDoctorOpen((prev) => !prev);
+                      setIsBookBranchOpen(false);
+                      setIsBookSourceOpen(false);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                      <Ionicons name="medkit-outline" size={16} color="#0284c7" />
+                      <Text style={styles.dropdownTriggerText} numberOfLines={1}>
+                        {bookDoctor || "Select Available Doctor"}
+                      </Text>
+                    </View>
+                    <Ionicons name={isBookDoctorOpen ? "chevron-up" : "chevron-down"} size={16} color="#64748b" />
+                  </TouchableOpacity>
+                  {isBookDoctorOpen && (
+                    <View style={styles.dropdownMenu}>
+                      {bookingAvailableDoctors.map((doc: any) => {
+                        const docId = doc.doctorId || doc.id;
+                        const active = bookDoctorId === docId || bookDoctor === doc.name;
+                        return (
+                          <TouchableOpacity
+                            key={docId || doc.name}
+                            style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
+                            onPress={() => {
+                              setBookDoctorId(docId);
+                              setBookDoctor(doc.name);
+                              setBookSlot("");
+                              setIsBookDoctorOpen(false);
+                            }}
+                          >
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
+                                {doc.name}
+                              </Text>
+                              {!!doc.specialty && (
+                                <Text style={{ fontSize: 10, color: "#64748b" }}>{doc.specialty}</Text>
+                              )}
+                            </View>
+                            {active && <Ionicons name="checkmark" size={15} color="#0284c7" />}
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+                </>
+              )}
+            </View>
+
+            {/* Time Slot (Analog Clock for Online, 30-min Live Availability Grid for In-Clinic) */}
+            {bookMode === "Online" ? (
+              <View style={{ marginBottom: 12 }}>
+                <AnalogClockPicker
+                  value={bookSlot}
+                  onChange={setBookSlot}
+                  doctorName={bookDoctor}
+                />
+              </View>
+            ) : (
+              <View style={{ marginBottom: 12 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                  <Text style={styles.inputLabel}>
+                    Time Slot (30-min intervals): <Text style={{ color: "#ef4444" }}>*</Text>
+                  </Text>
+                  {!!bookSlot && (
+                    <Text style={{ fontSize: 11, fontWeight: "800", color: "#0284c7" }}>
+                      Selected: {bookSlot}
+                    </Text>
+                  )}
+                </View>
+
+                {bookingSlotSessions.length === 0 ? (
+                  <View style={[styles.dropdownTrigger, { backgroundColor: "#fffbeb", borderColor: "#fde68a" }]}>
+                    <Text style={{ fontSize: 11.5, color: "#92400e", fontWeight: "600" }}>
+                      {bookingAvailableDoctors.length === 0
+                        ? "No doctors available on this date."
+                        : "Select a doctor above to view 30-min consultation slots."}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={{ gap: 10 }}>
+                    {bookingSlotSessions.map((session: any, sIdx: number) => (
+                      <View key={sIdx} style={{ backgroundColor: "#f8fafc", padding: 10, borderRadius: 10, borderWidth: 1, borderColor: "#e2e8f0" }}>
+                        <Text style={{ fontSize: 10, fontWeight: "800", color: "#475569", marginBottom: 6, textTransform: "uppercase" }}>
+                          {session.sessionName}
+                        </Text>
+                        <View style={styles.slotWrap}>
+                          {session.slots.map((slot: any) => {
+                            const isSelected = bookSlot === slot.time;
+                            const disabled = slot.isFull;
+                            return (
+                              <TouchableOpacity
+                                key={slot.time}
+                                disabled={disabled}
+                                style={[
+                                  styles.slotChip,
+                                  isSelected && styles.slotChipActive,
+                                  disabled && { backgroundColor: "#e2e8f0", borderColor: "#cbd5e1", opacity: 0.55 },
+                                ]}
+                                onPress={() => setBookSlot(slot.time)}
+                              >
+                                <Text
+                                  style={[
+                                    styles.slotChipText,
+                                    isSelected && styles.slotChipTextActive,
+                                    disabled && { color: "#94a3b8" },
+                                  ]}
+                                >
+                                  {slot.time}
+                                </Text>
+                                <Text
+                                  style={{
+                                    fontSize: 8.5,
+                                    fontWeight: "700",
+                                    color: isSelected ? "#e0f2fe" : slot.isNoShow ? "#dc2626" : slot.isPast ? "#94a3b8" : slot.isFull ? "#d97706" : "#64748b",
+                                    textAlign: "center",
+                                  }}
+                                >
+                                  {slot.isNoShow ? "No-Show" : slot.isPast ? "Passed" : slot.isFull ? "Full" : `${slot.bookedCount}/3`}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Patient Source Dropdown */}
+            <Text style={styles.inputLabel}>
+              Patient Source:{bookFollowUpId ? " (Locked — Existing Patient)" : " *"}
             </Text>
             {bookFollowUpId ? (
-              <View style={[styles.textInput, { backgroundColor: "#f1f5f9", justifyContent: "center" }]}>
+              <View style={[styles.textInput, { backgroundColor: "#f1f5f9", justifyContent: "center", marginBottom: 12 }]}>
                 <Text style={{ fontSize: 13, fontWeight: "700", color: "#64748b" }}>Old Patient (Locked)</Text>
               </View>
             ) : (
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  {["Old Patient", "Referral", "Google", "Youtube", "Walk-in", "Practo", "Facebook", "Instagram", "Other"].map((src) => {
-                    const active = bookSource === src;
-                    return (
-                      <TouchableOpacity
-                        key={src}
-                        style={[styles.slotChip, active && styles.slotChipActive]}
-                        onPress={() => setBookSource(src)}
-                      >
-                        <Text style={[styles.slotChipText, active && styles.slotChipTextActive]}>
-                          {src}
-                        </Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </ScrollView>
+              <View style={{ marginBottom: 12 }}>
+                <TouchableOpacity
+                  style={styles.dropdownTrigger}
+                  onPress={() => {
+                    setIsBookSourceOpen((prev) => !prev);
+                    setIsBookBranchOpen(false);
+                    setIsBookDoctorOpen(false);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                    <Ionicons name="megaphone-outline" size={16} color="#0284c7" />
+                    <Text style={styles.dropdownTriggerText}>{bookSource || "Select Source"}</Text>
+                  </View>
+                  <Ionicons name={isBookSourceOpen ? "chevron-up" : "chevron-down"} size={16} color="#64748b" />
+                </TouchableOpacity>
+                {isBookSourceOpen && (
+                  <View style={styles.dropdownMenu}>
+                    {BOOKING_SOURCES.map((src) => {
+                      const active = bookSource === src;
+                      return (
+                        <TouchableOpacity
+                          key={src}
+                          style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
+                          onPress={() => {
+                            setBookSource(src);
+                            setIsBookSourceOpen(false);
+                          }}
+                        >
+                          <Text style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
+                            {src}
+                          </Text>
+                          {active && <Ionicons name="checkmark" size={15} color="#0284c7" />}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
             )}
 
             {/* Notes */}
@@ -2217,6 +2907,38 @@ const styles = StyleSheet.create({
   slotChipActive: { backgroundColor: "#0284c7", borderColor: "#0284c7" },
   slotChipText: { fontSize: 10.5, fontWeight: "700", color: "#475569" },
   slotChipTextActive: { color: "#ffffff" },
+  dropdownTrigger: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  dropdownTriggerText: { fontSize: 13, fontWeight: "700", color: "#0f172a" },
+  dropdownMenu: {
+    marginTop: 6,
+    backgroundColor: "#ffffff",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 10,
+    overflow: "hidden",
+  },
+  dropdownOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+  },
+  dropdownOptionActive: { backgroundColor: "#f0f9ff" },
+  dropdownOptionText: { fontSize: 12.5, fontWeight: "600", color: "#334155" },
+  dropdownOptionTextActive: { fontWeight: "800", color: "#0284c7" },
   modeBtn: {
     flex: 1,
     flexDirection: "row",

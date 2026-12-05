@@ -1422,6 +1422,11 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
     const calculatedPreviousDue = includePreviousDue ? Number(previousPendingBalance) || 0 : 0;
     const effectiveMode = overrideMode || paymentMode;
 
+    if (effectiveMode === "Free" && effectivePaidToday > 0) {
+      alert("Free payment option can only be used when the payable amount is ₹0.");
+      return;
+    }
+
     if (effectiveMode === "Split") {
       const activeCash = optedSplitModes.includes("cash") ? (splitCash || 0) : 0;
       const activeCounterUpi = optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0;
@@ -3115,33 +3120,40 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                       SELECT PAYMENT METHOD
                     </div>
 
-                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                       {[
                         { id: "Counter UPI", label: "Counter UPI", icon: Smartphone },
                         { id: "UPI / QR Code", label: "UPI QR", icon: QrCode },
                         { id: "Cash", label: "Cash", icon: Banknote },
                         { id: "Card", label: "Card / POS", icon: CreditCard },
                         { id: "Split", label: "Split", icon: Layers },
+                        { id: "Free", label: "Free (₹0)", icon: CheckCircle2 },
                       ].map((m) => {
                         const Icon = m.icon;
                         const active = paymentMode === m.id;
+                        const isFreeDisabled = m.id === "Free" && multiPayGrandTotal > 0;
                         return (
                           <button
                             key={m.id}
                             type="button"
+                            disabled={isFreeDisabled}
                             onClick={() => {
+                              if (isFreeDisabled) return;
                               setPaymentMode(m.id);
                               if (m.id === "UPI / QR Code") {
                                 setRazorpayQRAmount(multiPayGrandTotal);
                                 setIsRazorpayQROpen(true);
                               }
                             }}
-                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${active
-                                ? "border-sky-600 bg-sky-50 text-sky-800 shadow-xs ring-2 ring-sky-500"
-                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition ${
+                              isFreeDisabled
+                                ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-50"
+                                : active
+                                ? "border-sky-600 bg-sky-50 text-sky-800 shadow-xs ring-2 ring-sky-500 cursor-pointer"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
                               }`}
                           >
-                            <Icon size={17} className={active ? "text-sky-600" : "text-slate-400"} />
+                            <Icon size={17} className={isFreeDisabled ? "text-slate-300" : active ? "text-sky-600" : "text-slate-400"} />
                             <span>{m.label}</span>
                           </button>
                         );
@@ -3963,22 +3975,26 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                       </label>
                       <span className="text-[11px] font-bold text-rose-500">* (Mandatory)</span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
                       {[
                         { id: "Counter UPI", label: "Counter UPI", icon: Smartphone },
                         { id: "UPI / QR Code", label: "UPI / QR Code", icon: QrCode },
                         { id: "Cash", label: "Cash", icon: Banknote },
                         { id: "Card", label: "Card / POS", icon: CreditCard },
                         { id: "Split", label: "Split", icon: Layers },
+                        { id: "Free", label: "Free (₹0)", icon: CheckCircle2 },
                         { id: "Send Pay to app", label: "Send Pay to app", icon: ArrowRight },
                       ].map((mode) => {
                         const Icon = mode.icon;
                         const active = paymentMode === mode.id;
+                        const isFreeDisabled = mode.id === "Free" && effectivePaidToday > 0;
                         return (
                           <button
                             key={mode.id}
                             type="button"
+                            disabled={isFreeDisabled}
                             onClick={() => {
+                              if (isFreeDisabled) return;
                               setPaymentMode(mode.id);
                               if (mode.id === "UPI / QR Code") {
                                 setRazorpayQRAmount(effectivePaidToday);
@@ -3993,12 +4009,15 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                 }
                               }
                             }}
-                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition cursor-pointer ${active
-                              ? "border-sky-600 bg-sky-50 text-sky-800 shadow-xs ring-2 ring-sky-500"
-                              : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition ${
+                              isFreeDisabled
+                                ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-50"
+                                : active
+                                ? "border-sky-600 bg-sky-50 text-sky-800 shadow-xs ring-2 ring-sky-500 cursor-pointer"
+                                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
                               }`}
                           >
-                            <Icon size={17} className={active ? "text-sky-600" : "text-slate-400"} />
+                            <Icon size={17} className={isFreeDisabled ? "text-slate-300" : active ? "text-sky-600" : "text-slate-400"} />
                             <span>{mode.label}</span>
                           </button>
                         );

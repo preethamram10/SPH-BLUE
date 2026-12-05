@@ -49,6 +49,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
   const [isVerifying, setIsVerifying] = useState(false);
   const [isPaid, setIsPaid] = useState(false);
   const [paidInfo, setPaidInfo] = useState<any>(null);
+  const [paidAppt, setPaidAppt] = useState<any>(null);
   const [copied, setCopied] = useState(false);
   const [secondsRemaining, setSecondsRemaining] = useState(900); // 15 mins
 
@@ -64,6 +65,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
     setError(null);
     setIsPaid(false);
     setPaidInfo(null);
+    setPaidAppt(null);
     setSecondsRemaining(900);
 
     const initQR = async () => {
@@ -131,11 +133,12 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
         if (data.success && data.isPaid) {
           setIsPaid(true);
           setPaidInfo(data.payment);
+          setPaidAppt(data.appointment);
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           setTimeout(() => {
             onPaymentSuccess(data.appointment);
             onClose();
-          }, 1800);
+          }, 2500);
         }
       } catch (err) {
         // Silent poll error
@@ -186,10 +189,11 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
       if (data.success && data.isPaid) {
         setIsPaid(true);
         setPaidInfo(data.payment);
+        setPaidAppt(data.appointment);
         setTimeout(() => {
           onPaymentSuccess(data.appointment);
           onClose();
-        }, 1500);
+        }, 2500);
       } else {
         alert(
           "Payment not detected yet in Razorpay. Please wait a few seconds after the patient completes payment and tap 'Verify Status' again."
@@ -258,6 +262,53 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
         </div>
 
         {/* Content Body */}
+        {isPaid ? (
+          <div className="p-6 flex flex-col items-center space-y-4 text-center animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-20 h-20 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shadow-md border-4 border-emerald-200">
+              <CheckCircle2 className="w-12 h-12 stroke-[2.5]" />
+            </div>
+            <div>
+              <h4 className="text-lg font-black text-emerald-900">Transaction Complete!</h4>
+              <p className="text-xs font-semibold text-emerald-700 mt-0.5">
+                Payment acknowledged by Razorpay &amp; Appointment Completed
+              </p>
+            </div>
+
+            <div className="w-full rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2 text-left text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 font-semibold">Amount Paid</span>
+                <span className="text-base font-black text-emerald-900">₹{amount.toLocaleString()}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 font-semibold">Patient</span>
+                <span className="font-bold text-slate-900">{patientName}</span>
+              </div>
+              {paidInfo?.id && (
+                <div className="flex items-center justify-between">
+                  <span className="text-slate-500 font-semibold">Razorpay Payment ID</span>
+                  <span className="font-mono font-bold text-slate-700 text-[11px]">{paidInfo.id}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between pt-1 border-t border-emerald-200/70">
+                <span className="text-slate-500 font-semibold">Appointment Status</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                  COMPLETED ✓
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onPaymentSuccess(paidAppt);
+                onClose();
+              }}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-sm transition cursor-pointer"
+            >
+              View Invoice Receipt →
+            </button>
+          </div>
+        ) : (
         <div className="p-5 flex flex-col items-center space-y-4 text-center">
           {/* Amount Badge */}
           <div className="bg-emerald-50 border border-emerald-200 rounded-2xl px-5 py-2.5 w-full">
@@ -376,6 +427,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

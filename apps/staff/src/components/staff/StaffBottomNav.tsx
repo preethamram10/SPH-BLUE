@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Platform } from "react-native
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
-export type StaffTabType = "attendance" | "payroll" | "leaves";
+export type StaffTabType = "attendance" | "work_report" | "payroll" | "leaves";
 
 interface StaffBottomNavProps {
   activeTab: StaffTabType;
@@ -46,7 +46,28 @@ export const StaffBottomNav: React.FC<StaffBottomNavProps> = ({
         </Text>
       </TouchableOpacity>
 
-      {/* 2. Payroll */}
+      {/* 2. Work Report */}
+      <TouchableOpacity
+        style={styles.tabItem}
+        onPress={() => onTabChange("work_report")}
+        activeOpacity={0.7}
+      >
+        <Ionicons
+          name={activeTab === "work_report" ? "document-text" : "document-text-outline"}
+          size={22}
+          color={activeTab === "work_report" ? "#0284c7" : "#64748b"}
+        />
+        <Text
+          style={[
+            styles.tabLabel,
+            activeTab === "work_report" ? styles.tabLabelActive : styles.tabLabelInactive,
+          ]}
+        >
+          Work Report
+        </Text>
+      </TouchableOpacity>
+
+      {/* 3. Payroll */}
       <TouchableOpacity
         style={styles.tabItem}
         onPress={() => onTabChange("payroll")}

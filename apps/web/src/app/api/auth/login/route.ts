@@ -50,7 +50,7 @@ export async function POST(request: Request) {
           OR: [{ phone: { contains: clean10 } }, { email: identifier }],
         },
       });
-    } catch {}
+    } catch { }
 
     const isDoctor =
       !!matchedSchedule ||
@@ -167,8 +167,8 @@ export async function POST(request: Request) {
         "Doctor";
       const docName =
         rawDocName.toLowerCase().includes("vaidya") ||
-        rawDocName.toLowerCase().includes("prasanth") ||
-        rawDocName.toLowerCase().includes("prashant")
+          rawDocName.toLowerCase().includes("Prashant") ||
+          rawDocName.toLowerCase().includes("prashant")
           ? "Dr. Prashant K Vaidya"
           : rawDocName;
       const docId =

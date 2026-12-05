@@ -29,7 +29,7 @@ import { resolvePrescriptionImageUrl } from "../patient-file/PatientFileView";
 
 const mobilePaymentDraftCache = new Map<string, any>();
 
-export type PaymentMethod = "Cash" | "Counter UPI" | "UPI / QR Code" | "Card" | "Split" | "Send Pay to app";
+export type PaymentMethod = "Cash" | "Counter UPI" | "UPI / QR Code" | "Card" | "Split" | "Free" | "Send Pay to app";
 
 export const MEDICINE_TYPE_OPTIONS = [
   "Pills",
@@ -257,7 +257,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
   const [activeTypeMedId, setActiveTypeMedId] = useState<string | null>(null);
 
   // View state: 'collect_fee' vs 'invoice_receipt'
-  const [currentView, setCurrentView] = useState<"collect_fee" | "invoice_receipt">("collect_fee");
+  const [currentView, setCurrentView] = useState<"collect_fee" | "transaction_success" | "invoice_receipt">("collect_fee");
   const [completedInvoice, setCompletedInvoice] = useState<any>(appointment);
 
   // --- FAMILY MULTI-PAY STATE & DETECTION ---
@@ -1420,6 +1420,11 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       return;
     }
 
+    if (selectedMethod === "Free" && effectivePaidToday > 0) {
+      Alert.alert("Free Not Allowed", "Free payment option can only be used when the payable amount is ₹0.");
+      return;
+    }
+
     if (selectedMethod === "Split") {
       const activeCash = optedSplitModes.includes("cash") ? (splitCash || 0) : 0;
       const activeCounterUpi = optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0;
@@ -1476,7 +1481,9 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                   ? "CARD"
                   : method === "Split"
                     ? "SPLIT"
-                    : "SEND_TO_APP",
+                    : method === "Free"
+                      ? "FREE"
+                      : "SEND_TO_APP",
         paymentMode: method,
         preConsultationPayment: isPreConsultOnline,
         status: isPreConsultOnline ? (appointment?.status || "CONFIRMED") : "COMPLETED",
@@ -1647,7 +1654,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             medicinesList: medsToSend,
           };
           setCompletedInvoice(updated);
-          setCurrentView("invoice_receipt");
+          setCurrentView("transaction_success");
           onPaymentSuccess(updated);
         } catch (finalizeErr: any) {
           Alert.alert("Finalize Error", finalizeErr.message || "Failed to save payment record.");
@@ -1999,7 +2006,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             medicinesList: medsToSend,
           };
           setCompletedInvoice(updated);
-          setCurrentView("invoice_receipt");
+          setCurrentView("transaction_success");
           onPaymentSuccess(updated);
         }
       } catch {
@@ -2324,7 +2331,64 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
           style={{ flex: 1 }}
         >
           <View style={styles.container}>
-            {currentView === "invoice_receipt" ? (
+            {currentView === "transaction_success" ? (
+              <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, backgroundColor: "#ffffff" }}>
+                <View style={{ width: 84, height: 84, borderRadius: 42, backgroundColor: "#dcfce7", borderWidth: 3, borderColor: "#86efac", alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
+                  <Ionicons name="checkmark-circle" size={56} color="#16a34a" />
+                </View>
+                <Text style={{ fontSize: 22, fontWeight: "900", color: "#064e3b", textAlign: "center" }}>
+                  Transaction Complete!
+                </Text>
+                <Text style={{ fontSize: 13, fontWeight: "600", color: "#15803d", textAlign: "center", marginTop: 4, marginBottom: 20 }}>
+                  Payment acknowledged by Razorpay &amp; Appointment Completed
+                </Text>
+
+                <View style={{ width: "100%", backgroundColor: "#f0fdf4", borderRadius: 16, borderWidth: 1, borderColor: "#bbf7d0", padding: 16, gap: 10, marginBottom: 24 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: "600", color: "#64748b" }}>Amount Paid</Text>
+                    <Text style={{ fontSize: 18, fontWeight: "900", color: "#065f46" }}>
+                      ₹{Number(completedInvoice?.totalPaid ?? effectivePaidToday).toLocaleString()}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: "600", color: "#64748b" }}>Patient</Text>
+                    <Text style={{ fontSize: 13, fontWeight: "800", color: "#0f172a" }}>
+                      {completedInvoice?.patientName || appointment.patientName}
+                    </Text>
+                  </View>
+                  {!!(upiPaymentId || completedInvoice?.razorpayPaymentId) && (
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "600", color: "#64748b" }}>Razorpay ID</Text>
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#334155" }}>
+                        {upiPaymentId || completedInvoice?.razorpayPaymentId}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingTop: 8, borderTopWidth: 1, borderTopColor: "#dcfce7" }}>
+                    <Text style={{ fontSize: 12.5, fontWeight: "600", color: "#64748b" }}>Appointment Status</Text>
+                    <View style={{ backgroundColor: "#16a34a", paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: "900", color: "#ffffff" }}>COMPLETED ✓</Text>
+                    </View>
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  style={{ width: "100%", backgroundColor: "#16a34a", paddingVertical: 14, borderRadius: 12, alignItems: "center", marginBottom: 10 }}
+                  onPress={() => setCurrentView("invoice_receipt")}
+                  activeOpacity={0.85}
+                >
+                  <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: "900" }}>View Invoice Receipt →</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ width: "100%", backgroundColor: "#f1f5f9", paddingVertical: 12, borderRadius: 12, alignItems: "center" }}
+                  onPress={onClose}
+                  activeOpacity={0.8}
+                >
+                  <Text style={{ color: "#334155", fontSize: 13, fontWeight: "800" }}>Done &amp; Close</Text>
+                </TouchableOpacity>
+              </View>
+            ) : currentView === "invoice_receipt" ? (
               <View style={{ flex: 1 }}>
                 {/* TOP ACTION TOOLBAR */}
                 <View style={styles.receiptTopBar}>
@@ -3347,25 +3411,31 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                       <View style={styles.multiPayMethodSection}>
                         <Text style={styles.multiPayMethodSectionTitle}>SELECT PAYMENT METHOD</Text>
                         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                          {(["Counter UPI", "Cash", "Card", "UPI / QR Code", "Split"] as PaymentMethod[]).map((m) => {
+                          {(["Counter UPI", "Cash", "Card", "UPI / QR Code", "Split", "Free"] as PaymentMethod[]).map((m) => {
                             const isAct = selectedMethod === m;
+                            const isFreeDisabled = m === "Free" && multiPayGrandTotal > 0;
                             return (
                               <TouchableOpacity
                                 key={m}
+                                disabled={isFreeDisabled}
                                 style={[
                                   styles.multiPayMethodChip,
                                   isAct && styles.multiPayMethodChipActive,
+                                  isFreeDisabled && { opacity: 0.45, backgroundColor: "#f1f5f9" },
                                 ]}
-                                onPress={() => setSelectedMethod(m)}
+                                onPress={() => {
+                                  if (!isFreeDisabled) setSelectedMethod(m);
+                                }}
                                 activeOpacity={0.8}
                               >
                                 <Text
                                   style={[
                                     styles.multiPayMethodChipText,
                                     isAct && styles.multiPayMethodChipTextActive,
+                                    isFreeDisabled && { color: "#94a3b8" },
                                   ]}
                                 >
-                                  {m}
+                                  {m === "Free" ? "Free (₹0)" : m}
                                 </Text>
                               </TouchableOpacity>
                             );
@@ -4230,15 +4300,24 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                               "Cash",
                               "Card",
                               "Split",
+                              "Free",
                               "Send Pay to app",
                             ] as PaymentMethod[]
                           ).map((method) => {
                             const isMethodSelected = selectedMethod === method;
+                            const payableAmt = isPayLater ? effectivePaidToday : totalAmountDue;
+                            const isFreeDisabled = method === "Free" && payableAmt > 0;
                             return (
                               <TouchableOpacity
                                 key={method}
-                                style={[styles.methodBtn, isMethodSelected && styles.methodBtnSelected]}
+                                disabled={isFreeDisabled}
+                                style={[
+                                  styles.methodBtn,
+                                  isMethodSelected && styles.methodBtnSelected,
+                                  isFreeDisabled && { opacity: 0.45, backgroundColor: "#f1f5f9" },
+                                ]}
                                 onPress={() => {
+                                  if (isFreeDisabled) return;
                                   setSelectedMethod(method);
                                   const targetToPay = isPayLater ? effectivePaidToday : totalAmountDue;
                                   if (method === "Split" && splitUpi === 0 && splitCash === 0 && splitCard === 0) {
@@ -4250,8 +4329,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                 }}
                                 activeOpacity={0.7}
                               >
-                                <Text style={[styles.methodBtnText, isMethodSelected && styles.methodBtnTextSelected]}>
-                                  {method}
+                                <Text style={[styles.methodBtnText, isMethodSelected && styles.methodBtnTextSelected, isFreeDisabled && { color: "#94a3b8" }]}>
+                                  {method === "Free" ? "Free (₹0)" : method}
                                 </Text>
                               </TouchableOpacity>
                             );

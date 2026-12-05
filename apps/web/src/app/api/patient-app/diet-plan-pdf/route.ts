@@ -6,7 +6,17 @@ export const dynamic = "force-dynamic";
 
 function escPdf(str: string): string {
   return String(str || "")
-    .replace(/[^\x20-\x7E]/g, " ")
+    .replace(/₹/g, "Rs. ")
+    .replace(/•/g, "- ")
+    .replace(/✖/g, "[Avoid] ")
+    .replace(/⭐/g, "* ")
+    .replace(/✓/g, "[OK]")
+    .replace(/[–—]/g, "-")
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/²/g, "^2")
+    .replace(/→/g, "->")
+    .replace(/[^\x20-\x7E]/g, "")
     .replace(/\\/g, "\\\\")
     .replace(/\(/g, "\\(")
     .replace(/\)/g, "\\)");

@@ -28,6 +28,7 @@ import { getBranchPhone } from "../../utils/branchPhone";
 import { API_BASE_URL } from "../../config/api";
 import { useNetwork } from "../../context/NetworkContext";
 import { AppointmentPaymentModal } from "../../components/payment/AppointmentPaymentModal";
+import { NotificationBellButton } from "../../components/NotificationBellButton";
 import { AppointmentCard } from "../../components/reception/AppointmentCard";
 import {
   useAppointmentsSummary,
@@ -1494,10 +1495,7 @@ export default function ReceptionDashboard() {
 
         {/* Right Action Icons: Notification Bell & Logout */}
         <View style={styles.topBarRight}>
-          <TouchableOpacity style={styles.bellButton} activeOpacity={0.7}>
-            <Ionicons name="notifications-outline" size={20} color="#0f172a" />
-            <View style={styles.bellDot} />
-          </TouchableOpacity>
+          <NotificationBellButton role="RECEPTION" branch={branchShortName} />
 
           <TouchableOpacity
             style={styles.headerLogoutBtn}

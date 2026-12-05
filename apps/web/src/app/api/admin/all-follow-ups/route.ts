@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appointmentService, branchService, registrationSequenceService, matchPatientProfile } from "@spiritualhomeo/database";
+import { appointmentService, branchService, registrationSequenceService, matchPatientProfile, normalizeBranchName } from "@spiritualhomeo/database";
 
 export const dynamic = "force-dynamic";
 
@@ -68,18 +68,19 @@ export async function GET(req: NextRequest) {
       if (b.name) branchSet.add(b.name);
     });
 
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth(); // 0-indexed (e.g. 10 for November)
+    const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const currentYear = nowIst.getUTCFullYear();
+    const currentMonth = nowIst.getUTCMonth(); // 0-indexed in IST
+    const currentDay = nowIst.getUTCDate();
     const nextMonth = (currentMonth + 1) % 12;
     const nextMonthYear = currentMonth === 11 ? currentYear + 1 : currentYear;
 
-    const todayDDMMYYYY = `${String(now.getDate()).padStart(2, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${currentYear}`;
-    const todayTime = new Date(currentYear, currentMonth, now.getDate()).getTime();
+    const todayDDMMYYYY = `${String(currentDay).padStart(2, "0")}-${String(currentMonth + 1).padStart(2, "0")}-${currentYear}`;
+    const todayTime = new Date(currentYear, currentMonth, currentDay).getTime();
 
-    const tomorrow = new Date(now.getTime() + 86400000);
-    const tomorrowDDMMYYYY = `${String(tomorrow.getDate()).padStart(2, "0")}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${tomorrow.getFullYear()}`;
-    const tomorrowTime = new Date(tomorrow.getFullYear(), tomorrow.getMonth(), tomorrow.getDate()).getTime();
+    const tomorrowIst = new Date(nowIst.getTime() + 86400000);
+    const tomorrowDDMMYYYY = `${String(tomorrowIst.getUTCDate()).padStart(2, "0")}-${String(tomorrowIst.getUTCMonth() + 1).padStart(2, "0")}-${tomorrowIst.getUTCFullYear()}`;
+    const tomorrowTime = new Date(tomorrowIst.getUTCFullYear(), tomorrowIst.getUTCMonth(), tomorrowIst.getUTCDate()).getTime();
 
     // PERFORMANCE INDEX: Build O(1) patient lookup buckets by phone & regId
     // This turns a 200,000,000 quadratic iteration server-freeze into an instant O(N) lookup!
@@ -164,19 +165,23 @@ export async function GET(req: NextRequest) {
           return false;
         }
 
-        // If there is ANY newer appointment for this patient,
+        // If there is ANY newer appointment for this patient (by appointmentDate first, createdAt only as same-day tiebreaker),
         // then this older appointment's follow-up was already attended and superseded!
         const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
         const aApptTime = a.appointmentDate ? parseDDMMYYYYToTime(a.appointmentDate) : 0;
-        const aTime = aCreated || aApptTime;
 
         const hasNewerAppointment = siblingAppts.some((other) => {
           if (other.isDeleted || other.status === "CANCELLED") return false;
           if (!matchPatientProfile(a, other)) return false;
           const otherCreated = other.createdAt ? new Date(other.createdAt).getTime() : 0;
           const otherApptTime = other.appointmentDate ? parseDDMMYYYYToTime(other.appointmentDate) : 0;
-          const otherTime = otherCreated || otherApptTime;
-          return otherTime > aTime;
+          if (aApptTime > 0 && otherApptTime > 0) {
+            if (otherApptTime !== aApptTime) {
+              return otherApptTime > aApptTime;
+            }
+            return otherCreated > aCreated;
+          }
+          return (otherCreated || otherApptTime) > (aCreated || aApptTime);
         });
         if (hasNewerAppointment) {
           return false;
@@ -185,19 +190,9 @@ export async function GET(req: NextRequest) {
         return true;
       })
       .map((a, idx) => {
-        const normA = (a.branch || "")
-          .toLowerCase()
-          .replace(/spiritual\s*homeopathy/gi, "")
-          .replace(/\bbranch\b/gi, "")
-          .replace(/[^a-z0-9]/g, "")
-          .trim();
+        const normA = normalizeBranchName(a.branch || "");
         const matchedBranch = rawBranches.find((rb) => {
-          const normRb = (rb.name || "")
-            .toLowerCase()
-            .replace(/spiritual\s*homeopathy/gi, "")
-            .replace(/\bbranch\b/gi, "")
-            .replace(/[^a-z0-9]/g, "")
-            .trim();
+          const normRb = normalizeBranchName(rb.name || "");
           return (
             normRb === normA ||
             (normRb.length >= 3 &&
@@ -313,24 +308,10 @@ export async function GET(req: NextRequest) {
     // Branch filter first (scoped to branch if selected)
     let branchFollowUps = deduplicatedFollowUps;
     if (branchFilter && branchFilter !== "All Branches" && branchFilter !== "ALL") {
-      let bFilter = branchFilter;
-      if (bFilter.toLowerCase().includes("chandanagar nagar")) bFilter = "Chandanagar Branch";
-      let normFilter = bFilter
-        .toLowerCase()
-        .replace(/spiritual\s*homeopathy/gi, "")
-        .replace(/\bbranch\b/gi, "")
-        .replace(/[^a-z0-9]/g, "")
-        .trim();
-      if (normFilter.includes("chandanagar") || normFilter.includes("chanda")) normFilter = "chandanagar";
+      const normFilter = normalizeBranchName(branchFilter);
       branchFollowUps = branchFollowUps.filter((f) => {
-        let normF = f.branch
-          .toLowerCase()
-          .replace(/spiritual\s*homeopathy/gi, "")
-          .replace(/\bbranch\b/gi, "")
-          .replace(/[^a-z0-9]/g, "")
-          .trim();
-        if (normF.includes("chandanagar") || normF.includes("chanda")) normF = "chandanagar";
-        return normF === normFilter || f.branch.toLowerCase().includes(bFilter.toLowerCase());
+        const normF = normalizeBranchName(f.branch);
+        return normF === normFilter || f.branch.toLowerCase().includes(branchFilter.toLowerCase());
       });
     }
 

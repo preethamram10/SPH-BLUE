@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import {
   calculateBMI,
   generate30DayDietPlan,
   generate30DayDietSchedule,
+  parse30DayDietPlan,
   DayDietPlan,
   PatientMetrics,
 } from "./dietPlanData";
@@ -59,23 +60,44 @@ export function MobileDietPlanView({
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
 
-  const [dietFee, setDietFee] = useState<number>(initialDietFee || 0);
+  const [dietFee, setDietFee] = useState<number>(
+    typeof initialDietFee === "number" ? initialDietFee : initialDietPlan ? 500 : 0
+  );
   const [planText, setPlanText] = useState<string>(initialDietPlan || "");
   const [activeCategory, setActiveCategory] = useState<"all" | "digestive" | "deficiency" | "metabolic">("all");
-  const [viewMode, setViewMode] = useState<"table" | "raw">("table");
+  const [viewMode, setViewMode] = useState<"table" | "raw">(() =>
+    initialDietPlan && parse30DayDietPlan(initialDietPlan).length === 0 ? "raw" : "table"
+  );
   const [dayFilter, setDayFilter] = useState<"all" | "1-15" | "16-30">("all");
+
+  useEffect(() => {
+    if (initialDietPlan && !planText) {
+      setPlanText(initialDietPlan);
+      if (parse30DayDietPlan(initialDietPlan).length === 0) {
+        setViewMode("raw");
+      }
+    }
+  }, [initialDietPlan]);
+
+  useEffect(() => {
+    if (typeof initialDietFee === "number") {
+      setDietFee(initialDietFee);
+    }
+  }, [initialDietFee]);
 
   const bmiInfo = useMemo(() => {
     return calculateBMI(metrics.heightCm, metrics.weightKg);
   }, [metrics.heightCm, metrics.weightKg]);
 
+  const parsedSchedule = useMemo(() => parse30DayDietPlan(planText), [planText]);
   const daySchedule = useMemo<DayDietPlan[]>(() => {
+    if (parsedSchedule.length > 0) return parsedSchedule;
     return generate30DayDietSchedule(
       selectedConditions,
       metrics.age,
       bmiInfo.category
     );
-  }, [selectedConditions, metrics.age, bmiInfo.category]);
+  }, [parsedSchedule, selectedConditions, metrics.age, bmiInfo.category]);
 
   const displayedDays = useMemo(() => {
     if (dayFilter === "1-15") return daySchedule.filter((d) => d.day <= 15);

@@ -948,6 +948,40 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                         </div>
                       )}
 
+                      {/* Medicine Duration, Rx Text & Saved Diet Plan */}
+                      {(item.medicineDuration || (Array.isArray(item.medicinesList) && item.medicinesList.length > 0) || item.prescriptionText) && (
+                        <div className="bg-sky-50/60 rounded-xl p-3 border border-sky-100 text-xs space-y-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-black text-sky-900">Rx &amp; Medicine Details</span>
+                            {item.medicineDuration && (
+                              <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black border border-sky-200">
+                                Duration: {item.medicineDuration}
+                              </span>
+                            )}
+                          </div>
+                          {Array.isArray(item.medicinesList) && item.medicinesList.length > 0 && (
+                            <p className="text-slate-700 text-[11px]">
+                              {item.medicinesList.map((m: any) => typeof m === "string" ? m : `${m.name || m.medicineName || "Medicine"}${m.dosage ? ` (${m.dosage})` : ""}`).join(", ")}
+                            </p>
+                          )}
+                          {item.prescriptionText && (
+                            <p className="text-slate-600 text-[11px] whitespace-pre-wrap">{item.prescriptionText}</p>
+                          )}
+                        </div>
+                      )}
+
+                      {item.dietPlan && String(item.dietPlan).trim().length > 0 && (
+                        <details className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-200 text-xs">
+                          <summary className="cursor-pointer font-black text-emerald-900 flex items-center justify-between">
+                            <span>🥗 Saved Diet Plan ({item.dietPlanFee > 0 ? `₹${item.dietPlanFee}` : "Free"})</span>
+                            <span className="text-[11px] font-bold text-emerald-700 underline">View Diet Plan</span>
+                          </summary>
+                          <pre className="mt-2 p-2.5 rounded-lg bg-white border border-emerald-100 text-[11px] text-slate-700 whitespace-pre-wrap font-mono max-h-64 overflow-y-auto">
+                            {item.dietPlan}
+                          </pre>
+                        </details>
+                      )}
+
                       {/* Prescription Images in this Visit */}
                       {rxImages.length > 0 && (
                         <div className="border-t border-slate-100 pt-2.5">

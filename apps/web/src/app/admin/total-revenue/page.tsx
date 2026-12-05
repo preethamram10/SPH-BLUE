@@ -36,7 +36,7 @@ export interface TransactionRecord {
   packageFee: number;
   dietFee?: number;
   totalAmount: number;
-  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi";
+  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free";
   displayPaymentMethod?: string;
   splitDetails?: { cash?: number; upi?: number; card?: number; counterUpi?: number };
   consultationMode?: "In-Clinic" | "Online" | string;
@@ -496,6 +496,8 @@ export default function AdminTotalRevenuePage() {
             if (t.paymentMethod !== "card" && !disp.includes("card")) return false;
           } else if (revenueMethod === "split") {
             if (t.paymentMethod !== "split" && !disp.includes("split")) return false;
+          } else if (revenueMethod === "free") {
+            if (t.paymentMethod !== "free" && !disp.includes("free")) return false;
           }
         }
 
@@ -635,6 +637,8 @@ export default function AdminTotalRevenuePage() {
           cashTotal += Math.round(t.totalAmount / 2);
           counterUpiTotal += Math.round(t.totalAmount / 2);
         }
+      } else if (t.paymentMethod === "free" || disp.includes("free")) {
+        // Free (₹0) visits do not add to paid counter/cash/online totals
       } else {
         counterUpiTotal += t.totalAmount;
       }
@@ -1191,6 +1195,7 @@ export default function AdminTotalRevenuePage() {
                   <option value="cash">Cash</option>
                   <option value="card">Card</option>
                   <option value="split">Split Payment</option>
+                  <option value="free">Free (₹0)</option>
                 </select>
               </div>
 

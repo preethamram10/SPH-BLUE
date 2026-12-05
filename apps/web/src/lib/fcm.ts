@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
-import { fcmTokenService } from "@spiritualhomeo/database";
+import { fcmTokenService, notificationService } from "@spiritualhomeo/database";
 
 interface ServiceAccountCreds {
   project_id: string;
@@ -141,6 +141,18 @@ export interface SendFcmParams {
 
 export async function sendFcmNotification(params: SendFcmParams): Promise<{ sent: number; skipped?: boolean }> {
   try {
+    // Always record in-app notification (capped to latest 10 per viewer)
+    await notificationService.addNotification({
+      title: params.title,
+      body: params.body,
+      roles: params.roles,
+      branch: params.branch,
+      userIds: params.userIds,
+      phones: params.phones,
+      includeAllBranchesForRoles: params.includeAllBranchesForRoles,
+      data: params.data,
+    }).catch(() => {});
+
     const tokens = await fcmTokenService.getTokensByFilter({
       roles: params.roles,
       branch: params.branch,

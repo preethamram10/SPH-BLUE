@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appointmentService, branchService, registrationSequenceService, matchPatientProfile, patientService } from "@spiritualhomeo/database";
+import { appointmentService, branchService, registrationSequenceService, matchPatientProfile, patientService, normalizeBranchName } from "@spiritualhomeo/database";
 import { sendFcmNotification } from "@/lib/fcm";
 
 export const dynamic = "force-dynamic";
@@ -214,19 +214,9 @@ interface FollowUpRecordItem {
 
     const followUpsList: FollowUpRecordItem[] = withFollowUp
       .map((a: any) => {
-        const normA = (a.branch || "")
-          .toLowerCase()
-          .replace(/spiritual\s*homeopathy/gi, "")
-          .replace(/\bbranch\b/gi, "")
-          .replace(/[^a-z0-9]/g, "")
-          .trim();
+        const normA = normalizeBranchName(a.branch || "");
         const matchedBranch = (rawBranches as any[]).find((rb: any) => {
-          const normRb = (rb.name || "")
-            .toLowerCase()
-            .replace(/spiritual\s*homeopathy/gi, "")
-            .replace(/\bbranch\b/gi, "")
-            .replace(/[^a-z0-9]/g, "")
-            .trim();
+          const normRb = normalizeBranchName(rb.name || "");
           return (
             normRb === normA ||
             (normRb.length >= 3 &&
@@ -312,19 +302,9 @@ interface FollowUpRecordItem {
     // Branch filter first (scoped to Reception branch)
     let branchFollowUps = deduplicatedFollowUps;
     if (branchFilter && branchFilter !== "All Branches" && branchFilter !== "ALL") {
-      const normFilter = branchFilter
-        .toLowerCase()
-        .replace(/spiritual\s*homeopathy/gi, "")
-        .replace(/\bbranch\b/gi, "")
-        .replace(/[^a-z0-9]/g, "")
-        .trim();
+      const normFilter = normalizeBranchName(branchFilter);
       branchFollowUps = branchFollowUps.filter((f) => {
-        const normF = f.branch
-          .toLowerCase()
-          .replace(/spiritual\s*homeopathy/gi, "")
-          .replace(/\bbranch\b/gi, "")
-          .replace(/[^a-z0-9]/g, "")
-          .trim();
+        const normF = normalizeBranchName(f.branch);
         return normF === normFilter || f.branch.toLowerCase().includes(branchFilter.toLowerCase());
       });
     }

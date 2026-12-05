@@ -1,5 +1,7 @@
 "use client";
 
+import { NotificationBellButton } from "@/components/NotificationBellButton";
+
 import React, { useState, useEffect, useMemo } from "react";
 import HRSidebar from "@/components/HRSidebar";
 import {
@@ -218,6 +220,7 @@ export default function AdminDashboardPage() {
               <RotateCcw className={`w-3.5 h-3.5 text-[#0284c7] ${loading ? "animate-spin" : ""}`} />
               <span>Refresh</span>
             </button>
+            <NotificationBellButton role="HR" />
           </div>
         </header>
 
