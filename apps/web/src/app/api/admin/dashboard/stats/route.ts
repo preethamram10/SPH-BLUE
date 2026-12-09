@@ -121,9 +121,16 @@ export async function GET(req: Request) {
       return clean;
     };
 
-    // Pre-filter today's appointments once in O(N) instead of scanning all 20,000 for each branch
+    // Pre-filter today's actual appointments (for Today Patients & Follow-up Opted/Not Opted, matching Reception)
     const todayAppointments = allAppointments.filter((a) => {
-      if (a.isDeleted || a.status === "CANCELLED") return false;
+      if (a.isDeleted || a.status === "CANCELLED" || (a as any).isHistorical) return false;
+      const aDate = normalizeDateToYYYYMMDD(a.appointmentDate || a.createdAt);
+      return aDate === todayStr;
+    });
+
+    // Pre-filter revenue appointments (includes today's appointments + Pay Later / pending fees collected today)
+    const todayRevenueAppointments = allAppointments.filter((a) => {
+      if (a.isDeleted || a.status === "CANCELLED" || (a as any).isHistorical) return false;
       const aDate = normalizeDateToYYYYMMDD(a.appointmentDate || a.createdAt);
       const aPaidDate = a.paidAt ? normalizeDateToYYYYMMDD(a.paidAt) : "";
       return aDate === todayStr || aPaidDate === todayStr;
@@ -139,10 +146,15 @@ export async function GET(req: Request) {
         return !bKey || aBranchKey.includes(bKey) || bKey.includes(aBranchKey);
       });
 
+      const branchRevenueApptsToday = todayRevenueAppointments.filter((a) => {
+        const aBranchKey = cleanBranch(a.branch || "");
+        return !bKey || aBranchKey.includes(bKey) || bKey.includes(aBranchKey);
+      });
+
       const todayPatients = branchApptsToday.length;
 
       // Revenue today for this branch (excluding historical / uploaded records)
-      const todayRevenue = branchApptsToday.reduce((sum, a) => {
+      const todayRevenue = branchRevenueApptsToday.reduce((sum, a) => {
         if ((a as any).isHistorical) return sum;
         const src = (a.marketingSource || "").toLowerCase();
         const notes = ((a.diagnosisNotes || "") + " " + (a.notes || "")).toLowerCase();
