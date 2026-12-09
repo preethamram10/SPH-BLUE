@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appointmentService, decorateAppointmentWithVisitInfo } from "@spiritualhomeo/database";
+import { appointmentService } from "@spiritualhomeo/database";
 import { sendAppointmentRescheduledSms } from "@/lib/sms";
 import { sendWhatsAppAppointmentRescheduled } from "@/lib/whatsapp";
 import { sendConsultationCompletedNotifications } from "@/lib/paymentNotifications";
@@ -28,20 +28,10 @@ export async function GET(req: NextRequest) {
     // Fetch appointments strictly for this doctor (no branch restriction by default)
     const includeHistorical = searchParams.get("includeHistorical") === "true";
     const rawAppointments = await appointmentService.getAppointments(branch, date, doctorName);
-    let appointments = includeHistorical
+    const appointments = includeHistorical
       ? rawAppointments
       : rawAppointments.filter((a) => !(a as any).isHistorical);
 
-    // If viewing a specific date (e.g. Today), also include any active IN_CONSULTATION appointments for this doctor from past dates
-    if (date) {
-      const allDocAppts = await appointmentService.getAppointments(branch, undefined, doctorName, false, false);
-      const activeUnfinishedFromPast = allDocAppts.filter(
-        (a) => a.status === "IN_CONSULTATION" && !appointments.some((x) => x.id === a.id)
-      );
-      if (activeUnfinishedFromPast.length > 0) {
-        appointments = [...activeUnfinishedFromPast.map((a) => decorateAppointmentWithVisitInfo(a)), ...appointments];
-      }
-    }
     return NextResponse.json({ success: true, appointments });
   } catch (error: any) {
     return NextResponse.json(
