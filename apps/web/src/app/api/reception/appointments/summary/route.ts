@@ -45,7 +45,24 @@ export async function GET(req: NextRequest) {
         waiting++;
       }
 
-      // Mid-cycle visits that only inherited an earlier follow-up should not appear in daily Opted/Not Opted
+      // Only strictly future mid-cycle (IN-DUR) inherited follow-ups are skipped; expired/due inherited follow-ups go to Not Opted
+      const fuRaw = String(a.followUpDate || "").trim();
+      const fuParts = fuRaw.split(/[-/]/);
+      const fuYmd =
+        fuParts.length === 3
+          ? fuParts[0].length === 4
+            ? `${fuParts[0]}-${fuParts[1].padStart(2, "0")}-${fuParts[2].padStart(2, "0")}`
+            : `${fuParts[2]}-${fuParts[1].padStart(2, "0")}-${fuParts[0].padStart(2, "0")}`
+          : "";
+      const apptParts = String(a.appointmentDate || date || "").trim().split(/[-/]/);
+      const apptYmd =
+        apptParts.length === 3
+          ? apptParts[0].length === 4
+            ? `${apptParts[0]}-${apptParts[1].padStart(2, "0")}-${apptParts[2].padStart(2, "0")}`
+            : `${apptParts[2]}-${apptParts[1].padStart(2, "0")}-${apptParts[0].padStart(2, "0")}`
+          : date || "";
+      const isInheritedExpired = Boolean((a as any).inheritedFollowUp && (!fuYmd || fuYmd <= apptYmd));
+
       if (!(a as any).inheritedFollowUp) {
         if (
           (a as any).isFollowUpBooked ||
@@ -56,6 +73,8 @@ export async function GET(req: NextRequest) {
         } else {
           notOptedFollowUp++;
         }
+      } else if (isInheritedExpired) {
+        notOptedFollowUp++;
       }
     }
 

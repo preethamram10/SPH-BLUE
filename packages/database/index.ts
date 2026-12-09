@@ -3701,7 +3701,7 @@ export const appointmentService = {
         const existingFUStart = patients[pIdx].activeFollowUpStartDate;
         const resolvedFU = existingFU ? resolveFollowUpToDate(existingFU, existingFUStart || bookedDate) : "";
 
-        if (existingFU && resolvedFU && /^\d{4}-\d{2}-\d{2}$/.test(resolvedFU) && bookedDate <= resolvedFU) {
+        if (existingFU && resolvedFU && /^\d{4}-\d{2}-\d{2}$/.test(resolvedFU) && bookedDate < resolvedFU) {
           if (bookedAppt && !bookedAppt.followUpDate) {
             bookedAppt.followUpDate = existingFU;
             bookedAppt.followUpStartDate = existingFUStart || bookedAppt.followUpStartDate;
@@ -4318,7 +4318,7 @@ export const appointmentService = {
       existingActiveFU &&
       resolvedExistingFU &&
       /^\d{4}-\d{2}-\d{2}$/.test(resolvedExistingFU) &&
-      apptDateNorm <= resolvedExistingFU
+      apptDateNorm < resolvedExistingFU
     );
 
     const submittedFU = data.followUpDate !== undefined ? data.followUpDate.trim() : "";

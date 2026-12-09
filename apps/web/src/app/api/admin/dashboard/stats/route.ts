@@ -218,17 +218,37 @@ export async function GET(req: Request) {
       const notOptedFollowUpList: BranchFollowUpPatientItem[] = [];
 
       for (const a of branchApptsToday) {
-        if ((a as any).isHistorical || (a as any).inheritedFollowUp) continue;
+        if ((a as any).isHistorical) continue;
+        const fuRaw = String(a.followUpDate || "").trim();
+        const fuParts = fuRaw.split(/[-/]/);
+        const fuYmd =
+          fuParts.length === 3
+            ? fuParts[0].length === 4
+              ? `${fuParts[0]}-${fuParts[1].padStart(2, "0")}-${fuParts[2].padStart(2, "0")}`
+              : `${fuParts[2]}-${fuParts[1].padStart(2, "0")}-${fuParts[0].padStart(2, "0")}`
+            : "";
+        const apptParts = String(a.appointmentDate || todayStr || "").trim().split(/[-/]/);
+        const apptYmd =
+          apptParts.length === 3
+            ? apptParts[0].length === 4
+              ? `${apptParts[0]}-${apptParts[1].padStart(2, "0")}-${apptParts[2].padStart(2, "0")}`
+              : `${apptParts[2]}-${apptParts[1].padStart(2, "0")}-${apptParts[0].padStart(2, "0")}`
+            : todayStr;
+        const isActiveInDur = Boolean((a as any).inheritedFollowUp && fuYmd && apptYmd && fuYmd > apptYmd);
+        if (isActiveInDur) continue;
+
         const interval = String(a.followUpInterval || "").trim().toLowerCase();
         const hasValidFollowUpDate =
+          !(a as any).inheritedFollowUp &&
           Boolean(a.followUpDate && a.followUpDate.trim().length > 0) &&
           interval !== "no follow-up" &&
           interval !== "none" &&
           interval !== "no_followup";
         const isOpted =
-          Boolean((a as any).isFollowUpBooked) ||
-          Boolean((a as any).followUpOpted === true) ||
-          hasValidFollowUpDate;
+          !(a as any).inheritedFollowUp &&
+          (Boolean((a as any).isFollowUpBooked) ||
+            Boolean((a as any).followUpOpted === true) ||
+            hasValidFollowUpDate);
 
         const item: BranchFollowUpPatientItem = {
           id: a.id,

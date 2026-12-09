@@ -888,12 +888,35 @@ export default function ReceptionDashboardPage() {
     return false;
   };
 
+  const isActiveInheritedFollowUp = (a: any) => {
+    if (!a?.inheritedFollowUp) return false;
+    const fuRaw = String(a.followUpDate || "").trim();
+    const fuParts = fuRaw.split(/[-/]/);
+    const fuYmd =
+      fuParts.length === 3
+        ? fuParts[0].length === 4
+          ? `${fuParts[0]}-${fuParts[1].padStart(2, "0")}-${fuParts[2].padStart(2, "0")}`
+          : `${fuParts[2]}-${fuParts[1].padStart(2, "0")}-${fuParts[0].padStart(2, "0")}`
+        : "";
+    const apptParts = String(a.appointmentDate || "").trim().split(/[-/]/);
+    const apptYmd =
+      apptParts.length === 3
+        ? apptParts[0].length === 4
+          ? `${apptParts[0]}-${apptParts[1].padStart(2, "0")}-${apptParts[2].padStart(2, "0")}`
+          : `${apptParts[2]}-${apptParts[1].padStart(2, "0")}-${apptParts[0].padStart(2, "0")}`
+        : "";
+    return Boolean(fuYmd && apptYmd && fuYmd > apptYmd);
+  };
+
   const optedFollowUpAppointments = useMemo(
     () => appointments.filter((a: any) => !a.inheritedFollowUp && isFollowUpOpted(a)),
     [appointments]
   );
   const notOptedFollowUpAppointments = useMemo(
-    () => appointments.filter((a: any) => !a.inheritedFollowUp && !isFollowUpOpted(a)),
+    () =>
+      appointments.filter(
+        (a: any) => !isActiveInheritedFollowUp(a) && (a.inheritedFollowUp || !isFollowUpOpted(a))
+      ),
     [appointments]
   );
 
