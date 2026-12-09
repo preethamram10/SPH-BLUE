@@ -508,7 +508,7 @@ export async function POST(req: NextRequest) {
       phone: String(phoneNumber).replace(/\D/g, ""),
       email: emailAddress || "",
       diseases: diseases || "Follow-up Consultation",
-      marketingSource: "Follow-up Booking",
+      marketingSource: "Old Patient",
       consultationMode: consultationMode || "In-Clinic",
       doctorId: doctorId || "1793864791241",
       doctorName: doctorName || "Dr. Prashant K Vaidya",

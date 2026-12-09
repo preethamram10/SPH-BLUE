@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { patientAppUserService, patientService } from "@spiritualhomeo/database";
 import { signPatientAppToken, verifyPatientAppToken } from "@/lib/patient-auth";
-import { issueOtpForPhone, verifyOtpForPhone } from "@/lib/otpStore";
+import { issueOtpForPhone, verifyOtpForPhone, TEMP_TEST_OTP_ENABLED } from "@/lib/otpStore";
 import { sendOtpSms } from "@/lib/sms";
 export const dynamic = "force-dynamic";
 function normalizeIndianMobile(raw: unknown): string {
@@ -74,9 +74,11 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const smsResult = await sendOtpSms(cleanPhone, issued.otp);
-      if (!smsResult.ok) {
-        console.warn("[Patient App OTP Send] SMS gateway response:", smsResult);
+      if (!TEMP_TEST_OTP_ENABLED) {
+        const smsResult = await sendOtpSms(cleanPhone, issued.otp);
+        if (!smsResult.ok) {
+          console.warn("[Patient App OTP Send] SMS gateway response:", smsResult);
+        }
       }
 
       return NextResponse.json({

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Platform } from "react-native
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
-export type TelecallerTabType = "followups" | "log_call" | "logged_calls" | "book_appointment";
+export type TelecallerTabType = "dashboard" | "followups" | "log_call" | "logged_calls" | "book_appointment";
 
 interface TelecallerBottomNavProps {
   activeTab: TelecallerTabType;
@@ -25,6 +25,27 @@ export const TelecallerBottomNav: React.FC<TelecallerBottomNavProps> = ({
         },
       ]}
     >
+      {/* 0. Dashboard */}
+      <TouchableOpacity
+        style={styles.tabItem}
+        onPress={() => onTabChange("dashboard")}
+        activeOpacity={0.7}
+      >
+        <Ionicons
+          name={activeTab === "dashboard" ? "grid" : "grid-outline"}
+          size={21}
+          color={activeTab === "dashboard" ? "#0284c7" : "#64748b"}
+        />
+        <Text
+          style={[
+            styles.tabLabel,
+            activeTab === "dashboard" ? styles.tabLabelActive : styles.tabLabelInactive,
+          ]}
+        >
+          Dashboard
+        </Text>
+      </TouchableOpacity>
+
       {/* 1. Follow-Ups */}
       <TouchableOpacity
         style={styles.tabItem}

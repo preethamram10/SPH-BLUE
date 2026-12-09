@@ -471,6 +471,22 @@ export default function TelecallerLoggedCallsPage() {
                   {periodStats.total}
                 </span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery("");
+                  setSelectedBranch("All Branches");
+                  setSelectedOutcome("All Outcomes");
+                  setSelectedMonth(getISTTodayYMD().slice(0, 7));
+                  setPeriodFilter("all");
+                  setStartDate("");
+                  setEndDate("");
+                }}
+                className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition-all cursor-pointer"
+              >
+                Reset Filters
+              </button>
             </div>
 
             {/* Call Outcome Filter Pills */}

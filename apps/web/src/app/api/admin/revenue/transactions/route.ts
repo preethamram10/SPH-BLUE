@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appointmentService } from "@spiritualhomeo/database";
+import { appointmentService, patientService, matchPatientProfile } from "@spiritualhomeo/database";
 
 export interface TransactionRecord {
   id: string;
@@ -208,13 +208,39 @@ export async function GET(req: Request) {
     const limit = limitParam ? Math.max(1, parseInt(limitParam, 10)) : undefined;
 
     // Use decorate = false to bypass heavy visit history / package decoration for ledger calculation
-    const appointments = await appointmentService.getAppointments(
-      undefined,
-      undefined,
-      undefined,
-      false,
-      false
-    );
+    const [appointments, patients] = await Promise.all([
+      appointmentService.getAppointments(undefined, undefined, undefined, false, false),
+      patientService.getAllPatients().catch(() => []),
+    ]);
+
+    // Build chronological first-visit & Old-Entry lookup per patient profile
+    const getProfileKey = (a: any) => {
+      const reg = String(a.registrationId || "").trim().toUpperCase();
+      if (reg && reg !== "SPH-GEN") return `REG:${reg}`;
+      const ph = String(a.phone || "").replace(/\D/g, "").slice(-10);
+      const nm = String(a.patientName || "").trim().toLowerCase();
+      return `PH:${ph}:${nm}`;
+    };
+    const chronologicalAppts = [...appointments]
+      .filter((a) => !a.isDeleted && a.status !== "CANCELLED")
+      .sort((x, y) => {
+        const dx = String(x.appointmentDate || x.createdAt || "").slice(0, 10);
+        const dy = String(y.appointmentDate || y.createdAt || "").slice(0, 10);
+        if (dx !== dy) return dx.localeCompare(dy);
+        return String(x.createdAt || "").localeCompare(String(y.createdAt || ""));
+      });
+
+    const firstVisitIdByProfile = new Map<string, string>();
+    const hasHistoricalByProfile = new Set<string>();
+    for (const ap of chronologicalAppts) {
+      const key = getProfileKey(ap);
+      if (isHistoricalOrUploadPlaceholder(ap) || (ap as any).isHistorical) {
+        hasHistoricalByProfile.add(key);
+      }
+      if (!firstVisitIdByProfile.has(key)) {
+        firstVisitIdByProfile.set(key, String(ap.id));
+      }
+    }
 
     // Filter appointments that have been completed or paid (including ₹0 paid / free / 100% discounted visits)
     // Exclude uploaded files & old historical placeholders
@@ -349,7 +375,27 @@ export async function GET(req: Request) {
         doctorName: normalizeDoctorDisplayName(a.doctorName || (a as any).doctor),
         paymentType: pType || (isPkg ? "package" : (split === "Consultation & Medicine" ? "consult_and_med" : "consultation")),
         revenueSplit: split,
-        source: (a.marketingSource || (a as any).source || (a as any).patientSource || "Walk-in").trim(),
+        source: (() => {
+          const pKey = getProfileKey(a);
+          const isOldEntryProfile = hasHistoricalByProfile.has(pKey);
+          const firstId = firstVisitIdByProfile.get(pKey);
+          const isRevisit = Boolean(a.isReback) || (Boolean(firstId) && firstId !== String(a.id));
+          const rawApptSrc = String(a.marketingSource || (a as any).source || (a as any).patientSource || "").trim();
+
+          if (isOldEntryProfile || isRevisit || rawApptSrc.toLowerCase() === "old patient") {
+            return "Old Patient";
+          }
+
+          const matchedPat = patients.find((p) => matchPatientProfile(a, p));
+          const patSrc = String(matchedPat?.source || matchedPat?.marketingSource || "").trim();
+          if (rawApptSrc && rawApptSrc.toLowerCase() !== "old patient") {
+            return rawApptSrc;
+          }
+          if (patSrc && patSrc.toLowerCase() !== "old patient") {
+            return patSrc;
+          }
+          return rawApptSrc || patSrc || "Walk-in";
+        })(),
         consultationFee: isPkg ? 0 : cFee,
         medicineFee: isPkg ? 0 : mFee,
         packageFee: isPkg ? total : (total >= 5000 ? total : 0),

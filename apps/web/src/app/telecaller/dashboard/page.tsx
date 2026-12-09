@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import TelecallerSidebar from "@/components/telecaller/TelecallerSidebar";
 import AnalogClockPicker from "@/components/AnalogClockPicker";
+import { generateRegistrationId } from "@/utils/idGenerator";
 import {
   CalendarCheck,
   Search,
@@ -218,7 +219,54 @@ function isSlotTimePassed(timeStr: string, dateStr: string): boolean {
 function TelecallerDashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const activeTab = (searchParams.get("tab") || "followups").toLowerCase();
+  const activeTab = (searchParams.get("tab") || "dashboard").toLowerCase();
+
+  // My Booked Appointments (Dashboard - strictly filtered by current telecallerId)
+  const [myBookedAppointments, setMyBookedAppointments] = useState<any[]>([]);
+  const [loadingMyBookings, setLoadingMyBookings] = useState(false);
+  const [myBookingsSearch, setMyBookingsSearch] = useState("");
+  const [currentTelecallerId, setCurrentTelecallerId] = useState("");
+  const [currentTelecallerName, setCurrentTelecallerName] = useState("Telecaller");
+
+  useEffect(() => {
+    try {
+      const id = localStorage.getItem("telecaller_id") || "";
+      const name = localStorage.getItem("telecaller_name") || localStorage.getItem("user_name") || "Telecaller";
+      setCurrentTelecallerId(id);
+      setCurrentTelecallerName(name);
+    } catch {}
+  }, []);
+
+  const fetchMyBookedAppointments = useCallback(async () => {
+    try {
+      const id = localStorage.getItem("telecaller_id") || currentTelecallerId || "";
+      if (!id) {
+        setMyBookedAppointments([]);
+        return;
+      }
+      setLoadingMyBookings(true);
+      const res = await fetch(
+        `/api/reception/appointments?branch=ALL&telecallerId=${encodeURIComponent(id)}`,
+        { cache: "no-store" }
+      );
+      const data = await res.json();
+      if (data.success && Array.isArray(data.appointments)) {
+        setMyBookedAppointments(data.appointments);
+      } else {
+        setMyBookedAppointments([]);
+      }
+    } catch {
+      setMyBookedAppointments([]);
+    } finally {
+      setLoadingMyBookings(false);
+    }
+  }, [currentTelecallerId]);
+
+  useEffect(() => {
+    if (activeTab === "dashboard") {
+      fetchMyBookedAppointments();
+    }
+  }, [activeTab, fetchMyBookedAppointments]);
 
   const [followUps, setFollowUps] = useState<FollowUpItem[]>([]);
   const [branches, setBranches] = useState<string[]>([
@@ -259,7 +307,7 @@ function TelecallerDashboardContent() {
   const [bookBranch, setBookBranch] = useState("KPHB Branch");
   const [bookDoctorId, setBookDoctorId] = useState("");
   const [bookDoctorName, setBookDoctorName] = useState("");
-  const [bookDate, setBookDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [bookDate, setBookDate] = useState("");
   const [bookTimeSlot, setBookTimeSlot] = useState("");
   const [bookMode, setBookMode] = useState<"In-Clinic" | "Online">("In-Clinic");
   const [bookReason, setBookReason] = useState("");
@@ -272,9 +320,14 @@ function TelecallerDashboardContent() {
   const [deskPatientName, setDeskPatientName] = useState("");
   const [deskPhone, setDeskPhone] = useState("");
   const [deskDiseases, setDeskDiseases] = useState("");
-  const [deskSource, setDeskSource] = useState("Referral");
-  const [deskBranch, setDeskBranch] = useState("KPHB Branch");
+  const [deskSource, setDeskSource] = useState("");
+  const [deskBranch, setDeskBranch] = useState("");
   const [deskRegId, setDeskRegId] = useState("");
+  const [deskFoundProfile, setDeskFoundProfile] = useState<any>(null);
+  const [isProfilesModalOpen, setIsProfilesModalOpen] = useState(false);
+  const [phoneProfiles, setPhoneProfiles] = useState<any[]>([]);
+  const [isLoadingProfiles, setIsLoadingProfiles] = useState(false);
+  const [modalSearchInput, setModalSearchInput] = useState("");
   const [patientSuggestions, setPatientSuggestions] = useState<PatientSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const searchDebounceRef = useRef<any>(null);
@@ -307,17 +360,14 @@ function TelecallerDashboardContent() {
   }, [bookDate]);
 
   // Form state for Log Call Outcome
-  const [callOutcome, setCallOutcome] = useState("Interested");
+  const [callOutcome, setCallOutcome] = useState("");
   const [customCallOutcome, setCustomCallOutcome] = useState("");
   const [callRemarks, setCallRemarks] = useState("");
   const [savingCallLog, setSavingCallLog] = useState(false);
 
   // Callback Date (Calendar Popup) & Time (Analog Clock) for Log Call
-  const [logCallbackDate, setLogCallbackDate] = useState(() => {
-    const d = new Date();
-    return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
-  });
-  const [logCallbackTime, setLogCallbackTime] = useState("10:00 AM");
+  const [logCallbackDate, setLogCallbackDate] = useState("");
+  const [logCallbackTime, setLogCallbackTime] = useState("");
   const [showLogCalendarModal, setShowLogCalendarModal] = useState(false);
   const [showLogClockModal, setShowLogClockModal] = useState(false);
   const [logCalYear, setLogCalYear] = useState(() => new Date().getFullYear());
@@ -326,7 +376,7 @@ function TelecallerDashboardContent() {
   // Standalone Call Logs Form state
   const [logPatientName, setLogPatientName] = useState("");
   const [logPhone, setLogPhone] = useState("");
-  const [logBranch, setLogBranch] = useState("KPHB Branch");
+  const [logBranch, setLogBranch] = useState("");
   const [logSuggestions, setLogSuggestions] = useState<PatientSuggestion[]>([]);
   const [showLogSuggestions, setShowLogSuggestions] = useState(false);
   const logSearchDebounceRef = useRef<any>(null);
@@ -370,8 +420,6 @@ function TelecallerDashboardContent() {
       if (saved && saved !== "Spiritual Homeopathy Clinic" && saved !== "All Branches") {
         setSelectedBranch(saved);
         setBookBranch(saved);
-        setDeskBranch(saved);
-        setLogBranch(saved);
       }
     } catch {}
 
@@ -472,12 +520,93 @@ function TelecallerDashboardContent() {
     setDeskPatientName(p.name);
     setDeskPhone(p.phone || "");
     setDeskRegId(p.regId || "");
+    setDeskFoundProfile(p);
     if (p.diseases) setDeskDiseases(p.diseases);
+    setDeskSource((p as any).nextAppointmentSource || "Old Patient");
     if (p.branch && branches.includes(p.branch)) {
       setDeskBranch(p.branch);
       setBookBranch(p.branch);
     }
     setShowSuggestions(false);
+  };
+
+  // Profiles Multi-Account Helpers (Check Profiles & 10-Digit Auto-Popup - Reception Sync)
+  const fetchAndOpenProfiles = async (phoneOrQuery: string, autoOpen = true) => {
+    const raw = phoneOrQuery.trim();
+    if (!raw) return;
+    setIsLoadingProfiles(true);
+    try {
+      const res = await fetch(`/api/reception/patients/by-phone?query=${encodeURIComponent(raw)}`);
+      const data = await res.json();
+      if (data.success && Array.isArray(data.profiles)) {
+        setPhoneProfiles(data.profiles);
+        if (autoOpen && data.profiles.length > 0) {
+          setIsProfilesModalOpen(true);
+        } else if (!autoOpen) {
+          setIsProfilesModalOpen(true);
+        }
+      } else {
+        setPhoneProfiles([]);
+        if (!autoOpen) setIsProfilesModalOpen(true);
+      }
+    } catch {
+      setPhoneProfiles([]);
+      if (!autoOpen) setIsProfilesModalOpen(true);
+    } finally {
+      setIsLoadingProfiles(false);
+    }
+  };
+
+  const handleDeskPhoneChange = (val: string) => {
+    const clean = val.replace(/\D/g, "").slice(0, 10);
+    setDeskPhone(clean);
+    if (clean.length === 10) {
+      setModalSearchInput(clean);
+      fetchAndOpenProfiles(clean, true);
+    }
+  };
+
+  const handleDeskCheckProfiles = () => {
+    const query = deskPhone || modalSearchInput || "";
+    setModalSearchInput(query);
+    setIsProfilesModalOpen(true);
+    if (query.replace(/\D/g, "").length === 10 || /[a-zA-Z]/.test(query)) {
+      fetchAndOpenProfiles(query, false);
+    } else {
+      setPhoneProfiles([]);
+    }
+  };
+
+  const handleDeskSelectProfile = (profile: any) => {
+    setDeskPatientName(profile.name || "");
+    if (profile.phone) {
+      const cleanPhone = String(profile.phone).replace(/\D/g, "").slice(-10);
+      setDeskPhone(cleanPhone);
+      setModalSearchInput(cleanPhone);
+    }
+    setDeskFoundProfile(profile);
+    setDeskRegId(profile.regId || "");
+    if (profile.diseases) setDeskDiseases(profile.diseases);
+    setDeskSource((profile as any).nextAppointmentSource || "Old Patient");
+    if (profile.branch && branches.includes(profile.branch)) {
+      setDeskBranch(profile.branch);
+      setBookBranch(profile.branch);
+    }
+    setIsProfilesModalOpen(false);
+  };
+
+  const handleDeskCreateNewProfile = () => {
+    if (modalSearchInput) {
+      const cleanDigits = modalSearchInput.replace(/\D/g, "").slice(-10);
+      if (cleanDigits.length === 10) {
+        setDeskPhone(cleanDigits);
+      }
+    }
+    setDeskPatientName("");
+    setDeskFoundProfile(null);
+    setDeskRegId("");
+    setDeskSource("");
+    setIsProfilesModalOpen(false);
   };
 
   const handleSearchChange = (val: string) => {
@@ -634,6 +763,14 @@ function TelecallerDashboardContent() {
       alert("Please enter a valid 10-digit mobile number.");
       return;
     }
+    if (!logBranch) {
+      alert("Please select a Hospital Branch.");
+      return;
+    }
+    if (!callOutcome) {
+      alert("Please select a Call Outcome.");
+      return;
+    }
     setSavingCallLog(true);
     try {
       const agentName = localStorage.getItem("telecaller_name") || localStorage.getItem("user_name") || "Telecaller Desk";
@@ -669,6 +806,10 @@ function TelecallerDashboardContent() {
         setTimeout(() => setActionMessage(null), 4000);
         setLogPatientName("");
         setLogPhone("");
+        setLogBranch("");
+        setCallOutcome("");
+        setLogCallbackDate("");
+        setLogCallbackTime("");
         setCallRemarks("");
         setCustomCallOutcome("");
         fetchRecentLogs();
@@ -792,9 +933,10 @@ function TelecallerDashboardContent() {
 
           if (mapped.length > 0) {
             const match = mapped.find((d: any) => d.id === bookDoctorId || d.name === bookDoctorName);
-            const sel = match || mapped[0];
-            setBookDoctorId(sel.id);
-            setBookDoctorName(sel.name);
+            if (match) {
+              setBookDoctorId(match.id);
+              setBookDoctorName(match.name);
+            }
           }
         })
         .catch((err) => {
@@ -917,7 +1059,7 @@ function TelecallerDashboardContent() {
     };
   }, [bookMode, activeTargetBranch, bookDate, bookDoctorId]);
 
-  // Compute 30-minute slot sessions with 3-capacity per slot for In-Clinic mode
+  // Compute 15-minute slot sessions with 3-capacity per slot for In-Clinic mode
   const bookingSlotSessions = useMemo(() => {
     if (bookMode === "Online" || !bookDoctorId || bookingAvailableDoctors.length === 0) return [];
 
@@ -1001,7 +1143,7 @@ function TelecallerDashboardContent() {
 
       const sessionSlots: { time: string; bookedCount: number; maxCapacity: number; isFull: boolean; isNoShow: boolean; isPast: boolean }[] = [];
 
-      for (let cur = startMin; cur < endMin; cur += 30) {
+      for (let cur = startMin; cur < endMin; cur += 15) {
         const timeStr = minutesToTimeString(cur);
         const isNoShow = checkIsSlotNoShow(cur);
         const bookedCount = getSlotBookedCount(timeStr);
@@ -1055,6 +1197,10 @@ function TelecallerDashboardContent() {
           consultationMode: bookMode,
           diseases: bookReason || "Follow-up Booking",
           notes: bookNotes || "Booked from telecaller portal",
+          telecallerId: localStorage.getItem("telecaller_id") || currentTelecallerId || undefined,
+          bookedById: localStorage.getItem("telecaller_id") || currentTelecallerId || undefined,
+          bookedByName: localStorage.getItem("telecaller_name") || localStorage.getItem("user_name") || currentTelecallerName,
+          bookedByRole: "TELECALLER",
         }),
       });
       const data = await res.json();
@@ -1070,6 +1216,7 @@ function TelecallerDashboardContent() {
         setTimeout(() => setActionMessage(null), 4500);
         setBookingItem(null);
         fetchFollowUps(true);
+        fetchMyBookedAppointments();
       } else {
         alert(data.error || "Failed to book appointment");
       }
@@ -1092,6 +1239,14 @@ function TelecallerDashboardContent() {
       alert("Please enter a valid 10-digit mobile number.");
       return;
     }
+    if (!deskSource) {
+      alert("Please select a patient source.");
+      return;
+    }
+    if (bookMode === "In-Clinic" && !deskBranch) {
+      alert("Please select a hospital branch.");
+      return;
+    }
     if (!bookDate || !bookTimeSlot) {
       alert("Please choose appointment date and an available time slot.");
       return;
@@ -1111,6 +1266,12 @@ function TelecallerDashboardContent() {
         }
       }
 
+      const targetBranch = bookMode === "Online" ? "Online Consultation" : deskBranch;
+      const finalRegId =
+        deskRegId && deskRegId !== "SPH-GEN"
+          ? deskRegId
+          : await generateRegistrationId(targetBranch || "KPHB Branch");
+
       const res = await fetch("/api/reception/appointments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1120,26 +1281,32 @@ function TelecallerDashboardContent() {
           diseases: deskDiseases.trim() || "Consultation",
           marketingSource: deskSource,
           consultationMode: bookMode,
-          branch: bookMode === "Online" ? "Online Consultation" : deskBranch,
+          branch: targetBranch,
           doctorId: bookDoctorId,
           doctorName: bookDoctorName,
           appointmentDate: dtFormatted,
           selectedTimeSlot: bookTimeSlot,
           notes: bookNotes || "Booked from telecaller appointment desk",
-          registrationId: deskRegId || undefined,
+          registrationId: finalRegId,
+          isReback: Boolean(deskFoundProfile || deskRegId),
+          telecallerId: localStorage.getItem("telecaller_id") || currentTelecallerId || undefined,
+          bookedById: localStorage.getItem("telecaller_id") || currentTelecallerId || undefined,
+          bookedByName: localStorage.getItem("telecaller_name") || localStorage.getItem("user_name") || currentTelecallerName,
+          bookedByRole: "TELECALLER",
         }),
       });
 
       const data = await res.json();
       if (res.ok && data.success) {
+        fetchMyBookedAppointments();
         setBookedSuccessDetails({
           token: data.token || `#A-${Math.floor(1000 + Math.random() * 9000)}`,
-          regId: data.registrationId || deskRegId || "SPH-GEN",
+          regId: data.registrationId || finalRegId,
           name: deskPatientName,
           doctor: bookDoctorName,
           date: dtFormatted,
           time: bookTimeSlot,
-          branch: deskBranch,
+          branch: targetBranch,
         });
         setShowSuccessModal(true);
         // Reset form
@@ -1147,6 +1314,8 @@ function TelecallerDashboardContent() {
         setDeskPhone("");
         setDeskDiseases("");
         setDeskRegId("");
+        setDeskFoundProfile(null);
+        setDeskSource("");
         setBookTimeSlot("");
         setBookNotes("");
         fetchFollowUps(true);
@@ -1193,18 +1362,22 @@ function TelecallerDashboardContent() {
                   )}
                 </div>
                 <h1 className="text-base font-extrabold text-slate-900 tracking-tight">
-                  {activeTab === "book_appointment"
+                  {activeTab === "dashboard"
+                    ? `Welcome, ${currentTelecallerName}`
+                    : activeTab === "book_appointment"
                     ? "Book Patient Appointment"
                     : activeTab === "log_call"
                     ? "Log Patient Call Update"
                     : "Patient Follow-Up Calling Roster"}
                 </h1>
                 <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Live Queue
+                  {activeTab === "dashboard" ? (currentTelecallerId || "My Desk") : "Live Queue"}
                 </span>
               </div>
               <p className="text-[11.5px] text-slate-500 mt-0.5">
-                {activeTab === "book_appointment"
+                {activeTab === "dashboard"
+                  ? "Your booked appointments & personal telecaller overview (only your bookings are shown)"
+                  : activeTab === "book_appointment"
                   ? `${deskBranch} • Direct registration & slot booking with multi-branch selection`
                   : activeTab === "log_call"
                   ? `${logBranch} • Record patient call outcomes & discussion updates`
@@ -1216,6 +1389,17 @@ function TelecallerDashboardContent() {
             <div className="flex items-center gap-1.5 bg-slate-100/90 p-1 rounded-xl border border-slate-200">
               <Link
                 href="/telecaller/dashboard"
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                  activeTab === "dashboard"
+                    ? "bg-white text-sky-700 shadow-2xs ring-1 ring-slate-200/60"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-slate-200/50"
+                }`}
+              >
+                <span>Dashboard</span>
+              </Link>
+
+              <Link
+                href="/telecaller/dashboard?tab=followups"
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
                   activeTab === "followups"
                     ? "bg-white text-sky-700 shadow-2xs ring-1 ring-slate-200/60"
@@ -1335,6 +1519,183 @@ function TelecallerDashboardContent() {
             <button onClick={() => setActionMessage(null)} className="text-emerald-700 hover:text-emerald-900 cursor-pointer">
               <X className="w-3.5 h-3.5" />
             </button>
+          </div>
+        )}
+
+        {/* ========================================================================= */}
+        {/* TAB 0: TELECALLER DASHBOARD (ONLY THIS TELECALLER'S BOOKED APPOINTMENTS)  */}
+        {/* ========================================================================= */}
+        {activeTab === "dashboard" && (
+          <div className="p-6 space-y-5">
+            {/* Summary KPI Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  My Booked Appointments
+                </div>
+                <div className="text-2xl font-black text-sky-700 mt-1">
+                  {myBookedAppointments.length}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-1">
+                  Booked under {currentTelecallerId || currentTelecallerName}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Due Today Follow-ups
+                </div>
+                <div className="text-2xl font-black text-amber-600 mt-1">{stats.dueToday}</div>
+                <div className="text-[11px] text-slate-500 mt-1">Pending follow-up calls today</div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Overdue Follow-ups
+                </div>
+                <div className="text-2xl font-black text-rose-600 mt-1">{stats.overdue}</div>
+                <div className="text-[11px] text-slate-500 mt-1">Need immediate follow-up</div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col justify-between">
+                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  Quick Actions
+                </div>
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  <Link
+                    href="/telecaller/dashboard?tab=book_appointment"
+                    className="px-2.5 py-1.5 rounded-lg bg-[#0284c7] text-white text-[11px] font-bold hover:bg-[#0369a1]"
+                  >
+                    + Book Appt
+                  </Link>
+                  <Link
+                    href="/telecaller/dashboard?tab=log_call"
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold hover:bg-slate-200"
+                  >
+                    Log Update
+                  </Link>
+                  <Link
+                    href="/telecaller/attendance"
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold hover:bg-emerald-100"
+                  >
+                    Punch In/Out
+                  </Link>
+                </div>
+              </div>
+            </div>
+
+            {/* My Booked Appointments Table */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-900">
+                    My Booked Appointments
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Showing only appointments booked by you ({currentTelecallerId || currentTelecallerName})
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={myBookingsSearch}
+                      onChange={(e) => setMyBookingsSearch(e.target.value)}
+                      placeholder="Search patient, phone, doctor..."
+                      className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchMyBookedAppointments}
+                    disabled={loadingMyBookings}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-700 flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingMyBookings ? "animate-spin text-sky-600" : ""}`} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+              </div>
+
+              {loadingMyBookings ? (
+                <div className="p-10 text-center text-xs font-semibold text-slate-500">
+                  Loading your booked appointments...
+                </div>
+              ) : (() => {
+                const q = myBookingsSearch.trim().toLowerCase();
+                const list = myBookedAppointments.filter((a) => {
+                  if (!q) return true;
+                  const hay = `${a.patientName || ""} ${a.phone || ""} ${a.registrationId || ""} ${a.doctorName || ""} ${a.branch || ""}`.toLowerCase();
+                  return hay.includes(q);
+                });
+                if (list.length === 0) {
+                  return (
+                    <div className="p-10 text-center space-y-2">
+                      <CalendarCheck className="w-8 h-8 text-slate-300 mx-auto" />
+                      <div className="text-xs font-bold text-slate-600">
+                        No booked appointments found for your account
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Appointments you book from Follow-ups or Book Appointments will appear here.
+                      </p>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="bg-slate-50/80 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                          <th className="py-2.5 px-4">Patient</th>
+                          <th className="py-2.5 px-3">Phone</th>
+                          <th className="py-2.5 px-3">Branch</th>
+                          <th className="py-2.5 px-3">Doctor</th>
+                          <th className="py-2.5 px-3">Date &amp; Slot</th>
+                          <th className="py-2.5 px-3">Mode</th>
+                          <th className="py-2.5 px-3">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 text-xs">
+                        {list.map((apt, idx) => (
+                          <tr key={apt.id || idx} className="hover:bg-sky-50/30">
+                            <td className="py-2.5 px-4">
+                              <div className="font-extrabold text-slate-900">{apt.patientName}</div>
+                              <div className="text-[10px] font-mono text-slate-500">
+                                {apt.registrationId || "—"}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 font-mono text-[11px] text-slate-700">
+                              {apt.phone || "—"}
+                            </td>
+                            <td className="py-2.5 px-3 text-[11px] font-semibold text-slate-700">
+                              {apt.branch || "—"}
+                            </td>
+                            <td className="py-2.5 px-3 text-[11px] font-bold text-slate-800">
+                              {apt.doctorName || "—"}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-slate-800">{apt.appointmentDate || "—"}</div>
+                              <div className="text-[10px] text-sky-700 font-semibold">
+                                {apt.timeSlot || "—"}
+                              </div>
+                            </td>
+                            <td className="py-2.5 px-3 text-[11px] font-semibold text-slate-600">
+                              {apt.consultationMode || "In-Clinic"}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200">
+                                {apt.status || "BOOKED"}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })()}
+            </div>
           </div>
         )}
 
@@ -1897,9 +2258,19 @@ function TelecallerDashboardContent() {
                 {/* Phone & Diseases */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Phone (+91) <span className="text-rose-500">*</span>
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Phone (+91) <span className="text-rose-500">*</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleDeskCheckProfiles}
+                        className="flex items-center gap-1 text-[11px] font-bold text-[#0284c7] hover:text-[#0369a1] bg-sky-50 hover:bg-sky-100 border border-sky-200 px-2 py-0.5 rounded-lg transition-colors cursor-pointer"
+                      >
+                        <Users className="w-3 h-3" />
+                        <span>Check Profiles</span>
+                      </button>
+                    </div>
                     <div className="relative">
                       <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <input
@@ -1908,10 +2279,26 @@ function TelecallerDashboardContent() {
                         maxLength={10}
                         placeholder="10-digit mobile number"
                         value={deskPhone}
-                        onChange={(e) => setDeskPhone(e.target.value.replace(/\D/g, ""))}
+                        onChange={(e) => handleDeskPhoneChange(e.target.value)}
                         className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-semibold text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20 focus:border-[#0284c7]"
                       />
                     </div>
+                    {deskRegId && (
+                      <div className="mt-1.5 flex items-center justify-between px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-emerald-800">
+                        <span>Existing Patient ID: {deskRegId}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeskRegId("");
+                            setDeskFoundProfile(null);
+                            setDeskSource("");
+                          }}
+                          className="text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -1964,10 +2351,14 @@ function TelecallerDashboardContent() {
                       Patient Source <span className="text-rose-500">*</span>
                     </label>
                     <select
+                      required
                       value={deskSource}
                       onChange={(e) => setDeskSource(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                      className={`w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer ${
+                        deskSource ? "text-slate-800" : "text-slate-400"
+                      }`}
                     >
+                      <option value="">Select Patient Source</option>
                       {MARKETING_SOURCES.map((source) => (
                         <option key={source} value={source}>
                           {source}
@@ -1998,14 +2389,18 @@ function TelecallerDashboardContent() {
                     <div className="relative">
                       <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <select
+                        required
                         value={deskBranch}
                         onChange={(e) => {
                           setDeskBranch(e.target.value);
                           setBookBranch(e.target.value);
                           setBookTimeSlot("");
                         }}
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7] cursor-pointer"
+                        className={`w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7] cursor-pointer ${
+                          deskBranch ? "text-slate-900" : "text-slate-400"
+                        }`}
                       >
+                        <option value="">Select Hospital Branch</option>
                         {branches
                           .filter((b) => b !== "All Branches")
                           .map((b) => (
@@ -2029,6 +2424,10 @@ function TelecallerDashboardContent() {
                         <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-600" />
                         <span>Loading doctor schedule...</span>
                       </div>
+                    ) : !bookDate || (bookMode === "In-Clinic" && !deskBranch) ? (
+                      <div className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-400 font-semibold">
+                        Select branch &amp; appointment date first
+                      </div>
                     ) : bookingAvailableDoctors.length === 0 ? (
                       <div className="w-full px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-xs text-rose-700 font-bold">
                         {bookMode === "Online"
@@ -2039,14 +2438,18 @@ function TelecallerDashboardContent() {
                       <div className="relative">
                         <Stethoscope className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                         <select
+                          required
                           value={bookDoctorId}
                           onChange={(e) => {
                             setBookDoctorId(e.target.value);
                             const doc = bookingAvailableDoctors.find((d: any) => (d.doctorId || d.id) === e.target.value);
-                            if (doc) setBookDoctorName(doc.name);
+                            setBookDoctorName(doc ? doc.name : "");
                           }}
-                          className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7] cursor-pointer"
+                          className={`w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7] cursor-pointer ${
+                            bookDoctorId ? "text-slate-900" : "text-slate-400"
+                          }`}
                         >
+                          <option value="">Select Consultant Doctor</option>
                           {bookingAvailableDoctors.map((doc: any) => (
                             <option key={doc.doctorId || doc.id} value={doc.doctorId || doc.id}>
                               {doc.name} ({doc.specialty || "Homeopathy"})
@@ -2067,7 +2470,9 @@ function TelecallerDashboardContent() {
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-50 hover:bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-bold text-slate-900 flex items-center justify-between cursor-pointer transition-all shadow-2xs group text-left relative"
                     >
                       <Calendar className="w-4 h-4 text-[#0284c7] absolute left-3.5 top-1/2 -translate-y-1/2 group-hover:scale-110 transition-transform" />
-                      <span>{toDDMMYYYY(bookDate)}</span>
+                      <span className={bookDate ? "text-slate-900" : "text-slate-400 font-semibold"}>
+                        {bookDate ? toDDMMYYYY(bookDate) : "Select Appointment Date"}
+                      </span>
                       <span className="text-[10px] text-sky-600 font-bold bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
                         Choose Date
                       </span>
@@ -2088,7 +2493,7 @@ function TelecallerDashboardContent() {
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <label className="block text-xs font-bold text-slate-700 uppercase tracking-tight">
-                        Select Available Time Slot (30-min intervals) <span className="text-rose-500">*</span>
+                        Select Available Time Slot (15-min intervals) <span className="text-rose-500">*</span>
                       </label>
                       {bookTimeSlot && (
                         <span className="text-xs font-extrabold text-sky-700 bg-sky-50 px-2.5 py-0.5 rounded-lg border border-sky-200">
@@ -2329,10 +2734,14 @@ function TelecallerDashboardContent() {
                     <div className="relative">
                       <Building2 className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                       <select
+                        required
                         value={logBranch}
                         onChange={(e) => setLogBranch(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20 focus:border-[#0284c7] cursor-pointer"
+                        className={`w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20 focus:border-[#0284c7] cursor-pointer ${
+                          logBranch ? "text-slate-900" : "text-slate-400"
+                        }`}
                       >
+                        <option value="">Select Hospital Branch</option>
                         {branches
                           .filter((b) => b !== "All Branches")
                           .map((b) => (
@@ -2353,10 +2762,14 @@ function TelecallerDashboardContent() {
                       Call Outcome <span className="text-rose-500">*</span>
                     </label>
                     <select
+                      required
                       value={callOutcome}
                       onChange={(e) => setCallOutcome(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20 focus:border-[#0284c7] cursor-pointer"
+                      className={`w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20 focus:border-[#0284c7] cursor-pointer ${
+                        callOutcome ? "text-slate-900" : "text-slate-400"
+                      }`}
                     >
+                      <option value="">Select Call Outcome</option>
                       {CALL_OUTCOMES.map((oc) => (
                         <option key={oc.id} value={oc.id}>
                           {oc.label}
@@ -2378,7 +2791,9 @@ function TelecallerDashboardContent() {
                       >
                         <span className="flex items-center gap-2">
                           <Calendar className="w-4 h-4 text-[#0284c7]" />
-                          <span>{logCallbackDate || "Select Date"}</span>
+                          <span className={logCallbackDate ? "text-slate-900" : "text-slate-400 font-semibold"}>
+                            {logCallbackDate || "Select Follow-up Date"}
+                          </span>
                         </span>
                         <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                       </button>
@@ -2398,7 +2813,9 @@ function TelecallerDashboardContent() {
                       >
                         <span className="flex items-center gap-2">
                           <Clock className="w-4 h-4 text-[#0284c7]" />
-                          <span>{logCallbackTime || "10:00 AM"}</span>
+                          <span className={logCallbackTime ? "text-slate-900" : "text-slate-400 font-semibold"}>
+                            {logCallbackTime || "Select Follow-up Time"}
+                          </span>
                         </span>
                         <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
                       </button>
@@ -2865,7 +3282,7 @@ function TelecallerDashboardContent() {
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-[11px] font-bold text-slate-600 uppercase">
-                      Select Time Slot (30-min intervals) *
+                      Select Time Slot (15-min intervals) *
                     </label>
                     {bookTimeSlot && (
                       <span className="text-[11px] font-bold text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
@@ -3223,6 +3640,114 @@ function TelecallerDashboardContent() {
               >
                 Close
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POPUP MODAL: CHECK PROFILES (10-DIGIT AUTO-POPUP & MULTI-PROFILE PICKER) */}
+      {isProfilesModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden">
+            <div className="bg-slate-900 px-5 py-4 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Users className="w-5 h-5 text-sky-400" />
+                <div>
+                  <h3 className="font-extrabold text-sm">Patient Profiles Lookup</h3>
+                  <p className="text-[11px] text-slate-300">
+                    Select an existing patient profile or create a new ID
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsProfilesModalOpen(false)}
+                className="text-slate-300 hover:text-white p-1 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 space-y-3">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={modalSearchInput}
+                  onChange={(e) => setModalSearchInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      fetchAndOpenProfiles(modalSearchInput, false);
+                    }
+                  }}
+                  placeholder="Search by phone, name, or Reg ID..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => fetchAndOpenProfiles(modalSearchInput, false)}
+                  className="px-4 py-2 rounded-xl bg-[#0284c7] text-white text-xs font-bold cursor-pointer"
+                >
+                  Search
+                </button>
+              </div>
+
+              <div className="max-h-72 overflow-y-auto space-y-2">
+                {isLoadingProfiles ? (
+                  <div className="py-8 text-center text-xs font-semibold text-slate-500">
+                    Searching patient profiles...
+                  </div>
+                ) : phoneProfiles.length === 0 ? (
+                  <div className="py-6 text-center text-xs font-semibold text-slate-500">
+                    No existing profiles found for this query.
+                  </div>
+                ) : (
+                  phoneProfiles.map((prof: any, idx: number) => (
+                    <div
+                      key={prof.regId || idx}
+                      className="p-3 rounded-xl border border-slate-200 hover:border-sky-300 hover:bg-sky-50/40 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-extrabold text-xs text-slate-900 truncate">
+                            {prof.name}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-sky-50 border border-sky-200 text-[#0284c7] font-mono font-bold text-[10px]">
+                            {prof.regId}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          📞 {prof.phone} {prof.branch ? `• ${prof.branch}` : ""}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDeskSelectProfile(prof)}
+                        className="px-3 py-1.5 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                      >
+                        Select
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={handleDeskCreateNewProfile}
+                  className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                >
+                  + Create New Profile (Auto-Generate ID)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsProfilesModalOpen(false)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
             </div>
           </div>
         </div>

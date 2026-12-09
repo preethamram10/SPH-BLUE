@@ -56,6 +56,8 @@ export async function POST(req: Request) {
     sendFcmNotification({
       title: "Miscellaneous Charge / Pay Cut",
       body: `₹${Number(amount)} charge recorded: ${reason}`,
+      roles: ["STAFF", "HR", "ADMIN"],
+      branch: branch || "KPHB Branch",
       userIds: [employeeId],
       data: { type: "STAFF_PAY_CUT", employeeId: String(employeeId), amount: String(amount) },
     }).catch(() => {});

@@ -574,7 +574,7 @@ export default function MobileStaffDashboard() {
   const fetchTodayAttendance = useCallback(async () => {
     try {
       setLoadingAttendance(true);
-      const res = await fetch(`${API_BASE_URL}/staff/attendance/today?staffId=${staffId}`);
+      const res = await fetch(`${API_BASE_URL}/staff/attendance/today?staffId=${encodeURIComponent(staffId)}&_t=${Date.now()}`);
       if (res.ok) {
         const data = await res.json();
         setIsOnApprovedLeaveToday(Boolean(data.isOnApprovedLeaveToday));
@@ -1015,6 +1015,7 @@ export default function MobileStaffDashboard() {
       }
 
       setPunchModalVisible(false);
+      setTodayRecord(data);
 
       const isMulti = staffShiftType === "MULTI_STRICT" || data.shiftType === "MULTI_STRICT";
       const shiftLabel = punchShiftToConfirm === "shift2" ? "Shift 2 (Evening)" : "Shift 1 (Morning)";
@@ -1053,7 +1054,7 @@ export default function MobileStaffDashboard() {
         }
       }
 
-      fetchTodayAttendance();
+      await fetchTodayAttendance();
     } catch (err: any) {
       Alert.alert("Punch Error", err.message || "Failed to record punch. Please try again.");
     } finally {

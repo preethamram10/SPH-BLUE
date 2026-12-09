@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as SecureStore from "expo-secure-store";
 import { API_BASE_URL } from "../config/api";
 import { authFetch } from "../services/auth";
 
@@ -60,8 +61,34 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
   const [loading, setLoading] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [storedUserId, setStoredUserId] = useState("");
 
-  const effectiveReaderKey = readerKey || `${role}_${userId || branch || "STAFF"}`;
+  useEffect(() => {
+    if (userId) return;
+    let active = true;
+    (async () => {
+      try {
+        const [staffRaw, doctorRaw] = await Promise.all([
+          SecureStore.getItemAsync("spiritualhomeo_active_staff").catch(() => null),
+          SecureStore.getItemAsync("spiritualhomeo_active_doctor").catch(() => null),
+        ]);
+        let id = "";
+        if (staffRaw) {
+          id = JSON.parse(staffRaw)?.id || "";
+        }
+        if (!id && doctorRaw) {
+          id = JSON.parse(doctorRaw)?.id || "";
+        }
+        if (active && id) setStoredUserId(String(id));
+      } catch {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  const effectiveUserId = userId || storedUserId;
+  const effectiveReaderKey = readerKey || `${role}_${effectiveUserId || branch || "STAFF"}`;
 
   const fetchNotifications = useCallback(async (silent = false) => {
     try {
@@ -69,7 +96,7 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
       const qs = new URLSearchParams({
         role: role || "",
         branch: branch || "",
-        userId: userId || "",
+        userId: effectiveUserId || "",
         readerKey: effectiveReaderKey,
       }).toString();
       const res = await authFetch(`${API_BASE_URL}/notifications?${qs}`);
@@ -83,7 +110,7 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [role, branch, userId, effectiveReaderKey]);
+  }, [role, branch, effectiveUserId, effectiveReaderKey]);
 
   useEffect(() => {
     fetchNotifications(true);
@@ -104,7 +131,7 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
           readerKey: effectiveReaderKey,
           role,
           branch,
-          userId,
+          userId: effectiveUserId,
         }),
       });
     } catch {}
@@ -122,7 +149,7 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
           readerKey: effectiveReaderKey,
           role,
           branch,
-          userId,
+          userId: effectiveUserId,
         }),
       });
     } catch {}

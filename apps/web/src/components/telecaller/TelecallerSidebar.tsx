@@ -10,13 +10,16 @@ import {
   ChevronLeft,
   ChevronRight,
   Building2,
-  Headset,
   Phone,
+  LayoutDashboard,
+  Activity,
+  Clock,
+  Fingerprint,
 } from "lucide-react";
 
 interface TelecallerSidebarProps {
-  activeTab: "followups" | "book_appointment" | "log_call" | "logged_calls" | string;
-  onTabChange?: (tab: "followups" | "book_appointment" | "log_call" | "logged_calls") => void;
+  activeTab: string;
+  onTabChange?: (tab: string) => void;
 }
 
 export default function TelecallerSidebar({
@@ -69,28 +72,52 @@ export default function TelecallerSidebar({
 
   const navItems = [
     {
+      id: "dashboard",
+      name: "Dashboard",
+      href: "/telecaller/dashboard",
+      icon: LayoutDashboard,
+    },
+    {
       id: "followups",
       name: "Follow-ups",
-      href: "/telecaller/dashboard",
+      href: "/telecaller/dashboard?tab=followups",
       icon: CalendarCheck,
     },
     {
-      id: "book_appointment",
-      name: "Book Appointment",
-      href: "/telecaller/dashboard?tab=book_appointment",
-      icon: Calendar,
-    },
-    {
       id: "log_call",
-      name: "Log Call Update",
+      name: "Log Updates",
       href: "/telecaller/dashboard?tab=log_call",
       icon: ClipboardList,
     },
     {
       id: "logged_calls",
-      name: "Logged Call Updates",
+      name: "Logged Calls",
       href: "/telecaller/logged-calls",
       icon: Phone,
+    },
+    {
+      id: "book_appointment",
+      name: "Book Appointments",
+      href: "/telecaller/dashboard?tab=book_appointment",
+      icon: Calendar,
+    },
+    {
+      id: "daily_activities",
+      name: "Daily Activities",
+      href: "/telecaller/daily-activities",
+      icon: Activity,
+    },
+    {
+      id: "attendance",
+      name: "Punch In / Punch Out",
+      href: "/telecaller/attendance",
+      icon: Fingerprint,
+    },
+    {
+      id: "working_hours",
+      name: "My Working Hours",
+      href: "/telecaller/working-hours",
+      icon: Clock,
     },
   ];
 

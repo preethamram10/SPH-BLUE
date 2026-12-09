@@ -37,13 +37,21 @@ export async function GET(req: NextRequest) {
     }
 
     const includeHistorical = searchParams.get("includeHistorical") === "true";
+    const telecallerIdFilter = (searchParams.get("telecallerId") || searchParams.get("bookedById") || "").trim();
 
     const branch = isExplicitAll ? undefined : cleanBranch;
     const t0 = performance.now();
     const rawAppointments = await appointmentService.getAppointments(branch, date, doctorId);
-    const appointments = includeHistorical
+    let appointments = includeHistorical
       ? rawAppointments
       : rawAppointments.filter((a) => !(a as any).isHistorical);
+    if (telecallerIdFilter) {
+      appointments = appointments.filter((a: any) => {
+        const tId = String(a.telecallerId || "").trim();
+        const bId = String(a.bookedById || "").trim();
+        return tId === telecallerIdFilter || bId === telecallerIdFilter;
+      });
+    }
     const duration = (performance.now() - t0).toFixed(2);
     console.log(
       `[PERF API] GET /reception/appointments?branch=${branch}&date=${date} -> ${appointments.length} records in ${duration}ms`
@@ -88,6 +96,7 @@ export async function POST(req: NextRequest) {
       isReback,
       notes,
       bookedById,
+      bookedByName,
       bookedByPhone,
       bookedByRole,
       telecallerId,
@@ -171,7 +180,11 @@ export async function POST(req: NextRequest) {
       branch: branch && branch.toLowerCase() !== "clinic" ? branch : "Kphb Branch",
       isReback: finalIsReback,
       notes,
-    });
+      ...(telecallerId ? { telecallerId: String(telecallerId).trim() } : {}),
+      ...(bookedById ? { bookedById: String(bookedById).trim() } : {}),
+      ...(bookedByName ? { bookedByName: String(bookedByName).trim() } : {}),
+      ...(bookedByRole ? { bookedByRole: String(bookedByRole).trim() } : {}),
+    } as any);
 
     await Promise.allSettled([
       sendAppointmentBookedAndLocationSms({

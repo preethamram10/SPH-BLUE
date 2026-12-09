@@ -484,6 +484,10 @@ export async function POST(req: NextRequest) {
       consultationMode,
       diseases,
       notes,
+      telecallerId,
+      bookedById,
+      bookedByName,
+      bookedByRole,
     } = body;
 
     if (!patientName || !phoneNumber || !appointmentDate || !selectedTimeSlot) {
@@ -511,7 +515,7 @@ export async function POST(req: NextRequest) {
       phone: String(phoneNumber).replace(/\D/g, ""),
       email: emailAddress || "",
       diseases: diseases || "Follow-up Consultation",
-      marketingSource: followUpSrcInfo.preserveOriginalSource ? followUpSrcInfo.nextAppointmentSource : "Follow-up Booking",
+      marketingSource: followUpSrcInfo.preserveOriginalSource ? followUpSrcInfo.nextAppointmentSource : "Old Patient",
       consultationMode: consultationMode || "In-Clinic",
       doctorId: doctorId || "1793864791241",
       doctorName: doctorName || "Dr. Prashant K Vaidya",
@@ -521,6 +525,10 @@ export async function POST(req: NextRequest) {
       isReback: true,
       notes: notes || "Booked from reception follow-up queue",
       followUpAppointmentId: sourceFollowUpId,
+      ...(telecallerId ? { telecallerId: String(telecallerId).trim() } : {}),
+      ...(bookedById ? { bookedById: String(bookedById).trim() } : {}),
+      ...(bookedByName ? { bookedByName: String(bookedByName).trim() } : {}),
+      ...(bookedByRole ? { bookedByRole: String(bookedByRole).trim() } : {}),
     } as any);
 
     // Ensure source follow up is marked booked and removed from follow-up queue

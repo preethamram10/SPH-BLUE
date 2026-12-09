@@ -2330,25 +2330,16 @@ export const patientService = {
         return pt === "consultation" && medFee <= 0 && !(a as any).hasPackage;
       });
 
-    if (hasConsultOnlyHistory) {
-      const sortedAsc = [...(pAppointments || [])]
-        .filter((a) => !a.isDeleted)
-        .sort((a, b) => (a.createdAt || a.appointmentDate || "").localeCompare(b.createdAt || b.appointmentDate || ""));
-
-      const candidates = [
-        sortedAsc[0]?.marketingSource,
-        patient?.source,
-        patient?.marketingSource,
-      ];
-      const original = candidates.find(
-        (s) => s && String(s).trim().length > 0 && String(s).trim().toLowerCase() !== "old patient"
-      );
-      if (original) {
-        return { preserveOriginalSource: true, nextAppointmentSource: String(original).trim() };
-      }
+    const activeVisits = (pAppointments || []).filter((a) => !a.isDeleted && a.status !== "CANCELLED");
+    if (activeVisits.length > 0 || (patient && Number((patient as any).completedVisitsCount || 0) > 0)) {
+      return { preserveOriginalSource: false, nextAppointmentSource: "Old Patient" };
     }
 
-    return { preserveOriginalSource: false, nextAppointmentSource: "Old Patient" };
+    const fallbackOriginal = patient?.source || patient?.marketingSource;
+    return {
+      preserveOriginalSource: Boolean(fallbackOriginal && fallbackOriginal.toLowerCase() !== "old patient"),
+      nextAppointmentSource: fallbackOriginal ? String(fallbackOriginal).trim() : "Walk-in",
+    };
   },
 
   resolveNextAppointmentSourceForProfile(
@@ -2407,11 +2398,20 @@ export const patientService = {
     });
 
     if (existingIdx >= 0) {
+      const existingSrc = store[existingIdx].source || store[existingIdx].marketingSource || "";
+      const incomingSrc = data.source || data.marketingSource || "";
+      const preservedSource =
+        existingSrc &&
+        existingSrc.trim().toLowerCase() !== "old patient" &&
+        incomingSrc.trim().toLowerCase() === "old patient"
+          ? existingSrc
+          : incomingSrc || existingSrc || "Walk-in";
+
       const updated: PatientRecord = {
         ...store[existingIdx],
         ...data,
-        source: data.source || data.marketingSource || store[existingIdx].source || store[existingIdx].marketingSource || "Walk-in",
-        marketingSource: data.marketingSource || data.source || store[existingIdx].marketingSource || store[existingIdx].source || "Walk-in",
+        source: preservedSource,
+        marketingSource: preservedSource,
         subject: data.subject || data.diseases || store[existingIdx].subject || store[existingIdx].diseases || "",
         activeFollowUpDate: data.activeFollowUpDate !== undefined ? data.activeFollowUpDate : store[existingIdx].activeFollowUpDate,
         completedVisitsCount: data.completedVisitsCount !== undefined ? data.completedVisitsCount : store[existingIdx].completedVisitsCount,
@@ -6303,15 +6303,26 @@ export const staffAttendanceService = {
       hour12: true,
     });
 
-    // Lookup staff scheduled report time & shift configuration
+    // Lookup staff scheduled report time & shift configuration (match by id, phone, or name)
     const employees = await employeeService.getAllEmployees();
-    const emp = employees.find(
-      (e) => e.id === payload.staffId || e.name.toLowerCase().trim() === payload.staffName.toLowerCase().trim()
-    );
+    const cleanTargetPhone = String(payload.staffId || "").replace(/\D/g, "").slice(-10);
+    const emp = employees.find((e: any) => {
+      if (e.id === payload.staffId || e.employeeId === payload.staffId || e.code === payload.staffId) {
+        return true;
+      }
+      if (cleanTargetPhone.length >= 10) {
+        const empPhone = String(e.phone || "").replace(/\D/g, "").slice(-10);
+        if (empPhone === cleanTargetPhone) return true;
+      }
+      return String(e.name || "").toLowerCase().trim() === String(payload.staffName || "").toLowerCase().trim();
+    });
     const reportTime = formatToIST12Hour(emp?.shiftStartTime || emp?.shift1Start || "09:00 AM");
-    const isMultiShift = emp?.shiftType === "MULTI_STRICT";
 
     let existing = store.find((r) => r.staffId === payload.staffId && r.date === today);
+    const isMultiShift =
+      emp?.shiftType === "MULTI_STRICT" ||
+      existing?.shiftType === "MULTI_STRICT" ||
+      payload.shift === "shift2";
 
     // Determine target shift (Shift 1 vs Shift 2)
     let targetShift: "shift1" | "shift2" = payload.shift || "shift1";
@@ -6436,10 +6447,12 @@ export const staffAttendanceService = {
         existing.shift1PunchOutLocation = payload.location;
         existing.shift1PunchOutPhoto = payload.photo;
         existing.shift1PunchOutCoords = payload.coords || undefined;
-        existing.punchOutTime = nowTime;
-        existing.punchOutLocation = payload.location;
-        existing.punchOutPhoto = payload.photo;
-        existing.punchOutCoords = payload.coords || undefined;
+        if (!isMultiShift) {
+          existing.punchOutTime = nowTime;
+          existing.punchOutLocation = payload.location;
+          existing.punchOutPhoto = payload.photo;
+          existing.punchOutCoords = payload.coords || undefined;
+        }
       }
     }
 
@@ -10869,14 +10882,29 @@ function matchesNotificationTarget(
   const branch = normalizeFcmBranch(filter.branch);
   const userId = String(filter.userId || "").trim();
 
-  if (userId && Array.isArray(n.userIds) && n.userIds.length > 0 && n.userIds.includes(userId)) {
+  const hasTargetUsers = Array.isArray(n.userIds) && n.userIds.length > 0;
+  const hasTargetPhones = Array.isArray(n.phones) && n.phones.length > 0;
+  const targetRoles = (n.roles || []).map((r) => String(r).toUpperCase().trim()).filter(Boolean);
+  const isPatientOnly = targetRoles.length > 0 && targetRoles.every((r) => r === "PATIENT");
+
+  if (userId && hasTargetUsers && n.userIds!.includes(userId)) {
     return true;
   }
 
-  const targetRoles = (n.roles || []).map((r) => String(r).toUpperCase().trim());
+  // User/phone-targeted alerts should not leak to other non-HR/Admin users
+  if (hasTargetUsers || hasTargetPhones) {
+    if (!(role === "ADMIN" || (role === "HR" && !isPatientOnly))) {
+      return false;
+    }
+  }
+
   if (targetRoles.length > 0 && role && !targetRoles.includes(role)) {
     // Allow ADMIN / HR to see staff/reception/doctor operational alerts
-    if (!(role === "ADMIN" || (role === "HR" && !targetRoles.every((r) => r === "PATIENT")))) {
+    if (!(role === "ADMIN" || (role === "HR" && !isPatientOnly))) {
+      return false;
+    }
+  } else if (targetRoles.length === 0 && !hasTargetUsers && !hasTargetPhones) {
+    if (role && role !== "ADMIN" && role !== "HR") {
       return false;
     }
   }
