@@ -7843,7 +7843,8 @@ export const packageService = {
     }
 
     try {
-      if (newPayment.amount > 0) {
+      // Avoid double-counting when this package payment is already recorded via an appointment
+      if (newPayment.amount > 0 && !data.appointmentId) {
         await revenueQualityService.recordPayment({
           branch: pkg.branch,
           patientId: pkg.registrationId || pkg.phone,
@@ -9196,6 +9197,8 @@ export const revenueQualityService = {
     const pkgs = getPackageMembersStore();
     const payLater = getPayLaterStore();
 
+    const processedApptIds = new Set<string>();
+
     // 1. Process appointments
     for (const a of appts) {
       if (a.isDeleted) continue;
@@ -9206,6 +9209,9 @@ export const revenueQualityService = {
       const branch = (a as any).branchName || a.branch || "KPHB Branch";
       const patientId = a.registrationId || a.phone;
       if (!patientId) continue;
+
+      if (a.id) processedApptIds.add(String(a.id));
+      if (a.token) processedApptIds.add(String(a.token));
 
       const paidAmt = Number(a.totalPaid) || 0;
       const dur = parseCourseDurationMonths(a.medicineDuration || a.packageDurationMonths);
@@ -9221,7 +9227,7 @@ export const revenueQualityService = {
       });
     }
 
-    // 2. Process package registrations and installments
+    // 2. Process package registrations and installments (skip ones already counted via an appointment)
     for (const p of pkgs) {
       const branch = p.branch || "KPHB Branch";
       const patientId = p.registrationId || p.phone;
@@ -9230,6 +9236,10 @@ export const revenueQualityService = {
       if (Array.isArray(p.payments) && p.payments.length > 0) {
         let isFirst = true;
         for (const pay of p.payments) {
+          if (pay.appointmentId && processedApptIds.has(String(pay.appointmentId))) {
+            isFirst = false;
+            continue;
+          }
           await this.recordPayment({
             branch,
             patientId,
@@ -9242,6 +9252,9 @@ export const revenueQualityService = {
           isFirst = false;
         }
       } else if ((Number(p.paidAmount) || 0) > 0) {
+        if ((p as any).appointmentId && processedApptIds.has(String((p as any).appointmentId))) {
+          continue;
+        }
         await this.recordPayment({
           branch,
           patientId,
