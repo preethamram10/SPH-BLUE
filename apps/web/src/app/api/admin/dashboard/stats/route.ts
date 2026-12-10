@@ -209,13 +209,27 @@ export async function GET(req: Request) {
         );
       }).length;
 
-      // Leaves today in this branch
+      // Leaves today in this branch (only Approved leaves where staff has not punched in today)
+      const presentStaffIdsInBranch = new Set(
+        attendanceRecords
+          .filter((att) => {
+            const attBranch = cleanBranch(att.branch || "");
+            return (
+              (attBranch.includes(bKey) || bKey.includes(attBranch)) &&
+              att.punchInTime &&
+              att.status !== "Absent"
+            );
+          })
+          .map((att) => String(att.staffId || ""))
+      );
       const leaveStaffCount = allLeaves.filter((l) => {
         const lBranch = cleanBranch(l.branch || "");
         const matchesBranch = lBranch.includes(bKey) || bKey.includes(lBranch);
         const isOnLeaveToday =
           l.fromDate <= todayStr && (!l.toDate || l.toDate >= todayStr);
-        return matchesBranch && isOnLeaveToday && l.status !== "Rejected";
+        const isApproved = String(l.status || "").toLowerCase() === "approved";
+        const punchedInToday = presentStaffIdsInBranch.has(String(l.staffId || ""));
+        return matchesBranch && isOnLeaveToday && isApproved && !punchedInToday;
       }).length;
 
       const shortName =
@@ -302,6 +316,11 @@ export async function GET(req: Request) {
     // Summary aggregates
     const totalTodayPatients = branchStats.reduce((s, b) => s + b.todayPatients, 0);
     const totalTodayRevenue = branchStats.reduce((s, b) => s + b.todayRevenue, 0);
+    const presentStaffIdsToday = new Set(
+      attendanceRecords
+        .filter((a) => a.punchInTime && a.status !== "Absent")
+        .map((a) => String(a.staffId || ""))
+    );
     const totalPresentStaff = attendanceRecords.filter(
       (a) => a.punchInTime && a.status !== "Absent"
     ).length;
@@ -309,7 +328,8 @@ export async function GET(req: Request) {
       (l) =>
         l.fromDate <= todayStr &&
         (!l.toDate || l.toDate >= todayStr) &&
-        l.status !== "Rejected"
+        String(l.status || "").toLowerCase() === "approved" &&
+        !presentStaffIdsToday.has(String(l.staffId || ""))
     ).length;
 
     // Today's All Branches Staff Punch In & Out Records
