@@ -428,9 +428,9 @@ export async function GET(req: Request) {
           }
           return rawApptSrc || patSrc || "Walk-in";
         })(),
-        consultationFee: isPkg ? 0 : cFee,
-        medicineFee: isPkg ? 0 : mFee,
-        packageFee: isPkg ? total : (total >= 5000 ? total : 0),
+        consultationFee: split === "Package" ? 0 : cFee,
+        medicineFee: split === "Package" ? 0 : mFee,
+        packageFee: split === "Package" ? total : 0,
         dietFee: dFee,
         totalAmount: total,
         paymentMethod: method,
