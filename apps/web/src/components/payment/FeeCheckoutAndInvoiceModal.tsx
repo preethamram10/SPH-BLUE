@@ -208,6 +208,13 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
   const [cardExpiry, setCardExpiry] = useState<string>("");
   const [cardCvv, setCardCvv] = useState<string>("");
   const [isCardProcessing, setIsCardProcessing] = useState<boolean>(false);
+  const [cardPaymentLinkData, setCardPaymentLinkData] = useState<{
+    orderId?: string;
+    paymentLinkId?: string;
+    paymentLinkUrl?: string;
+    amount?: number;
+  } | null>(null);
+  const [isCheckingCardStatus, setIsCheckingCardStatus] = useState<boolean>(false);
 
   // Razorpay Dynamic QR Modal state
   const [isRazorpayQROpen, setIsRazorpayQROpen] = useState(false);
@@ -1373,6 +1380,13 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         return;
       }
 
+      setCardPaymentLinkData({
+        orderId: orderData.orderId,
+        paymentLinkId: orderData.paymentLinkId,
+        paymentLinkUrl: orderData.paymentLinkUrl,
+        amount: chargeAmount,
+      });
+
       if (!(window as any).Razorpay) {
         const script = document.createElement("script");
         script.src = "https://checkout.razorpay.com/v1/checkout.js";
@@ -1423,6 +1437,43 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
       setIsCardProcessing(false);
     }
   };
+
+  // Auto-poll Razorpay Card / Payment Link status on Web
+  useEffect(() => {
+    if (!isOpen || currentStep !== "collect_fee" || paymentMode !== "Card" || !cardPaymentLinkData?.paymentLinkId || !appointment?.id) {
+      return;
+    }
+    let active = true;
+    const poll = async () => {
+      try {
+        const p = new URLSearchParams({
+          amount: String(cardPaymentLinkData.amount || grandTotalDue),
+          appointmentId: appointment.id,
+          method: "card",
+        });
+        if (cardPaymentLinkData.orderId) p.set("orderId", cardPaymentLinkData.orderId);
+        if (cardPaymentLinkData.paymentLinkId) p.set("paymentLinkId", cardPaymentLinkData.paymentLinkId);
+        if (isPreConsultOnline) p.set("preConsultationPayment", "true");
+        const res = await fetch(`/api/reception/razorpay/check-status?${p.toString()}`, { cache: "no-store" });
+        const data = await res.json();
+        if (active && data?.success && data?.isPaid) {
+          setCardPaymentLinkData(null);
+          if (isMultiPayApplicable && isMultiPayEnabled) {
+            await handleConfirmMultiPayment("Card");
+          } else {
+            await handleConfirmPayment("Card");
+          }
+        }
+      } catch {
+        // silent
+      }
+    };
+    const id = setInterval(poll, 3000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [isOpen, currentStep, paymentMode, cardPaymentLinkData?.paymentLinkId, cardPaymentLinkData?.orderId, appointment?.id]);
 
   // --- CONFIRM PAYMENT HANDLER ---
   const handleConfirmPayment = async (overrideMode?: string) => {
@@ -1859,6 +1910,74 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                               <CreditCard className="w-4 h-4" />
                               <span>{isCardProcessing ? "Opening Razorpay Gateway..." : "Pay via Razorpay Card Gateway (Card Details & OTP)"}</span>
                             </button>
+
+                            {cardPaymentLinkData?.paymentLinkUrl && (
+                              <div className="p-3 rounded-xl bg-fuchsia-50/70 border border-fuchsia-200 space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-extrabold text-fuchsia-800">
+                                    ⏳ Auto-detecting Razorpay Card Payment...
+                                  </span>
+                                  <span className="text-[10px] font-bold text-fuchsia-600">Live Polling</span>
+                                </div>
+                                <div className="text-[11px] font-mono text-sky-700 break-all bg-white px-2.5 py-1.5 rounded-lg border border-fuchsia-100">
+                                  {cardPaymentLinkData.paymentLinkUrl}
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const cleanPhone = String(appointment?.phoneNumber || appointment?.phone || "").replace(/\D/g, "").slice(-10);
+                                      const msg = `Hello ${appointment?.patientName || "Patient"}, please complete your Card payment of ₹${cardPaymentLinkData.amount || grandTotalDue} for Spiritual Homeopathy Clinic using this Razorpay link:\n${cardPaymentLinkData.paymentLinkUrl}`;
+                                      window.open(
+                                        cleanPhone.length >= 10
+                                          ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`
+                                          : `https://wa.me/?text=${encodeURIComponent(msg)}`,
+                                        "_blank",
+                                        "noopener,noreferrer"
+                                      );
+                                    }}
+                                    className="py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer"
+                                  >
+                                    Share WhatsApp Link
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isCheckingCardStatus}
+                                    onClick={async () => {
+                                      if (!appointment?.id) return;
+                                      setIsCheckingCardStatus(true);
+                                      try {
+                                        const p = new URLSearchParams({
+                                          amount: String(cardPaymentLinkData.amount || grandTotalDue),
+                                          appointmentId: appointment.id,
+                                          method: "card",
+                                        });
+                                        if (cardPaymentLinkData.orderId) p.set("orderId", cardPaymentLinkData.orderId);
+                                        if (cardPaymentLinkData.paymentLinkId) p.set("paymentLinkId", cardPaymentLinkData.paymentLinkId);
+                                        if (isPreConsultOnline) p.set("preConsultationPayment", "true");
+                                        const res = await fetch(`/api/reception/razorpay/check-status?${p.toString()}`, { cache: "no-store" });
+                                        const data = await res.json();
+                                        if (data?.success && data?.isPaid) {
+                                          setCardPaymentLinkData(null);
+                                          if (isMultiPayApplicable && isMultiPayEnabled) {
+                                            await handleConfirmMultiPayment("Card");
+                                          } else {
+                                            await handleConfirmPayment("Card");
+                                          }
+                                        } else {
+                                          alert("Card payment is not confirmed yet by Razorpay. Please complete payment and check again.");
+                                        }
+                                      } finally {
+                                        setIsCheckingCardStatus(false);
+                                      }
+                                    }}
+                                    className="py-1.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] cursor-pointer disabled:opacity-60"
+                                  >
+                                    {isCheckingCardStatus ? "Checking..." : "Check Status"}
+                                  </button>
+                                </div>
+                              </div>
+                            )}
 
                             <button
                               type="button"

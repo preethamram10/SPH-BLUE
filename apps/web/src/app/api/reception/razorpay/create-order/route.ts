@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
 
     // Also generate a payment link in case client needs direct URL
     let paymentLinkUrl = "";
+    let paymentLinkId = "";
     try {
       const plinkRes = await fetch("https://api.razorpay.com/v1/payment_links", {
         method: "POST",
@@ -84,6 +85,7 @@ export async function POST(req: NextRequest) {
       const plinkJson = await plinkRes.json();
       if (plinkRes.ok && plinkJson.short_url) {
         paymentLinkUrl = plinkJson.short_url;
+        paymentLinkId = plinkJson.id || "";
       }
     } catch (plinkErr) {
       console.warn("Razorpay payment link error:", plinkErr);
@@ -96,6 +98,7 @@ export async function POST(req: NextRequest) {
       amount: parsedAmount,
       amountInPaise,
       currency: "INR",
+      paymentLinkId,
       paymentLinkUrl,
       merchantName: RAZORPAY_CONFIG.merchantName,
       customer: {

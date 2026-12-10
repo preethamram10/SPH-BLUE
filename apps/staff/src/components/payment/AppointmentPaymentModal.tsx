@@ -232,6 +232,13 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
     shortUrl?: string;
     amount?: number;
   } | null>(null);
+  const [cardPaymentLinkData, setCardPaymentLinkData] = useState<{
+    orderId?: string;
+    paymentLinkId?: string;
+    paymentLinkUrl?: string;
+    amount?: number;
+  } | null>(null);
+  const [isCheckingCardStatus, setIsCheckingCardStatus] = useState(false);
   const isPollingUpiRef = useRef(false);
 
   // Split payment breakdown state
@@ -1862,6 +1869,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
     let isMounted = true;
     setIsGeneratingQr(true);
     setRazorpayQrData(null);
+    setCardPaymentLinkData(null);
 
     const createQr = async () => {
       try {
@@ -1940,6 +1948,12 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         });
         if (razorpayQrData?.qrId) qrParams.set("qrId", razorpayQrData.qrId);
         if (razorpayQrData?.paymentLinkId) qrParams.set("paymentLinkId", razorpayQrData.paymentLinkId);
+        if (selectedMethod === "Card" && cardPaymentLinkData?.orderId) {
+          qrParams.set("orderId", cardPaymentLinkData.orderId);
+        }
+        if (selectedMethod === "Card" && cardPaymentLinkData?.paymentLinkId) {
+          qrParams.set("paymentLinkId", cardPaymentLinkData.paymentLinkId);
+        }
         if (isPreConsultOnline) qrParams.set("preConsultationPayment", "true");
 
         const res = await apiFetch<any>(
@@ -2046,6 +2060,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
     isPayLater,
     effectivePaidToday,
     razorpayQrData?.qrId,
+    cardPaymentLinkData?.orderId,
+    cardPaymentLinkData?.paymentLinkId,
     razorpayQrData?.paymentLinkId,
   ]);
 
@@ -4476,7 +4492,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
                             {/* Card Action Buttons */}
                             <View style={{ width: "100%", gap: 8, marginTop: 4 }}>
-                              {/* Open Razorpay Card Gateway Button */}
+                              {/* Open Razorpay Card Gateway / Payment Link Button */}
                               <TouchableOpacity
                                 onPress={async () => {
                                   try {
@@ -4491,10 +4507,16 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                         description: `Card Payment for ${appointment?.patientName || "Patient"}`
                                       })
                                     });
+                                    setCardPaymentLinkData({
+                                      orderId: res?.orderId,
+                                      paymentLinkId: res?.paymentLinkId,
+                                      paymentLinkUrl: res?.paymentLinkUrl,
+                                      amount: amountToCharge,
+                                    });
                                     if (res?.paymentLinkUrl) {
                                       Linking.openURL(res.paymentLinkUrl);
                                     } else {
-                                      Alert.alert("Razorpay Card Gateway", `Card charge order created for ₹${amountToCharge}. Enter card details above or swipe on clinic POS machine and tap Complete Payment.`);
+                                      Alert.alert("Razorpay Card Gateway", `Card charge order created for ₹${amountToCharge}. Enter card details above or swipe on clinic POS machine.`);
                                     }
                                   } catch (e: any) {
                                     Alert.alert("Card Payment", "Swipe card on POS terminal or enter details above and tap Complete Consultation.");
@@ -4503,8 +4525,74 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                 style={{ backgroundColor: "#c026d3", borderRadius: 12, paddingVertical: 10, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6 }}
                               >
                                 <Ionicons name="card" size={15} color="#ffffff" />
-                                <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 12 }}>Open Razorpay Card Gateway</Text>
+                                <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 12 }}>
+                                  {cardPaymentLinkData?.paymentLinkUrl ? "Reopen Card Payment Link" : "Open Razorpay Card Gateway / Link"}
+                                </Text>
                               </TouchableOpacity>
+
+                              {cardPaymentLinkData?.paymentLinkUrl && (
+                                <View style={{ backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#e9d5ff", borderRadius: 12, padding: 10, gap: 8 }}>
+                                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                                    <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#7e22ce" }}>
+                                      ⏳ Auto-detecting Razorpay Card Payment...
+                                    </Text>
+                                    <ActivityIndicator size="small" color="#9333ea" />
+                                  </View>
+                                  <Text selectable style={{ fontSize: 10.5, color: "#0284c7", fontWeight: "700" }}>
+                                    {cardPaymentLinkData.paymentLinkUrl}
+                                  </Text>
+                                  <View style={{ flexDirection: "row", gap: 8 }}>
+                                    <TouchableOpacity
+                                      onPress={() => {
+                                        const cleanPhone = String(appointment?.phoneNumber || appointment?.phone || "").replace(/\D/g, "").slice(-10);
+                                        const msg = `Hello ${appointment?.patientName || "Patient"}, please complete your Card payment of ₹${cardPaymentLinkData.amount || totalAmountDue} for Spiritual Homeopathy Clinic using this Razorpay link:\n${cardPaymentLinkData.paymentLinkUrl}`;
+                                        if (cleanPhone.length >= 10) {
+                                          Linking.openURL(`https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`);
+                                        } else {
+                                          Linking.openURL(`https://wa.me/?text=${encodeURIComponent(msg)}`);
+                                        }
+                                      }}
+                                      style={{ flex: 1, backgroundColor: "#16a34a", borderRadius: 9, paddingVertical: 8, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 4 }}
+                                    >
+                                      <Ionicons name="logo-whatsapp" size={14} color="#ffffff" />
+                                      <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 11 }}>Share WhatsApp</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                      disabled={isCheckingCardStatus}
+                                      onPress={async () => {
+                                        if (!appointment?.id) return;
+                                        setIsCheckingCardStatus(true);
+                                        try {
+                                          const p = new URLSearchParams({
+                                            amount: String(cardPaymentLinkData.amount || totalAmountDue),
+                                            appointmentId: appointment.id,
+                                            method: "card",
+                                          });
+                                          if (cardPaymentLinkData.orderId) p.set("orderId", cardPaymentLinkData.orderId);
+                                          if (cardPaymentLinkData.paymentLinkId) p.set("paymentLinkId", cardPaymentLinkData.paymentLinkId);
+                                          if (isPreConsultOnline) p.set("preConsultationPayment", "true");
+                                          const checkRes = await apiFetch<any>(`/reception/razorpay/check-status?${p.toString()}`);
+                                          if (checkRes?.success && checkRes?.isPaid) {
+                                            setIsUpiPaid(true);
+                                            await handleManualConfirmCard();
+                                          } else {
+                                            Alert.alert("Payment Pending", "Card payment is not confirmed yet by Razorpay. Please complete payment on the link and check again.");
+                                          }
+                                        } catch {
+                                          Alert.alert("Check Failed", "Could not verify Razorpay status right now.");
+                                        } finally {
+                                          setIsCheckingCardStatus(false);
+                                        }
+                                      }}
+                                      style={{ flex: 1, backgroundColor: "#4f46e5", borderRadius: 9, paddingVertical: 8, alignItems: "center", opacity: isCheckingCardStatus ? 0.6 : 1 }}
+                                    >
+                                      <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 11 }}>
+                                        {isCheckingCardStatus ? "Checking..." : "Check Status"}
+                                      </Text>
+                                    </TouchableOpacity>
+                                  </View>
+                                </View>
+                              )}
 
                               {/* Instant Card Payment Confirmation Button */}
                               <TouchableOpacity
