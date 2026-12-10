@@ -38,6 +38,7 @@ export async function GET(req: NextRequest) {
 
     const includeHistorical = searchParams.get("includeHistorical") === "true";
     const telecallerIdFilter = (searchParams.get("telecallerId") || searchParams.get("bookedById") || "").trim();
+    const bookedByNameFilter = (searchParams.get("bookedByName") || "").trim().toLowerCase();
 
     const branch = isExplicitAll ? undefined : cleanBranch;
     const t0 = performance.now();
@@ -49,7 +50,10 @@ export async function GET(req: NextRequest) {
       appointments = appointments.filter((a: any) => {
         const tId = String(a.telecallerId || "").trim();
         const bId = String(a.bookedById || "").trim();
-        return tId === telecallerIdFilter || bId === telecallerIdFilter;
+        const bName = String(a.bookedByName || "").trim().toLowerCase();
+        if (tId === telecallerIdFilter || bId === telecallerIdFilter) return true;
+        if (telecallerIdFilter === "TC01" && bookedByNameFilter && bName === bookedByNameFilter) return true;
+        return false;
       });
     }
     const duration = (performance.now() - t0).toFixed(2);

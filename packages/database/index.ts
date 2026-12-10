@@ -2071,6 +2071,14 @@ export interface AppointmentRecord {
   packageEndDate?: string;
   bookedByTelecallerId?: string;
   bookedByTelecallerName?: string;
+  telecallerConsultationPaid?: boolean;
+  telecallerConsultationFee?: number;
+  telecallerPaymentLinkId?: string;
+  telecallerPaymentLinkUrl?: string;
+  telecallerPaymentStatus?: "NONE" | "PENDING" | "PAID";
+  telecallerPaymentId?: string;
+  telecallerPaidAt?: string;
+  firstConsultOnlyCompleted?: boolean;
   isHistorical?: boolean;
 }
 
@@ -2316,7 +2324,7 @@ export const patientService = {
   resolveNextAppointmentSource(
     patient: Partial<PatientRecord> | null | undefined,
     pAppointments: AppointmentRecord[]
-  ): { preserveOriginalSource: boolean; nextAppointmentSource: string } {
+  ): { preserveOriginalSource: boolean; nextAppointmentSource: string; firstConsultOnlyCompleted?: boolean } {
     const paidVisits = (pAppointments || []).filter(
       (a) => !a.isDeleted && (a.isFeeCollected || a.status === "COMPLETED" || Boolean(a.paidAt))
     );
@@ -2325,27 +2333,48 @@ export const patientService = {
     const hasConsultOnlyHistory =
       paidVisits.length > 0 &&
       paidVisits.every((a) => {
-        const pt = String((a as any).paymentType || "").toLowerCase();
         const medFee = Number((a as any).medicineFee || 0);
-        return pt === "consultation" && medFee <= 0 && !(a as any).hasPackage;
+        const pkgPaid = Number((a as any).packageInstallmentPaid || 0);
+        return medFee <= 0 && !(a as any).hasPackage && !(a as any).packageId && pkgPaid <= 0;
       });
+
+    const rawPatSource = String(patient?.source || patient?.marketingSource || "").trim();
+    const firstOptedApptSource = (pAppointments || [])
+      .filter((a) => !a.isDeleted)
+      .map((a) => String(a.marketingSource || "").trim())
+      .find((s) => s && !["old patient", "walk-in", "walk-in direct"].includes(s.toLowerCase()));
+    const fallbackOriginal =
+      !(patient as any)?.sourceLockedForStaff &&
+      (!rawPatSource || ["walk-in", "walk-in direct", "old patient"].includes(rawPatSource.toLowerCase())) &&
+      firstOptedApptSource
+        ? firstOptedApptSource
+        : rawPatSource || firstOptedApptSource;
+    const hasNonOldOriginal = Boolean(fallbackOriginal && String(fallbackOriginal).trim().toLowerCase() !== "old patient");
+
+    if (hasConsultOnlyHistory) {
+      return {
+        preserveOriginalSource: hasNonOldOriginal,
+        nextAppointmentSource: hasNonOldOriginal ? String(fallbackOriginal).trim() : "Old Patient",
+        firstConsultOnlyCompleted: true,
+      };
+    }
 
     const activeVisits = (pAppointments || []).filter((a) => !a.isDeleted && a.status !== "CANCELLED");
     if (activeVisits.length > 0 || (patient && Number((patient as any).completedVisitsCount || 0) > 0)) {
-      return { preserveOriginalSource: false, nextAppointmentSource: "Old Patient" };
+      return { preserveOriginalSource: false, nextAppointmentSource: "Old Patient", firstConsultOnlyCompleted: false };
     }
 
-    const fallbackOriginal = patient?.source || patient?.marketingSource;
     return {
-      preserveOriginalSource: Boolean(fallbackOriginal && fallbackOriginal.toLowerCase() !== "old patient"),
+      preserveOriginalSource: hasNonOldOriginal,
       nextAppointmentSource: fallbackOriginal ? String(fallbackOriginal).trim() : "Walk-in",
+      firstConsultOnlyCompleted: false,
     };
   },
 
   resolveNextAppointmentSourceForProfile(
     regId?: string,
     patient?: Partial<PatientRecord> | null
-  ): { preserveOriginalSource: boolean; nextAppointmentSource: string } {
+  ): { preserveOriginalSource: boolean; nextAppointmentSource: string; firstConsultOnlyCompleted?: boolean } {
     const key = String(regId || patient?.regId || "").trim().toUpperCase();
     const apptRegIndex = getAppointmentsRegIdIndex();
     const pAppointments = key ? (apptRegIndex.get(key) || []).filter((a) => !a.isDeleted) : [];
@@ -2355,7 +2384,7 @@ export const patientService = {
   /**
    * Returns all active profiles sharing this mobile number
    */
-  async getProfilesByPhone(phone: string): Promise<Array<PatientRecord & { appointmentCount: number; lastVisit?: string; preserveOriginalSource?: boolean; nextAppointmentSource?: string }>> {
+  async getProfilesByPhone(phone: string): Promise<Array<PatientRecord & { appointmentCount: number; lastVisit?: string; preserveOriginalSource?: boolean; nextAppointmentSource?: string; firstConsultOnlyCompleted?: boolean }>> {
     const cleanPhone = normalizePhone(phone);
     if (!cleanPhone || cleanPhone.length < 10) return [];
     const last10 = cleanPhone.slice(-10);
@@ -2373,6 +2402,7 @@ export const patientService = {
         lastVisit: lastAppt ? `${lastAppt.appointmentDate} (${lastAppt.doctorName})` : undefined,
         preserveOriginalSource: sourceInfo.preserveOriginalSource,
         nextAppointmentSource: sourceInfo.nextAppointmentSource,
+        firstConsultOnlyCompleted: Boolean(sourceInfo.firstConsultOnlyCompleted),
       };
     });
   },
@@ -2398,14 +2428,24 @@ export const patientService = {
     });
 
     if (existingIdx >= 0) {
-      const existingSrc = store[existingIdx].source || store[existingIdx].marketingSource || "";
+    const existingSrc = store[existingIdx].source || store[existingIdx].marketingSource || "";
       const incomingSrc = data.source || data.marketingSource || "";
+      const isExistingDefaultWalkIn =
+        !store[existingIdx].sourceLockedForStaff &&
+        (!existingSrc || existingSrc.trim().toLowerCase() === "walk-in" || existingSrc.trim().toLowerCase() === "walk-in direct");
+      const isIncomingSpecific =
+        Boolean(incomingSrc) &&
+        incomingSrc.trim().toLowerCase() !== "old patient" &&
+        incomingSrc.trim().toLowerCase() !== "walk-in" &&
+        incomingSrc.trim().toLowerCase() !== "walk-in direct";
       const preservedSource =
-        existingSrc &&
-        existingSrc.trim().toLowerCase() !== "old patient" &&
-        incomingSrc.trim().toLowerCase() === "old patient"
-          ? existingSrc
-          : incomingSrc || existingSrc || "Walk-in";
+        isExistingDefaultWalkIn && isIncomingSpecific
+          ? incomingSrc
+          : existingSrc &&
+              existingSrc.trim().toLowerCase() !== "old patient" &&
+              (incomingSrc.trim().toLowerCase() === "old patient" || !incomingSrc)
+            ? existingSrc
+            : incomingSrc || existingSrc || "Walk-in";
 
       const updated: PatientRecord = {
         ...store[existingIdx],
@@ -3476,6 +3516,13 @@ export function decorateAppointmentWithVisitInfo(
   const isDur = badgeInfo.badge === "In-Dur";
   const isNew = badgeInfo.badge === "New";
   const isRev = badgeInfo.badge === "Revisit";
+  const firstConsultOnlyCompleted =
+    priorCompleted.length > 0 &&
+    priorCompleted.every((p) => {
+      const medFee = Number((p as any).medicineFee || 0);
+      const pkgPaid = Number((p as any).packageInstallmentPaid || 0);
+      return medFee <= 0 && !(p as any).hasPackage && !(p as any).packageId && pkgPaid <= 0;
+    });
 
   return {
     ...a,
@@ -3484,6 +3531,7 @@ export function decorateAppointmentWithVisitInfo(
     isDuration: isDur,
     isNewPatient: isNew,
     isReback: isRev,
+    firstConsultOnlyCompleted,
     activeFollowUpDate: activeFollowUp,
     followUpStartDate: followUpStartDate || a.followUpStartDate,
     hasPackage: !!activePkg,
@@ -3639,6 +3687,8 @@ export const appointmentService = {
       phone: newRecord.phone,
       email: newRecord.email,
       diseases: newRecord.diseases,
+      source: newRecord.marketingSource,
+      marketingSource: newRecord.marketingSource,
       branch: newRecord.branch,
     });
 
@@ -3823,6 +3873,39 @@ export const appointmentService = {
   /**
    * Updates an appointment's status (e.g. IN_CONSULTATION, COMPLETED).
    */
+  async updateTelecallerPayment(
+    id: string,
+    data: Partial<
+      Pick<
+        AppointmentRecord,
+        | "telecallerConsultationPaid"
+        | "telecallerConsultationFee"
+        | "telecallerPaymentLinkId"
+        | "telecallerPaymentLinkUrl"
+        | "telecallerPaymentStatus"
+        | "telecallerPaymentId"
+        | "telecallerPaidAt"
+        | "consultationFee"
+      >
+    >
+  ): Promise<AppointmentRecord | null> {
+    const store = getAppointmentsStore();
+    const appt = store.find((a) => a.id === id || a.token === id);
+    if (!appt) return null;
+    if (data.telecallerConsultationPaid !== undefined) appt.telecallerConsultationPaid = data.telecallerConsultationPaid;
+    if (data.telecallerConsultationFee !== undefined) appt.telecallerConsultationFee = data.telecallerConsultationFee;
+    if (data.telecallerPaymentLinkId !== undefined) appt.telecallerPaymentLinkId = data.telecallerPaymentLinkId;
+    if (data.telecallerPaymentLinkUrl !== undefined) appt.telecallerPaymentLinkUrl = data.telecallerPaymentLinkUrl;
+    if (data.telecallerPaymentStatus !== undefined) appt.telecallerPaymentStatus = data.telecallerPaymentStatus;
+    if (data.telecallerPaymentId !== undefined) appt.telecallerPaymentId = data.telecallerPaymentId;
+    if (data.telecallerPaidAt !== undefined) appt.telecallerPaidAt = data.telecallerPaidAt;
+    if (data.consultationFee !== undefined) appt.consultationFee = data.consultationFee;
+    appt.updatedAt = new Date().toISOString();
+    global.__sphAppointmentsStore = store;
+    saveAppointmentsToDisk(store);
+    return decorateAppointmentWithVisitInfo(appt, store);
+  },
+
   async updateAppointmentStatus(id: string, status: AppointmentRecord["status"]): Promise<AppointmentRecord | null> {
     const store = getAppointmentsStore();
     const appt = store.find((a) => a.id === id || a.token === id);

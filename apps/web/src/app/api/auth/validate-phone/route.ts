@@ -290,6 +290,7 @@ export async function POST(req: NextRequest) {
         role: "TELECALLER",
         user: {
           id: matchedEmployee?.id || dbUser?.id || `tc-${clean10}`,
+          telecallerId: matchedEmployee?.id || dbUser?.id || `tc-${clean10}`,
           name: matchedEmployee?.name || dbUser?.name || "Telecaller Staff",
           phone: matchedEmployee?.phone || clean10,
           branch: matchedEmployee?.branchName || "Main Branch",

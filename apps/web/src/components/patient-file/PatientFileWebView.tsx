@@ -257,6 +257,8 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
             paymentMethod: pf.paymentMethod || "",
             paymentMode: pf.paymentMode || "",
             paidAt: pf.paidAt || "",
+            telecallerConsultationPaid: Boolean(pf.telecallerConsultationPaid),
+            telecallerConsultationFee: pf.telecallerConsultationFee || 0,
           });
 
           // Also check live pending balance by phone
@@ -394,12 +396,16 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
 
   const openDatePicker = () => {
     if (datePickerInputRef.current) {
-      if (typeof (datePickerInputRef.current as any).showPicker === "function") {
-        (datePickerInputRef.current as any).showPicker();
-      } else {
-        datePickerInputRef.current.focus();
-        datePickerInputRef.current.click();
+      try {
+        if (typeof (datePickerInputRef.current as any).showPicker === "function") {
+          (datePickerInputRef.current as any).showPicker();
+          return;
+        }
+      } catch {
+        // Fallback to focus + click if showPicker is blocked
       }
+      datePickerInputRef.current.focus();
+      datePickerInputRef.current.click();
     }
   };
 
@@ -1571,9 +1577,8 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                       type="date"
                       value={getIsoDate(followUpDate)}
                       onChange={handleCalendarDateChange}
-                      className="sr-only"
-                      tabIndex={-1}
-                      aria-hidden="true"
+                      className="absolute right-2 top-1.5 w-7 h-7 opacity-0 cursor-pointer"
+                      aria-label="Open Calendar Picker"
                     />
                   </div>
                 </div>
@@ -1614,9 +1619,19 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                       placeholder="Enter amount (optional)..."
                       value={consultationFee}
                       onChange={(e) => setConsultationFee(e.target.value)}
-                      disabled={isCompleted || isFeeAlreadyCollected}
+                      disabled={isCompleted || isFeeAlreadyCollected || Boolean(patientData?.telecallerConsultationPaid)}
                       className="w-full p-2.5 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 text-xs font-bold disabled:bg-slate-100 disabled:text-slate-500"
                     />
+                    {patientData?.telecallerConsultationPaid && (
+                      <div className="mt-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-extrabold text-emerald-800">
+                          ✓ Paid Consultation (via Telecaller)
+                        </span>
+                        <span className="text-xs font-black text-emerald-700">
+                          ₹{patientData.telecallerConsultationFee || patientData.consultationFee || 0}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
 

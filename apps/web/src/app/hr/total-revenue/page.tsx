@@ -476,6 +476,12 @@ export default function AdminTotalRevenuePage() {
           const pType = (t as any).paymentType;
           if (qLower.includes("diet")) {
             if (!sLower.includes("diet") && (!t.dietFee || t.dietFee <= 0)) return false;
+          } else if (qLower === "medicine only") {
+            const isMedOnly =
+              sLower === "medicine" ||
+              pType === "split" ||
+              ((t.medicineFee || 0) > 0 && (t.consultationFee || 0) === 0);
+            if (!isMedOnly) return false;
           } else if (qLower.includes("medicine")) {
             const isConsultMed = pType === "consult_and_med" || pType === "split" || sLower.includes("medicine");
             if (!isConsultMed) return false;
@@ -568,6 +574,7 @@ export default function AdminTotalRevenuePage() {
 
     let splitConsultation = 0;
     let splitConsultationMed = 0;
+    let splitMedicine = 0;
     let splitCarePackage = 0;
     let splitDietPlan = 0;
 
@@ -622,18 +629,21 @@ export default function AdminTotalRevenuePage() {
       if (pType === "package" || pkgAmount > 0 || sLower.includes("package")) {
         // Full Package payment or package installment
         splitCarePackage += t.totalAmount;
+      } else if (pType === "split") {
+        // Explicitly split: consultation fee to consultation, medicine fee to medicine
+        if (consultAmount > 0) splitConsultation += consultAmount;
+        if (medAmount > 0) splitMedicine += medAmount;
+        if (dietAmount > 0) splitDietPlan += dietAmount;
+        if (consultAmount <= 0 && medAmount <= 0 && dietAmount <= 0) splitMedicine += t.totalAmount;
+      } else if (sLower === "medicine" || (medAmount > 0 && consultAmount === 0 && pType !== "consult_and_med")) {
+        // Pure Medicine payment (e.g. Split -> Prescribed Medicines only)
+        splitMedicine += t.totalAmount;
       } else if (pType === "consult_and_med" || (sLower.includes("medicine") && pType !== "split")) {
         // Patient opted Consultation & Medicine combined
         splitConsultationMed += t.totalAmount;
       } else if (pType === "consultation" || (sLower.includes("consultation") && !sLower.includes("medicine"))) {
         // Patient opted Consultation Only
         splitConsultation += t.totalAmount;
-      } else if (pType === "split") {
-        // Explicitly split: consultation fee to consultation, medicine fee to consult+med
-        if (consultAmount > 0) splitConsultation += consultAmount;
-        if (medAmount > 0) splitConsultationMed += medAmount;
-        if (dietAmount > 0) splitDietPlan += dietAmount;
-        if (consultAmount <= 0 && medAmount <= 0) splitConsultationMed += t.totalAmount;
       } else {
         // Legacy fallback
         const hasSpecificFee = (dietAmount > 0 || medAmount > 0 || consultAmount > 0);
@@ -643,13 +653,15 @@ export default function AdminTotalRevenuePage() {
             splitConsultation += consultAmount;
             splitConsultationMed += medAmount;
           } else if (medAmount > 0) {
-            splitConsultationMed += medAmount;
+            splitMedicine += medAmount;
           } else if (consultAmount > 0) {
             splitConsultation += consultAmount;
           }
         } else {
           if (sLower.includes("diet")) {
             splitDietPlan += t.totalAmount;
+          } else if (sLower === "medicine") {
+            splitMedicine += t.totalAmount;
           } else if (sLower.includes("medicine")) {
             splitConsultationMed += t.totalAmount;
           } else {
@@ -675,6 +687,7 @@ export default function AdminTotalRevenuePage() {
       onlineCount,
       splitConsultation,
       splitConsultationMed,
+      splitMedicine,
       splitCarePackage,
       splitDietPlan,
       sourceTotals,
@@ -918,6 +931,12 @@ export default function AdminTotalRevenuePage() {
                   <span className="text-slate-500">Consult + Med:</span>
                   <span className="font-bold text-emerald-600">
                     ₹{revenueSummary.splitConsultationMed.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Medicine:</span>
+                  <span className="font-bold text-sky-600">
+                    ₹{revenueSummary.splitMedicine.toLocaleString("en-IN")}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -1182,6 +1201,7 @@ export default function AdminTotalRevenuePage() {
                 >
                   <option value="all">All Types</option>
                   <option value="Consultation">Consultation Only</option>
+                  <option value="Medicine Only">Medicine Only</option>
                   <option value="Consultation & Medicine">Consultation & Medicine</option>
                   <option value="Package">Package</option>
                   <option value="Diet Plan">Diet Plan</option>

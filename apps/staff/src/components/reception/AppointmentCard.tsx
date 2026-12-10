@@ -9,7 +9,7 @@ export interface AppointmentCardProps {
   isFirst?: boolean;
   isLast?: boolean;
   branchName?: string;
-  onOpenPatientFile: (appt: any) => void;
+  onOpenPatientFile?: (appt: any) => void;
   onOpenPatientHistory?: (appt: any) => void;
   onStartConsultation?: (appt: any) => void;
   onOpenPaymentModal?: (appt: any) => void;
@@ -17,10 +17,11 @@ export interface AppointmentCardProps {
   onShareInvoice?: (appt: any) => void;
   onCallPatient: (phone: string | undefined) => void;
   onWhatsAppPatient: (phone: string | undefined, name: string | undefined) => void;
-  onOpenRescheduleModal: (appt: any) => void;
-  onDeleteAppointment: (appt: any) => void;
+  onOpenRescheduleModal?: (appt: any) => void;
+  onDeleteAppointment?: (appt: any) => void;
   onMoveUp?: (index: number) => void;
   onMoveDown?: (index: number) => void;
+  onSendPaymentLink?: (appt: any) => void;
 }
 
 export const AppointmentCard = memo(function AppointmentCard({
@@ -42,6 +43,7 @@ export const AppointmentCard = memo(function AppointmentCard({
   onDeleteAppointment,
   onMoveUp,
   onMoveDown,
+  onSendPaymentLink,
 }: AppointmentCardProps) {
   const phoneNum = appt.phoneNumber || appt.phone || "";
   const cleanPhone = phoneNum.replace(/\D/g, "").slice(-10);
@@ -66,8 +68,15 @@ export const AppointmentCard = memo(function AppointmentCard({
     }
     if (appt.visitBadge === "Revisit") {
       return (
-        <View style={[styles.badgeBase, styles.badgeRevisit]}>
-          <Text style={styles.badgeRevisitText}>Revisit</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <View style={[styles.badgeBase, styles.badgeRevisit]}>
+            <Text style={styles.badgeRevisitText}>Revisit</Text>
+          </View>
+          {Boolean(appt.firstConsultOnlyCompleted) && (
+            <View style={[styles.badgeBase, { backgroundColor: "#ecfdf5", borderColor: "#a7f3d0", borderWidth: 1 }]}>
+              <Text style={{ fontSize: 9, fontWeight: "800", color: "#047857" }}>1st Consult</Text>
+            </View>
+          )}
         </View>
       );
     }
@@ -126,7 +135,7 @@ export const AppointmentCard = memo(function AppointmentCard({
     if (variant === "COMPLETED") {
       if (onOpenInvoice) onOpenInvoice(appt);
       else if (onOpenPaymentModal) onOpenPaymentModal(appt);
-    } else {
+    } else if (onOpenPatientFile) {
       onOpenPatientFile(appt);
     }
   };
@@ -323,8 +332,8 @@ export const AppointmentCard = memo(function AppointmentCard({
       </View>
 
       {/* Bottom Actions Row */}
-      <View style={styles.actionRow}>
-        {/* Reorder Queue Arrows (Only for Upcoming queue) */}
+      <View style={[styles.actionRow, onSendPaymentLink && { marginTop: 6, paddingTop: 6 }]}>
+        {/* Reorder Queue Arrows (Reception) OR Pre-Consultation Payment Link (Telecaller) */}
         {variant === "UPCOMING" && onMoveUp && onMoveDown ? (
           <View style={styles.arrowGroup}>
             <TouchableOpacity
@@ -344,6 +353,29 @@ export const AppointmentCard = memo(function AppointmentCard({
               <Ionicons name="arrow-down" size={13} color={isLast ? "#93c5fd" : "#ffffff"} />
             </TouchableOpacity>
           </View>
+        ) : onSendPaymentLink ? (
+          <TouchableOpacity
+            onPress={() => onSendPaymentLink(appt)}
+            activeOpacity={0.8}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+              borderRadius: 7,
+              backgroundColor: appt.telecallerConsultationPaid
+                ? "#16a34a"
+                : appt.telecallerPaymentLinkUrl
+                  ? "#d97706"
+                  : "#0284c7",
+            }}
+          >
+            <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#ffffff" }}>
+              {appt.telecallerConsultationPaid
+                ? `✓ Paid ₹${appt.telecallerConsultationFee || appt.consultationFee || 0}`
+                : appt.telecallerPaymentLinkUrl
+                  ? `⏳ Pending ₹${appt.telecallerConsultationFee || 0} • Check`
+                  : "Send Payment Link"}
+            </Text>
+          </TouchableOpacity>
         ) : (
           <View />
         )}
@@ -351,7 +383,7 @@ export const AppointmentCard = memo(function AppointmentCard({
         {/* Action Icon Buttons */}
         <View style={styles.iconGroup}>
           {/* Patient File Button - ONLY for UPCOMING, ACTIVE, COLLECT_FEE (Hidden for COMPLETED per user request) */}
-          {variant !== "COMPLETED" && (
+          {variant !== "COMPLETED" && onOpenPatientFile && (
             <TouchableOpacity
               style={styles.outlineIconBtn}
               onPress={() => onOpenPatientFile(appt)}
@@ -403,23 +435,27 @@ export const AppointmentCard = memo(function AppointmentCard({
             </>
           ) : (
             <>
-              <TouchableOpacity
-                style={styles.outlineIconBtn}
-                onPress={() => onOpenRescheduleModal(appt)}
-                activeOpacity={0.7}
-                accessibilityLabel="Reschedule"
-              >
-                <Ionicons name="calendar-outline" size={14} color="#d97706" />
-              </TouchableOpacity>
+              {onOpenRescheduleModal && (
+                <TouchableOpacity
+                  style={styles.outlineIconBtn}
+                  onPress={() => onOpenRescheduleModal(appt)}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Reschedule"
+                >
+                  <Ionicons name="calendar-outline" size={14} color="#d97706" />
+                </TouchableOpacity>
+              )}
 
-              <TouchableOpacity
-                style={[styles.outlineIconBtn, styles.deleteIconBtn]}
-                onPress={() => onDeleteAppointment(appt)}
-                activeOpacity={0.7}
-                accessibilityLabel="Delete"
-              >
-                <Ionicons name="trash-outline" size={14} color="#ef4444" />
-              </TouchableOpacity>
+              {onDeleteAppointment && (
+                <TouchableOpacity
+                  style={[styles.outlineIconBtn, styles.deleteIconBtn]}
+                  onPress={() => onDeleteAppointment(appt)}
+                  activeOpacity={0.7}
+                  accessibilityLabel="Delete"
+                >
+                  <Ionicons name="trash-outline" size={14} color="#ef4444" />
+                </TouchableOpacity>
+              )}
             </>
           )}
         </View>

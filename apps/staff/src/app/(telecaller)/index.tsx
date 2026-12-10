@@ -23,6 +23,7 @@ import { TelecallerBottomNav } from "../../components/telecaller/TelecallerBotto
 import AnalogClockPicker from "../../components/AnalogClockPicker";
 import { NotificationBellButton } from "../../components/NotificationBellButton";
 import { TelecallerSidebarModal, TelecallerMenuId } from "../../components/TelecallerSidebarModal";
+import { AppointmentCard } from "../../components/reception/AppointmentCard";
 import { generateRegistrationId } from "../../utils/idGenerator";
 
 type TelecallerTab = "dashboard" | "followups" | "log_call" | "logged_calls" | "book_appointment";
@@ -184,11 +185,136 @@ export default function TelecallerPortalScreen() {
   const [activeTab, setActiveTab] = useState<TelecallerTab>("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Dashboard: strictly this telecaller's booked appointments
+  // Dashboard: strictly this telecaller's booked appointments (filtered by date & branch)
   const [myBookedAppointments, setMyBookedAppointments] = useState<any[]>([]);
   const [loadingMyBookings, setLoadingMyBookings] = useState(false);
   const [refreshingMyBookings, setRefreshingMyBookings] = useState(false);
   const [myBookingsSearch, setMyBookingsSearch] = useState("");
+  const [myBookingsDate, setMyBookingsDate] = useState(getTodayDDMMYYYY());
+  const [myBookingsBranch, setMyBookingsBranch] = useState("All Branches");
+
+  // Telecaller Pre-Consultation Payment Link Modal State
+  const [paymentLinkAppt, setPaymentLinkAppt] = useState<any | null>(null);
+  const [paymentLinkAmount, setPaymentLinkAmount] = useState("");
+  const [paymentLinkUrl, setPaymentLinkUrl] = useState("");
+  const [paymentLinkId, setPaymentLinkId] = useState("");
+  const [paymentLinkLoading, setPaymentLinkLoading] = useState(false);
+  const [paymentLinkChecking, setPaymentLinkChecking] = useState(false);
+  const [paymentLinkStatusMsg, setPaymentLinkStatusMsg] = useState("");
+
+  const openPaymentLinkModal = (apt: any) => {
+    setPaymentLinkAppt(apt);
+    const existingAmt = apt.telecallerConsultationFee || apt.consultationFee || "";
+    setPaymentLinkAmount(existingAmt ? String(existingAmt) : "");
+    setPaymentLinkUrl(apt.telecallerPaymentLinkUrl || "");
+    setPaymentLinkId(apt.telecallerPaymentLinkId || "");
+    setPaymentLinkStatusMsg(
+      apt.telecallerConsultationPaid
+        ? `Payment Received! Paid ₹${apt.telecallerConsultationFee || apt.consultationFee || 0}`
+        : apt.telecallerPaymentLinkUrl
+          ? "Payment link generated. Share via WhatsApp or check payment status."
+          : ""
+    );
+  };
+
+  const handleGeneratePaymentLink = async () => {
+    if (!paymentLinkAppt) return;
+    const amt = Number(paymentLinkAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      Alert.alert("Invalid Amount", "Please enter a valid consultation amount (₹).");
+      return;
+    }
+    setPaymentLinkLoading(true);
+    setPaymentLinkStatusMsg("");
+    try {
+      const res = await authFetch(`${API_BASE_URL}/telecaller/payment-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointmentId: paymentLinkAppt.id,
+          amount: amt,
+          patientName: paymentLinkAppt.patientName,
+          phone: paymentLinkAppt.phone,
+          telecallerId: telecallerProfile.telecallerId,
+          telecallerName: telecallerProfile.name,
+        }),
+      });
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        Alert.alert("Server Error", `Unexpected response (${res.status}). Make sure the backend is updated.`);
+        return;
+      }
+      if (!res.ok || !data.success) {
+        Alert.alert("Error", data?.error || "Failed to generate payment link");
+        return;
+      }
+      setPaymentLinkUrl(data.shortUrl || "");
+      setPaymentLinkId(data.paymentLinkId || "");
+      setPaymentLinkStatusMsg("Payment link ready! Share it with the patient via WhatsApp.");
+      if (data.appointment) {
+        setPaymentLinkAppt(data.appointment);
+        setMyBookedAppointments((prev) =>
+          prev.map((a) => (a.id === data.appointment.id ? { ...a, ...data.appointment } : a))
+        );
+      }
+    } catch (err: any) {
+      Alert.alert("Error", err?.message || "Network error generating payment link");
+    } finally {
+      setPaymentLinkLoading(false);
+    }
+  };
+
+  const handleCheckPaymentLinkStatus = async () => {
+    if (!paymentLinkAppt) return;
+    setPaymentLinkChecking(true);
+    try {
+      const res = await authFetch(
+        `${API_BASE_URL}/telecaller/payment-link?appointmentId=${encodeURIComponent(paymentLinkAppt.id)}&paymentLinkId=${encodeURIComponent(paymentLinkId || "")}`
+      );
+      const rawText = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        Alert.alert("Server Error", `Unexpected response (${res.status}). Make sure the backend is updated.`);
+        return;
+      }
+      if (!res.ok || !data.success) {
+        Alert.alert("Error", data?.error || "Failed to check payment status");
+        return;
+      }
+      if (data.appointment) {
+        setPaymentLinkAppt(data.appointment);
+        setMyBookedAppointments((prev) =>
+          prev.map((a) => (a.id === data.appointment.id ? { ...a, ...data.appointment } : a))
+        );
+      }
+      if (data.isPaid) {
+        setPaymentLinkStatusMsg(`Payment Received! Paid ₹${data.amount || paymentLinkAmount}`);
+      } else {
+        setPaymentLinkStatusMsg("Payment is still pending. Ask patient to pay via the link and check again.");
+      }
+    } catch (err: any) {
+      Alert.alert("Error", err?.message || "Failed to check payment status");
+    } finally {
+      setPaymentLinkChecking(false);
+    }
+  };
+
+  const handleSharePaymentLinkWhatsApp = () => {
+    if (!paymentLinkAppt || !paymentLinkUrl) return;
+    const digits = String(paymentLinkAppt.phone || "").replace(/\D/g, "").slice(-10);
+    if (digits.length < 10) {
+      Alert.alert("Invalid Phone", "Valid 10-digit patient phone number not found.");
+      return;
+    }
+    const amtText = paymentLinkAmount ? `₹${paymentLinkAmount}` : "Consultation Fee";
+    const msg = `Hello ${paymentLinkAppt.patientName || "Patient"},\n\nThank you for booking your appointment at Spiritual Homeopathy Clinic (${paymentLinkAppt.branch || "Clinic"}).\nDate: ${paymentLinkAppt.appointmentDate || ""} at ${paymentLinkAppt.timeSlot || ""}\nDoctor: ${paymentLinkAppt.doctorName || "Doctor"}\n\nPlease complete your Consultation Fee payment of ${amtText} using this secure Razorpay link:\n${paymentLinkUrl}\n\nOnce paid, our clinic team will confirm it immediately.`;
+    Linking.openURL(`https://wa.me/91${digits}?text=${encodeURIComponent(msg)}`);
+  };
 
   useEffect(() => {
     if (
@@ -273,12 +399,13 @@ export default function TelecallerPortalScreen() {
   const [bookDoctorId, setBookDoctorId] = useState("");
   const [bookDate, setBookDate] = useState("");
   const [bookSlot, setBookSlot] = useState("");
-  const [bookMode, setBookMode] = useState<"In-Clinic" | "Online">("In-Clinic");
+  const [bookMode, setBookMode] = useState<"In-Clinic" | "Online" | "">("");
   const [bookSource, setBookSource] = useState("");
   const [bookNotes, setBookNotes] = useState("");
   const [isBookBranchOpen, setIsBookBranchOpen] = useState(false);
   const [isBookDoctorOpen, setIsBookDoctorOpen] = useState(false);
   const [isBookSourceOpen, setIsBookSourceOpen] = useState(false);
+  const [isBookModeOpen, setIsBookModeOpen] = useState(false);
   const [bookingAvailableDoctors, setBookingAvailableDoctors] = useState<any[]>([]);
   const [loadingBookingDoctors, setLoadingBookingDoctors] = useState(false);
   const [activeBookingNoShows, setActiveBookingNoShows] = useState<any[]>([]);
@@ -286,7 +413,7 @@ export default function TelecallerPortalScreen() {
 
   // Calendar Modal State
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
-  const [calendarTarget, setCalendarTarget] = useState<"book" | "reschedule" | "call_log" | "log_start" | "log_end">("book");
+  const [calendarTarget, setCalendarTarget] = useState<"book" | "reschedule" | "call_log" | "log_start" | "log_end" | "dashboard_date">("book");
   const [calYear, setCalYear] = useState(() => new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(() => new Date().getMonth());
 
@@ -303,7 +430,7 @@ export default function TelecallerPortalScreen() {
     "July", "August", "September", "October", "November", "December",
   ];
 
-  const openCalendar = (target: "book" | "reschedule" | "call_log" | "log_start" | "log_end") => {
+  const openCalendar = (target: "book" | "reschedule" | "call_log" | "log_start" | "log_end" | "dashboard_date") => {
     setCalendarTarget(target);
     const currentDate =
       target === "book"
@@ -314,7 +441,9 @@ export default function TelecallerPortalScreen() {
             ? logStartDate
             : target === "log_end"
               ? logEndDate
-              : rescheduleDate;
+              : target === "dashboard_date"
+                ? myBookingsDate
+                : rescheduleDate;
     if (currentDate && currentDate.includes("-")) {
       const parts = currentDate.split("-");
       if (parts.length === 3) {
@@ -347,6 +476,8 @@ export default function TelecallerPortalScreen() {
       setLogStartDate(formatted);
     } else if (calendarTarget === "log_end") {
       setLogEndDate(formatted);
+    } else if (calendarTarget === "dashboard_date") {
+      setMyBookingsDate(formatted);
     } else {
       setRescheduleDate(formatted);
     }
@@ -1117,6 +1248,10 @@ export default function TelecallerPortalScreen() {
       Alert.alert("Validation", "Please enter a valid 10-digit Mobile Number.");
       return;
     }
+    if (!bookMode) {
+      Alert.alert("Validation", "Please select a Consultation Mode.");
+      return;
+    }
     if (bookMode === "In-Clinic" && !bookBranch.trim()) {
       Alert.alert("Validation", "Please select a Hospital Branch.");
       return;
@@ -1209,6 +1344,7 @@ export default function TelecallerPortalScreen() {
         setBookDiseases("");
         setBookFoundProfile(null);
         setBookSource("");
+        setBookMode("");
         setBookSlot("");
         setBookNotes("");
         setActiveTab("followups");
@@ -1300,7 +1436,19 @@ export default function TelecallerPortalScreen() {
                 My Bookings
               </Text>
               <Text style={{ fontSize: 20, fontWeight: "900", color: "#0284c7", marginTop: 2 }}>
-                {myBookedAppointments.length}
+                {myBookedAppointments.filter((a) => {
+                  const targetB = myBookingsBranch.replace(/Spiritual Homeopathy/gi, "").trim().toLowerCase();
+                  if (myBookingsDate) {
+                    const ymdA = toYYYYMMDD(String(a.appointmentDate || ""));
+                    const ymdD = toYYYYMMDD(myBookingsDate);
+                    if (ymdA !== ymdD) return false;
+                  }
+                  if (myBookingsBranch !== "All Branches") {
+                    const aB = String(a.branch || "").replace(/Spiritual Homeopathy/gi, "").trim().toLowerCase();
+                    if (!aB.includes(targetB) && !targetB.includes(aB)) return false;
+                  }
+                  return true;
+                }).length}
               </Text>
             </View>
             <View style={[styles.rosterHeaderCard, { flex: 1, marginHorizontal: 0, marginTop: 0, marginBottom: 0 }]}>
@@ -1313,29 +1461,112 @@ export default function TelecallerPortalScreen() {
             </View>
           </View>
 
-          {/* Quick Action Buttons */}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            <TouchableOpacity
-              style={[styles.actionBtnSolid, { flexGrow: 1 }]}
-              onPress={() => setActiveTab("book_appointment")}
-            >
-              <Ionicons name="calendar-outline" size={14} color="#ffffff" />
-              <Text style={styles.actionBtnSolidText}>Book Appt</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionBtnOutline, { flexGrow: 1 }]}
-              onPress={() => router.push("/(telecaller)/punch" as any)}
-            >
-              <Ionicons name="finger-print-outline" size={14} color="#0284c7" />
-              <Text style={styles.actionBtnOutlineText}>Punch In/Out</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.actionBtnOutline, { flexGrow: 1 }]}
-              onPress={() => router.push("/(telecaller)/daily-activities" as any)}
-            >
-              <Ionicons name="pulse-outline" size={14} color="#0284c7" />
-              <Text style={styles.actionBtnOutlineText}>Daily Activity</Text>
-            </TouchableOpacity>
+          {/* Filter Card: Calendar Date & Branch */}
+          <View
+            style={{
+              backgroundColor: "#ffffff",
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: "#e2e8f0",
+              padding: 12,
+              gap: 10,
+            }}
+          >
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <TouchableOpacity
+                style={[
+                  styles.monthFilterBtn,
+                  { paddingVertical: 8, borderRadius: 10 },
+                  myBookingsDate ? styles.monthFilterBtnActive : null,
+                ]}
+                onPress={() => openCalendar("dashboard_date")}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="calendar" size={15} color={myBookingsDate ? "#0284c7" : "#64748b"} />
+                <Text
+                  style={[
+                    styles.monthFilterBtnText,
+                    { fontSize: 12 },
+                    myBookingsDate ? { color: "#0284c7" } : null,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {myBookingsDate ? `Date: ${myBookingsDate}` : "All Dates"}
+                </Text>
+                <Ionicons name="chevron-down" size={14} color="#64748b" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                  backgroundColor: myBookingsDate === getTodayDDMMYYYY() ? "#0284c7" : "#f1f5f9",
+                }}
+                onPress={() => setMyBookingsDate(getTodayDDMMYYYY())}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: "800",
+                    color: myBookingsDate === getTodayDDMMYYYY() ? "#ffffff" : "#475569",
+                  }}
+                >
+                  Today
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 10,
+                  backgroundColor: !myBookingsDate ? "#0f172a" : "#f1f5f9",
+                }}
+                onPress={() => setMyBookingsDate("")}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: "800",
+                    color: !myBookingsDate ? "#ffffff" : "#475569",
+                  }}
+                >
+                  All
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ height: 1, backgroundColor: "#f1f5f9" }} />
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+              {allBranches.map((br) => {
+                const active = myBookingsBranch === br;
+                return (
+                  <TouchableOpacity
+                    key={`dash-br-${br}`}
+                    onPress={() => setMyBookingsBranch(br)}
+                    style={[
+                      styles.branchFilterChip,
+                      { paddingHorizontal: 12, paddingVertical: 6 },
+                      active && styles.branchFilterChipActive,
+                    ]}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.branchFilterText,
+                        active && styles.branchFilterTextActive,
+                      ]}
+                    >
+                      {br}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
 
           {/* Search My Booked Appointments */}
@@ -1356,14 +1587,24 @@ export default function TelecallerPortalScreen() {
           </View>
 
           <Text style={{ fontSize: 12, fontWeight: "800", color: "#0f172a" }}>
-            My Booked Appointments ({telecallerProfile.telecallerId || telecallerProfile.name})
+            My Booked Appointments ({myBookingsDate || "All Dates"} • {myBookingsBranch})
           </Text>
 
           {loadingMyBookings && myBookedAppointments.length === 0 ? (
             <ActivityIndicator size="large" color="#0284c7" style={{ marginTop: 24 }} />
           ) : (() => {
             const q = myBookingsSearch.trim().toLowerCase();
+            const targetB = myBookingsBranch.replace(/Spiritual Homeopathy/gi, "").trim().toLowerCase();
             const list = myBookedAppointments.filter((a) => {
+              if (myBookingsDate) {
+                const ymdA = toYYYYMMDD(String(a.appointmentDate || ""));
+                const ymdD = toYYYYMMDD(myBookingsDate);
+                if (ymdA !== ymdD) return false;
+              }
+              if (myBookingsBranch !== "All Branches") {
+                const aB = String(a.branch || "").replace(/Spiritual Homeopathy/gi, "").trim().toLowerCase();
+                if (!aB.includes(targetB) && !targetB.includes(aB)) return false;
+              }
               if (!q) return true;
               const hay = `${a.patientName || ""} ${a.phone || ""} ${a.registrationId || ""} ${a.doctorName || ""} ${a.branch || ""}`.toLowerCase();
               return hay.includes(q);
@@ -1379,47 +1620,34 @@ export default function TelecallerPortalScreen() {
                 </View>
               );
             }
-            return list.map((apt, idx) => (
-              <View key={apt.id || idx} style={styles.followUpCard}>
-                <View style={styles.cardHeaderRow}>
-                  <View style={{ flex: 1, marginRight: 6 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                      <Text style={styles.fuPatientName} numberOfLines={1}>
-                        {apt.patientName}
-                      </Text>
-                      {!!apt.registrationId && (
-                        <View style={styles.mrnBadge}>
-                          <Text style={styles.mrnBadgeText}>{apt.registrationId}</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Text style={styles.phoneText}>📞 {apt.phone || "—"}</Text>
-                  </View>
-                  <View style={[styles.statusBadge, styles.statusUpcoming]}>
-                    <Text style={[styles.statusText, styles.statusTextUpcoming]}>
-                      {apt.status || "BOOKED"}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.cardMetaRow}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 3, flex: 1 }}>
-                    <Ionicons name="medkit-outline" size={11} color="#64748b" />
-                    <Text style={styles.metaDoctorText} numberOfLines={1}>
-                      {apt.doctorName || "Consultant"}
-                    </Text>
-                  </View>
-                  <View style={styles.intervalChipSmall}>
-                    <Text style={styles.intervalChipSmallText}>
-                      {apt.appointmentDate || "—"} • {apt.timeSlot || "—"}
-                    </Text>
-                  </View>
-                  <Text style={styles.metaBranchText} numberOfLines={1}>
-                    📍 {apt.branch || "Clinic"}
-                  </Text>
-                </View>
-              </View>
-            ));
+            return list.map((apt, idx) => {
+              const st = String(apt.status || "WAITING").toUpperCase();
+              const variant: "UPCOMING" | "ACTIVE" | "COLLECT_FEE" | "COMPLETED" =
+                st === "COMPLETED" || apt.isFeeCollected
+                  ? "COMPLETED"
+                  : st === "IN_CONSULTATION"
+                    ? "ACTIVE"
+                    : st === "COLLECT_FEE"
+                      ? "COLLECT_FEE"
+                      : "UPCOMING";
+              return (
+                <AppointmentCard
+                  key={apt.id || idx}
+                  appt={apt}
+                  index={idx}
+                  variant={variant}
+                  branchName={apt.branch || "Clinic"}
+                  onCallPatient={(ph) => handleDial(ph || "")}
+                  onWhatsAppPatient={(ph, nm) => {
+                    const digits = String(ph || "").replace(/\D/g, "").slice(-10);
+                    if (!digits) return;
+                    const msg = `Hello ${nm || "Patient"}, following up from Spiritual Homeopathy Clinic (${apt.branch || "Clinic"}).`;
+                    Linking.openURL(`https://wa.me/91${digits}?text=${encodeURIComponent(msg)}`);
+                  }}
+                  onSendPaymentLink={(a) => openPaymentLinkModal(a)}
+                />
+              );
+            });
           })()}
         </ScrollView>
       )}
@@ -2386,70 +2614,141 @@ export default function TelecallerPortalScreen() {
               </View>
             )}
 
-            {/* Diseases / Symptoms */}
-            <Text style={styles.inputLabel}>Diseases / Symptoms:</Text>
-            <TextInput
-              style={styles.textInput}
-              placeholder="e.g. Migraine, Allergy, Joint Pain"
-              placeholderTextColor="#94a3b8"
-              value={bookDiseases}
-              onChangeText={setBookDiseases}
-            />
-
-            {/* Consultation Mode */}
-            <Text style={styles.inputLabel}>
-              Consultation Mode: <Text style={{ color: "#ef4444" }}>*</Text>
-            </Text>
+            {/* Diseases / Symptoms & Patient Source (Parallel 2-Column Row) */}
             <View style={{ flexDirection: "row", gap: 10, marginBottom: 12 }}>
-              <TouchableOpacity
-                style={[
-                  styles.modeBtn,
-                  bookMode === "In-Clinic" && styles.modeBtnActive,
-                ]}
-                onPress={() => {
-                  setBookMode("In-Clinic");
-                  setBookSlot("");
-                }}
-              >
-                <Ionicons
-                  name="business"
-                  size={14}
-                  color={bookMode === "In-Clinic" ? "#ffffff" : "#475569"}
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>Diseases / Symptoms:</Text>
+                <TextInput
+                  style={[styles.textInput, { marginBottom: 0 }]}
+                  placeholder="e.g. Migraine, Allergy"
+                  placeholderTextColor="#94a3b8"
+                  value={bookDiseases}
+                  onChangeText={setBookDiseases}
                 />
-                <Text
-                  style={[
-                    styles.modeBtnText,
-                    bookMode === "In-Clinic" && styles.modeBtnTextActive,
-                  ]}
-                >
-                  In-Clinic Visit
-                </Text>
-              </TouchableOpacity>
+              </View>
 
-              <TouchableOpacity
-                style={[
-                  styles.modeBtn,
-                  bookMode === "Online" && styles.modeBtnActive,
-                ]}
-                onPress={() => {
-                  setBookMode("Online");
-                  setBookSlot("");
-                }}
-              >
-                <Ionicons
-                  name="videocam"
-                  size={14}
-                  color={bookMode === "Online" ? "#ffffff" : "#475569"}
-                />
-                <Text
-                  style={[
-                    styles.modeBtnText,
-                    bookMode === "Online" && styles.modeBtnTextActive,
-                  ]}
-                >
-                  Online / Teleconsult
+              <View style={{ flex: 1 }}>
+                <Text style={styles.inputLabel}>
+                  Patient Source:{bookFollowUpId ? " (Locked)" : " *"}
                 </Text>
+                {bookFollowUpId ? (
+                  <View style={[styles.textInput, { backgroundColor: "#f1f5f9", justifyContent: "center", marginBottom: 0 }]}>
+                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#64748b" }} numberOfLines={1}>
+                      Old Patient
+                    </Text>
+                  </View>
+                ) : (
+                  <TouchableOpacity
+                    style={[styles.dropdownTrigger, { paddingHorizontal: 10 }]}
+                    onPress={() => {
+                      setIsBookSourceOpen((prev) => !prev);
+                      setIsBookBranchOpen(false);
+                      setIsBookDoctorOpen(false);
+                      setIsBookModeOpen(false);
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.dropdownTriggerText,
+                        { fontSize: 12.5, flex: 1 },
+                        !bookSource && { color: "#94a3b8", fontWeight: "600" },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {bookSource || "Select Source"}
+                    </Text>
+                    <Ionicons name={isBookSourceOpen ? "chevron-up" : "chevron-down"} size={15} color="#64748b" />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </View>
+            {isBookSourceOpen && !bookFollowUpId && (
+              <View style={[styles.dropdownMenu, { marginBottom: 12 }]}>
+                {BOOKING_SOURCES.map((src) => {
+                  const active = bookSource === src;
+                  return (
+                    <TouchableOpacity
+                      key={src}
+                      style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
+                      onPress={() => {
+                        setBookSource(src);
+                        setIsBookSourceOpen(false);
+                      }}
+                    >
+                      <Text style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
+                        {src}
+                      </Text>
+                      {active && <Ionicons name="checkmark" size={15} color="#0284c7" />}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Consultation Mode Dropdown */}
+            <View style={{ marginBottom: 12 }}>
+              <Text style={styles.inputLabel}>
+                Consultation Mode: <Text style={{ color: "#ef4444" }}>*</Text>
+              </Text>
+              <TouchableOpacity
+                style={styles.dropdownTrigger}
+                onPress={() => {
+                  setIsBookModeOpen((prev) => !prev);
+                  setIsBookBranchOpen(false);
+                  setIsBookDoctorOpen(false);
+                  setIsBookSourceOpen(false);
+                }}
+                activeOpacity={0.8}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
+                  <Ionicons
+                    name={bookMode === "Online" ? "videocam-outline" : "business-outline"}
+                    size={16}
+                    color="#0284c7"
+                  />
+                  <Text
+                    style={[
+                      styles.dropdownTriggerText,
+                      !bookMode && { color: "#94a3b8", fontWeight: "600" },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {bookMode === "Online"
+                      ? "Online / Teleconsult"
+                      : bookMode === "In-Clinic"
+                        ? "In-Clinic Visit"
+                        : "Select Consultation Mode"}
+                  </Text>
+                </View>
+                <Ionicons name={isBookModeOpen ? "chevron-up" : "chevron-down"} size={16} color="#64748b" />
               </TouchableOpacity>
+              {isBookModeOpen && (
+                <View style={styles.dropdownMenu}>
+                  {[
+                    { id: "In-Clinic" as const, label: "In-Clinic Visit" },
+                    { id: "Online" as const, label: "Online / Teleconsult" },
+                  ].map((m) => {
+                    const active = bookMode === m.id;
+                    return (
+                      <TouchableOpacity
+                        key={m.id}
+                        style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
+                        onPress={() => {
+                          setBookMode(m.id);
+                          setBookSlot("");
+                          setIsBookModeOpen(false);
+                        }}
+                      >
+                        <Text style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
+                          {m.label}
+                        </Text>
+                        {active && <Ionicons name="checkmark" size={15} color="#0284c7" />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
             </View>
 
             {/* Hospital Branch Dropdown */}
@@ -2695,63 +2994,6 @@ export default function TelecallerPortalScreen() {
               </View>
             )}
 
-            {/* Patient Source Dropdown */}
-            <Text style={styles.inputLabel}>
-              Patient Source:{bookFollowUpId ? " (Locked — Existing Patient)" : " *"}
-            </Text>
-            {bookFollowUpId ? (
-              <View style={[styles.textInput, { backgroundColor: "#f1f5f9", justifyContent: "center", marginBottom: 12 }]}>
-                <Text style={{ fontSize: 13, fontWeight: "700", color: "#64748b" }}>Old Patient (Locked)</Text>
-              </View>
-            ) : (
-              <View style={{ marginBottom: 12 }}>
-                <TouchableOpacity
-                  style={styles.dropdownTrigger}
-                  onPress={() => {
-                    setIsBookSourceOpen((prev) => !prev);
-                    setIsBookBranchOpen(false);
-                    setIsBookDoctorOpen(false);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-                    <Ionicons name="megaphone-outline" size={16} color="#0284c7" />
-                    <Text
-                      style={[
-                        styles.dropdownTriggerText,
-                        !bookSource && { color: "#94a3b8", fontWeight: "600" },
-                      ]}
-                    >
-                      {bookSource || "Select Patient Source"}
-                    </Text>
-                  </View>
-                  <Ionicons name={isBookSourceOpen ? "chevron-up" : "chevron-down"} size={16} color="#64748b" />
-                </TouchableOpacity>
-                {isBookSourceOpen && (
-                  <View style={styles.dropdownMenu}>
-                    {BOOKING_SOURCES.map((src) => {
-                      const active = bookSource === src;
-                      return (
-                        <TouchableOpacity
-                          key={src}
-                          style={[styles.dropdownOption, active && styles.dropdownOptionActive]}
-                          onPress={() => {
-                            setBookSource(src);
-                            setIsBookSourceOpen(false);
-                          }}
-                        >
-                          <Text style={[styles.dropdownOptionText, active && styles.dropdownOptionTextActive]}>
-                            {src}
-                          </Text>
-                          {active && <Ionicons name="checkmark" size={15} color="#0284c7" />}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                )}
-              </View>
-            )}
-
             {/* Notes */}
             <Text style={styles.inputLabel}>Notes / Complaints:</Text>
             <TextInput
@@ -2921,7 +3163,9 @@ export default function TelecallerPortalScreen() {
                         ? logStartDate
                         : calendarTarget === "log_end"
                           ? logEndDate
-                          : rescheduleDate;
+                          : calendarTarget === "dashboard_date"
+                            ? myBookingsDate
+                            : rescheduleDate;
                 const isSelected = targetDate === formatted;
 
                 return (
@@ -3051,6 +3295,184 @@ export default function TelecallerPortalScreen() {
                 );
               })}
             </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Telecaller Pre-Consultation Payment Link Modal */}
+      <Modal
+        visible={Boolean(paymentLinkAppt)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPaymentLinkAppt(null)}
+      >
+        <TouchableOpacity
+          style={styles.calModalOverlay}
+          activeOpacity={1}
+          onPress={() => setPaymentLinkAppt(null)}
+        >
+          <View style={[styles.calModalContainer, { padding: 18 }]} onStartShouldSetResponder={() => true}>
+            <View style={styles.calNavHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.calMonthTitle}>Consultation Payment Link</Text>
+                <Text style={{ fontSize: 11.5, color: "#64748b", fontWeight: "600", marginTop: 2 }}>
+                  {paymentLinkAppt?.patientName} • {paymentLinkAppt?.phone}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setPaymentLinkAppt(null)}>
+                <Ionicons name="close" size={22} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            {paymentLinkAppt?.telecallerConsultationPaid ? (
+              <View
+                style={{
+                  marginTop: 14,
+                  padding: 14,
+                  borderRadius: 12,
+                  backgroundColor: "#f0fdf4",
+                  borderWidth: 1,
+                  borderColor: "#bbf7d0",
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                }}
+              >
+                <Ionicons name="checkmark-circle" size={26} color="#16a34a" />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: "900", color: "#14532d" }}>
+                    Payment Received (₹{paymentLinkAppt.telecallerConsultationFee || paymentLinkAppt.consultationFee || 0})
+                  </Text>
+                  <Text style={{ fontSize: 11, color: "#15803d", fontWeight: "600", marginTop: 2 }}>
+                    Consultation fee is recorded as Paid. Reception &amp; Doctor will see this automatically.
+                  </Text>
+                </View>
+              </View>
+            ) : (
+              <View style={{ marginTop: 14, gap: 12 }}>
+                <View>
+                  <Text style={{ fontSize: 12, fontWeight: "800", color: "#334155", marginBottom: 6 }}>
+                    Consultation Fee Amount (₹) *
+                  </Text>
+                  <TextInput
+                    style={{
+                      borderWidth: 1,
+                      borderColor: "#cbd5e1",
+                      borderRadius: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      fontSize: 14,
+                      fontWeight: "700",
+                      color: "#0f172a",
+                      backgroundColor: "#ffffff",
+                    }}
+                    placeholder="Enter consultation amount (e.g. 500)"
+                    placeholderTextColor="#94a3b8"
+                    keyboardType="numeric"
+                    value={paymentLinkAmount}
+                    onChangeText={setPaymentLinkAmount}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  onPress={handleGeneratePaymentLink}
+                  disabled={paymentLinkLoading}
+                  activeOpacity={0.85}
+                  style={{
+                    backgroundColor: "#0284c7",
+                    paddingVertical: 12,
+                    borderRadius: 10,
+                    alignItems: "center",
+                    opacity: paymentLinkLoading ? 0.6 : 1,
+                  }}
+                >
+                  <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "800" }}>
+                    {paymentLinkLoading
+                      ? "Generating Razorpay Link..."
+                      : paymentLinkUrl
+                        ? "Regenerate Payment Link"
+                        : "Generate Razorpay Payment Link"}
+                  </Text>
+                </TouchableOpacity>
+
+                {Boolean(paymentLinkUrl) && (
+                  <View
+                    style={{
+                      padding: 12,
+                      borderRadius: 10,
+                      backgroundColor: "#f8fafc",
+                      borderWidth: 1,
+                      borderColor: "#e2e8f0",
+                      gap: 10,
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: "800", color: "#64748b" }}>
+                      RAZORPAY PAYMENT LINK
+                    </Text>
+                    <Text selectable style={{ fontSize: 11.5, color: "#0369a1", fontWeight: "700" }}>
+                      {paymentLinkUrl}
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 8 }}>
+                      <TouchableOpacity
+                        onPress={handleSharePaymentLinkWhatsApp}
+                        activeOpacity={0.85}
+                        style={{
+                          flex: 1,
+                          backgroundColor: "#16a34a",
+                          paddingVertical: 10,
+                          borderRadius: 9,
+                          alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ color: "#ffffff", fontSize: 12, fontWeight: "800" }}>
+                          Share WhatsApp
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={handleCheckPaymentLinkStatus}
+                        disabled={paymentLinkChecking}
+                        activeOpacity={0.85}
+                        style={{
+                          flex: 1,
+                          backgroundColor: "#4f46e5",
+                          paddingVertical: 10,
+                          borderRadius: 9,
+                          alignItems: "center",
+                          opacity: paymentLinkChecking ? 0.6 : 1,
+                        }}
+                      >
+                        <Text style={{ color: "#ffffff", fontSize: 12, fontWeight: "800" }}>
+                          {paymentLinkChecking ? "Checking..." : "Check Status"}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {Boolean(paymentLinkStatusMsg) && (
+              <View
+                style={{
+                  marginTop: 12,
+                  padding: 10,
+                  borderRadius: 9,
+                  backgroundColor: paymentLinkAppt?.telecallerConsultationPaid ? "#f0fdf4" : "#fffbeb",
+                  borderWidth: 1,
+                  borderColor: paymentLinkAppt?.telecallerConsultationPaid ? "#bbf7d0" : "#fde68a",
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: 11.5,
+                    fontWeight: "700",
+                    color: paymentLinkAppt?.telecallerConsultationPaid ? "#166534" : "#92400e",
+                  }}
+                >
+                  {paymentLinkStatusMsg}
+                </Text>
+              </View>
+            )}
           </View>
         </TouchableOpacity>
       </Modal>

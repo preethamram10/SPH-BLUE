@@ -80,6 +80,8 @@ export interface PatientAppointment {
   medicineDuration?: string;
   // Status and payments
   isFeeCollected?: boolean;
+  telecallerConsultationPaid?: boolean;
+  telecallerConsultationFee?: number;
   totalPaid?: number;
   totalAmountDue?: number;
   paymentMode?: string;
@@ -158,6 +160,9 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
 }) => {
   // View state: 'collect_fee' vs 'invoice_receipt'
   const [currentStep, setCurrentStep] = useState<"collect_fee" | "invoice_receipt">("collect_fee");
+
+  const isTelecallerPrePaid = Boolean(appointment?.telecallerConsultationPaid);
+  const telecallerConsultAmt = Number(appointment?.telecallerConsultationFee || appointment?.consultationFee || 0);
 
   // --- FORM INPUT STATES ---
   const [consultationFee, setConsultationFee] = useState<number>(0);
@@ -804,12 +809,16 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
       );
       setCurrentStep(isPaid ? "invoice_receipt" : "collect_fee");
 
-      const consult = typeof appointment.consultationFee === "number" && appointment.consultationFee > 0 ? appointment.consultationFee : 0;
-      const medFee = typeof appointment.medicineFee === "number" ? appointment.medicineFee : 0;
-      const initialTarget = consult + medFee;
+      const consult = Number(appointment.consultationFee) > 0 ? Number(appointment.consultationFee) : 0;
+      const medFee = Number(appointment.medicineFee) > 0 ? Number(appointment.medicineFee) : 0;
+      const initialTarget = appointment.telecallerConsultationPaid ? medFee : (consult + medFee);
       setTargetAmount(initialTarget);
-      setConsultationFee(consult);
-      setIncludeConsultFee(consult > 0);
+      setConsultationFee(appointment.telecallerConsultationPaid ? 0 : consult);
+      setIncludeConsultFee(appointment.telecallerConsultationPaid ? false : consult > 0);
+      if (appointment.telecallerConsultationPaid) {
+        setPaymentType("split");
+        setIncludeMedicineFee(true);
+      }
       setMedicineDuration(appointment.medicineDuration || "1 Month");
 
       const rawMeds = appointment.medicines || appointment.medicinesList || [];
@@ -952,9 +961,16 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
 
       if (!isPaid && appointment.id && webPaymentDraftCache.has(appointment.id)) {
         const d = webPaymentDraftCache.get(appointment.id);
-        if (d.targetAmount !== undefined) setTargetAmount(d.targetAmount);
-        if (d.consultationFee !== undefined) setConsultationFee(d.consultationFee);
-        if (d.includeConsultFee !== undefined) setIncludeConsultFee(d.includeConsultFee);
+        const draftTarget = Number(d.targetAmount) || 0;
+        if (d.targetAmount !== undefined && (draftTarget > 0 || initialTarget <= 0)) {
+          setTargetAmount(d.targetAmount);
+        }
+        if (d.consultationFee !== undefined && (Number(d.consultationFee) > 0 || consult <= 0)) {
+          setConsultationFee(d.consultationFee);
+        }
+        if (d.includeConsultFee !== undefined && (draftTarget > 0 || initialTarget <= 0)) {
+          setIncludeConsultFee(d.includeConsultFee);
+        }
         if (d.includeMedicineFee !== undefined) setIncludeMedicineFee(d.includeMedicineFee);
         if (Array.isArray(d.medicineItems)) setMedicineItems(d.medicineItems);
         if (d.medicineDuration !== undefined) setMedicineDuration(d.medicineDuration);
@@ -1120,12 +1136,11 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         setMedicineItems([{ ...(medicineItems[0] || { id: "1", name: "", type: "Pills", timing: "M - N - N" }), amount: val }]);
       }
     } else if (paymentType === "split") {
-      const half = Math.round(val / 2);
-      setConsultationFee(half);
-      setIncludeConsultFee(true);
+      setConsultationFee(0);
+      setIncludeConsultFee(false);
       setIncludeMedicineFee(true);
       if (medicineItems.length <= 1) {
-        setMedicineItems([{ ...(medicineItems[0] || { id: "1", name: "", type: "Pills", timing: "M - N - N" }), amount: val - half }]);
+        setMedicineItems([{ ...(medicineItems[0] || { id: "1", name: "", type: "Pills", timing: "M - N - N" }), amount: val }]);
       }
     }
   };
@@ -1160,12 +1175,11 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         setMedicineItems([{ ...(medicineItems[0] || { id: "1", name: "", type: "Pills", timing: "M - N - N" }), amount: target }]);
       }
     } else if (type === "split") {
-      setIncludeConsultFee(true);
+      setIncludeConsultFee(false);
+      setConsultationFee(0);
       setIncludeMedicineFee(true);
-      const half = Math.round(target / 2);
-      setConsultationFee(half);
       if (medicineItems.length <= 1) {
-        setMedicineItems([{ ...(medicineItems[0] || { id: "1", name: "", type: "Pills", timing: "M - N - N" }), amount: target - half }]);
+        setMedicineItems([{ ...(medicineItems[0] || { id: "1", name: "", type: "Pills", timing: "M - N - N" }), amount: target }]);
       }
     }
   };
@@ -1269,7 +1283,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
   }, [includeMedicineFee, medicineItems]);
 
   const subTotalAmount = useMemo(() => {
-    const cFee = includeConsultFee ? Number(consultationFee) || 0 : 0;
+    const cFee = isTelecallerPrePaid ? 0 : (includeConsultFee ? Number(consultationFee) || 0 : 0);
     const mFee = totalMedicineAmount;
     const dFee = (!isPackageMode && canChargeDiet && includeDietFee) ? Number(dietFee) || 0 : 0;
     const oFee = Number(otherCharges) || 0;
@@ -1481,7 +1495,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         appointmentDate: appointment.appointmentDate || nowIso.split("T")[0],
         timeSlot: appointment.timeSlot || "02:30 PM",
         paymentType: isPackageMode ? "package" : paymentType,
-        consultationFee: isPackageMode ? 0 : (includeConsultFee ? Number(consultationFee) || 0 : 0),
+        consultationFee: isPackageMode ? 0 : isTelecallerPrePaid ? telecallerConsultAmt : (includeConsultFee ? Number(consultationFee) || 0 : 0),
         medicineFee: isPackageMode ? 0 : totalMedicineAmount,
         medicineDuration: (!isPackageMode && (includeMedicineFee || paymentType === "consult_and_med")) ? medicineDuration : undefined,
         medicines: webMedsToSend,
@@ -3279,13 +3293,13 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                         ? [
                           { id: "consultation", label: "Consultation" },
                           { id: "consult_and_med", label: "Consultation & Medicine" },
-                          { id: "split", label: "Split" },
+                          { id: "split", label: "Prescribed Medicines" },
                           { id: "package", label: "Package" },
                         ]
                         : [
                           { id: "consultation", label: "Consultation" },
                           { id: "consult_and_med", label: "Consultation & Medicine" },
-                          { id: "split", label: "Split" },
+                          { id: "split", label: "Prescribed Medicines" },
                         ]
                       ) as Array<{ id: "consultation" | "consult_and_med" | "split" | "package"; label: string }>
                     ).map((t) => {
@@ -3423,26 +3437,36 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
 
                   {!isPackageMode && (
                     <>
-                      {/* 3. CONSULTATION FEE CARD (or Consultation & Medicine Fee) */}
-                      <div className={`rounded-xl border p-4 transition-all ${includeConsultFee ? "border-sky-300 bg-sky-50/30" : "border-slate-200 bg-slate-50/50"}`}>
+                      {/* 3. CONSULTATION FEE CARD (Hidden when Prescribed Medicines Only is selected unless pre-paid) */}
+                      {(paymentType !== "split" || isTelecallerPrePaid) && (
+                      <div className={`rounded-xl border p-4 transition-all ${isTelecallerPrePaid ? "border-emerald-300 bg-emerald-50/60" : includeConsultFee ? "border-sky-300 bg-sky-50/30" : "border-slate-200 bg-slate-50/50"}`}>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
                             <input
                               type="checkbox"
                               id="incConsult"
-                              disabled={paymentType === "consultation" || paymentType === "consult_and_med"}
-                              checked={includeConsultFee}
-                              onChange={(e) => handleToggleConsult(e.target.checked)}
+                              disabled={isTelecallerPrePaid || paymentType === "consultation" || paymentType === "consult_and_med"}
+                              checked={isTelecallerPrePaid || includeConsultFee}
+                              onChange={(e) => !isTelecallerPrePaid && handleToggleConsult(e.target.checked)}
                               className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer disabled:opacity-50"
                             />
                             <div>
-                              <label htmlFor="incConsult" className="text-xs font-black text-slate-800 cursor-pointer block">
-                                {paymentType === "consult_and_med" ? "Consultation & Medicine Fee" : "Consultation Fee"}
-                              </label>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <label htmlFor="incConsult" className="text-xs font-black text-slate-800 cursor-pointer block">
+                                  {paymentType === "consult_and_med" ? "Consultation & Medicine Fee" : "Consultation Fee"}
+                                </label>
+                                {isTelecallerPrePaid && (
+                                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black">
+                                    Already Paid (₹{telecallerConsultAmt})
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-[11px] text-slate-500 font-medium">
-                                {paymentType === "consult_and_med"
-                                  ? "Combined Doctor Consultation & Prescribed Remedies Fee (Locked to Target)"
-                                  : "Doctor Requested Consultation Fee"}
+                                {isTelecallerPrePaid
+                                  ? "Paid via Telecaller • Disabled (Enter Medicine Fee below)"
+                                  : paymentType === "consult_and_med"
+                                    ? "Combined Doctor Consultation & Prescribed Remedies Fee (Locked to Target)"
+                                    : "Doctor Requested Consultation Fee"}
                               </p>
                             </div>
                           </div>
@@ -3450,9 +3474,9 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                             <span className="text-xs font-bold text-slate-400">₹</span>
                             <input
                               type="number"
-                              disabled={!includeConsultFee || paymentType === "consultation" || paymentType === "consult_and_med"}
-                              value={consultationFee > 0 ? consultationFee : (paymentType === "consultation" || paymentType === "consult_and_med" ? (targetAmount || 0) : "")}
-                              onChange={(e) => handleConsultFeeChange(Math.max(0, Number(e.target.value)))}
+                              disabled={isTelecallerPrePaid || !includeConsultFee || paymentType === "consultation" || paymentType === "consult_and_med"}
+                              value={isTelecallerPrePaid ? telecallerConsultAmt : (consultationFee > 0 ? consultationFee : (paymentType === "consultation" || paymentType === "consult_and_med" ? (targetAmount || 0) : ""))}
+                              onChange={(e) => !isTelecallerPrePaid && handleConsultFeeChange(Math.max(0, Number(e.target.value)))}
                               placeholder="0"
                               className="w-24 text-right text-xs md:text-sm font-black text-slate-800 disabled:bg-slate-100 disabled:text-slate-500 bg-transparent focus:outline-none"
                             />
@@ -3580,6 +3604,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                           </div>
                         )}
                       </div>
+                      )}
 
                       {/* 4. PRESCRIBED MEDICINES CARD */}
                       {paymentType !== "consult_and_med" && (
@@ -4376,23 +4401,43 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                             {!(activeInvoice.hasPackage || isPackageMode || activeInvoice.paymentType === "package") && (() => {
                               const effectiveType = activeInvoice.paymentType || paymentType;
 
-                              // 1. COMBINED: Consultation & Medicine
+                              // 1. COMBINED: Consultation & Medicine (plus medicine list below if entered)
                               if (effectiveType === "consult_and_med") {
                                 const combinedAmount = Number(activeInvoice.consultationFee || activeInvoice.totalAmountDue || activeInvoice.totalPaid || grandTotalDue);
+                                const invoiceMeds = activeInvoice.medicines || activeInvoice.medicinesList || [];
+                                const validMeds = Array.isArray(invoiceMeds)
+                                  ? invoiceMeds.filter((m: any) => m && ((m.name && m.name.trim().length > 0) || m.type || m.timing))
+                                  : [];
                                 return (
-                                  <tr>
-                                    <td className="py-2.5">
-                                      <div className="font-semibold text-slate-900">Consultation &amp; Medicine</div>
-                                      <div className="text-[10px] text-slate-500 font-medium">Combined Consultation &amp; Prescribed Medicines</div>
-                                    </td>
-                                    <td className="py-2.5 text-right font-black text-slate-900">
-                                      ₹{combinedAmount.toFixed(2)}
-                                    </td>
-                                  </tr>
+                                  <>
+                                    <tr>
+                                      <td className="py-2.5">
+                                        <div className="font-semibold text-slate-900">Consultation &amp; Medicine</div>
+                                        <div className="text-[10px] text-slate-500 font-medium">
+                                          Combined Consultation &amp; Prescribed Medicines ({activeInvoice.medicineDuration || "1 Month"})
+                                        </div>
+                                      </td>
+                                      <td className="py-2.5 text-right font-black text-slate-900">
+                                        ₹{combinedAmount.toFixed(2)}
+                                      </td>
+                                    </tr>
+                                    {validMeds.map((m: any, idx: number) => (
+                                      <tr key={`cm-med-${idx}`}>
+                                        <td className="py-1.5 pl-3 text-xs text-slate-700">
+                                          • <span className="font-semibold">{m.name || (m.type?.toLowerCase() === "reserve" ? "Reserve Medicine" : "Prescribed Medicine")}</span>
+                                          {m.type ? <span className="ml-1 text-slate-500">({m.type})</span> : null}
+                                          {m.timing ? <span className="ml-1.5 text-slate-400">• {m.timing}</span> : null}
+                                        </td>
+                                        <td className="py-1.5 text-right text-xs font-semibold text-slate-500">
+                                          Included
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </>
                                 );
                               }
 
-                              // 2. SPLIT: Separate Consultation Fee and Medicine items / Medicine Fee
+                              // 2. PRESCRIBED MEDICINES ONLY (or Consultation + Medicine separate): Show Medicine Fee & items below
                               if (effectiveType === "split") {
                                 const invoiceMeds = activeInvoice.medicines || activeInvoice.medicinesList || [];
                                 const validMeds = Array.isArray(invoiceMeds)
@@ -4409,31 +4454,30 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                         </td>
                                       </tr>
                                     )}
-                                    {validMeds.length > 0 ? (
-                                      validMeds.map((m: any, idx: number) => (
-                                        <tr key={idx}>
-                                          <td className="py-2.5">
-                                            <span className="font-semibold text-slate-800">
-                                              {m.name || (m.type?.toLowerCase() === "reserve" ? "Reserve Medicine" : "Prescribed Medicine")}
-                                            </span>
-                                            {m.type ? <span className="ml-1 text-xs text-slate-500 font-medium">({m.type})</span> : null}
-                                            {m.timing ? <span className="ml-1.5 text-xs text-slate-400 font-normal">• {m.timing}</span> : null}
-                                          </td>
-                                          <td className="py-2.5 text-right font-black text-slate-900">
-                                            ₹{Number(m.amount || 0).toFixed(2)}
-                                          </td>
-                                        </tr>
-                                      ))
-                                    ) : Number(activeInvoice.medicineFee) > 0 ? (
+                                    {Number(activeInvoice.medicineFee) > 0 && (
                                       <tr>
-                                        <td className="py-2.5">
-                                          Medicine Fee ({activeInvoice.medicineDuration || "1 Month"})
+                                        <td className="py-2.5 font-semibold text-slate-900">
+                                          Prescribed Medicines ({activeInvoice.medicineDuration || "1 Month"})
                                         </td>
                                         <td className="py-2.5 text-right font-black text-slate-900">
                                           ₹{Number(activeInvoice.medicineFee).toFixed(2)}
                                         </td>
                                       </tr>
-                                    ) : null}
+                                    )}
+                                    {validMeds.map((m: any, idx: number) => (
+                                      <tr key={idx}>
+                                        <td className="py-1.5 pl-3 text-xs">
+                                          <span className="font-semibold text-slate-800">
+                                            • {m.name || (m.type?.toLowerCase() === "reserve" ? "Reserve Medicine" : "Prescribed Medicine")}
+                                          </span>
+                                          {m.type ? <span className="ml-1 text-xs text-slate-500 font-medium">({m.type})</span> : null}
+                                          {m.timing ? <span className="ml-1.5 text-xs text-slate-400 font-normal">• {m.timing}</span> : null}
+                                        </td>
+                                        <td className="py-1.5 text-right text-xs font-bold text-slate-700">
+                                          {Number(m.amount || 0) > 0 ? `₹${Number(m.amount).toFixed(2)}` : "Included"}
+                                        </td>
+                                      </tr>
+                                    ))}
                                   </>
                                 );
                               }

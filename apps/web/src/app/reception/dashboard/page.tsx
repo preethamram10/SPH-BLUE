@@ -100,6 +100,11 @@ const renderVisitBadge = (appt: any) => {
           REVISIT
         </span>
       )}
+      {appt.firstConsultOnlyCompleted && (
+        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8.5px] font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-xs">
+          1st Consult
+        </span>
+      )}
       {appt.hasPackage && (
         <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[8.5px] font-black tracking-wide bg-amber-500 text-white shadow-xs">
           <Package className="w-2.5 h-2.5 text-white" />
@@ -176,6 +181,9 @@ export default function ReceptionDashboardPage() {
   // Appointment Payment Modal State (Orange COLLECT FEE)
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [selectedPaymentAppt, setSelectedPaymentAppt] = useState<any>(null);
+  const [telecallerChoiceAppt, setTelecallerChoiceAppt] = useState<any>(null);
+  const [telecallerConfirmComplete, setTelecallerConfirmComplete] = useState(false);
+  const [completingConsultOnly, setCompletingConsultOnly] = useState(false);
 
   // Branch Target & Monthly Revenue State
   const [branchTarget, setBranchTarget] = useState<{
@@ -1483,8 +1491,13 @@ export default function ReceptionDashboardPage() {
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    setSelectedPaymentAppt(appt);
-                                    setIsPaymentModalOpen(true);
+                                    if (appt.telecallerConsultationPaid) {
+                                      setTelecallerConfirmComplete(false);
+                                      setTelecallerChoiceAppt(appt);
+                                    } else {
+                                      setSelectedPaymentAppt(appt);
+                                      setIsPaymentModalOpen(true);
+                                    }
                                   }}
                                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[10.5px] font-black text-white bg-amber-500 hover:bg-amber-600 shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95"
                                   title="Collect Fee & Complete Consultation"
@@ -1957,6 +1970,127 @@ export default function ReceptionDashboardPage() {
               </div>
             </div>
           )}
+          {/* Telecaller Pre-Paid Choice Modal (Complete Consultation Only vs Add Medicine Fee) */}
+          {telecallerChoiceAppt && (
+            <div className="fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black mb-1">
+                      Consultation Paid via Telecaller (₹{telecallerChoiceAppt.telecallerConsultationFee || telecallerChoiceAppt.consultationFee || 0})
+                    </span>
+                    <h3 className="text-base font-black text-slate-900">
+                      {telecallerChoiceAppt.patientName}
+                    </h3>
+                    <p className="text-xs text-slate-500 font-semibold">
+                      Choose how to close this appointment:
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTelecallerChoiceAppt(null);
+                      setTelecallerConfirmComplete(false);
+                    }}
+                    className="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {!telecallerConfirmComplete ? (
+                  <div className="grid grid-cols-1 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setTelecallerConfirmComplete(true)}
+                      className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs text-left flex items-center justify-between cursor-pointer"
+                    >
+                      <span>Complete (Consultation Only)</span>
+                      <span className="text-[11px] opacity-90">No Medicine Fee →</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = telecallerChoiceAppt;
+                        setTelecallerChoiceAppt(null);
+                        setTelecallerConfirmComplete(false);
+                        setSelectedPaymentAppt(target);
+                        setIsPaymentModalOpen(true);
+                      }}
+                      className="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs text-left flex items-center justify-between cursor-pointer"
+                    >
+                      <span>Add Medicine Fee</span>
+                      <span className="text-[11px] opacity-90">Collect Medicine / Split →</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 space-y-3">
+                    <p className="text-xs font-bold text-amber-900">
+                      Confirm completing {telecallerChoiceAppt.patientName}&apos;s appointment as Consultation Only (₹{telecallerChoiceAppt.telecallerConsultationFee || telecallerChoiceAppt.consultationFee || 0})?
+                    </p>
+                    <div className="flex items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={completingConsultOnly}
+                        onClick={() => setTelecallerConfirmComplete(false)}
+                        className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={completingConsultOnly}
+                        onClick={async () => {
+                          setCompletingConsultOnly(true);
+                          try {
+                            const consultAmt = Number(telecallerChoiceAppt.telecallerConsultationFee || telecallerChoiceAppt.consultationFee || 0);
+                            const res = await fetch("/api/reception/payment", {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({
+                                appointmentId: telecallerChoiceAppt.id,
+                                paymentType: "consultation",
+                                consultationFee: consultAmt,
+                                medicineFee: 0,
+                                dietPlanFee: 0,
+                                totalAmountDue: consultAmt,
+                                totalPaid: consultAmt,
+                                paymentMethod: "Razorpay (Telecaller)",
+                                paymentMode: "Razorpay (Telecaller)",
+                                status: "COMPLETED",
+                                isFeeCollected: true,
+                                completeConsultationOnly: true,
+                              }),
+                            });
+                            const data = await res.json();
+                            if (res.ok && data.success) {
+                              setTelecallerChoiceAppt(null);
+                              setTelecallerConfirmComplete(false);
+                              fetchAppointments(branchName, selectedDate);
+                              fetchBranchTarget(branchName);
+                              if (typeof window !== "undefined") {
+                                window.dispatchEvent(new CustomEvent("payment-success"));
+                              }
+                            } else {
+                              alert(data?.error || "Failed to complete consultation");
+                            }
+                          } catch (err: any) {
+                            alert(err?.message || "Network error");
+                          } finally {
+                            setCompletingConsultOnly(false);
+                          }
+                        }}
+                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                      >
+                        {completingConsultOnly ? "Completing..." : "OK"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Official Payment & Invoice Modal (Collect Fee or View Receipt) */}
           {isPaymentModalOpen && selectedPaymentAppt && (
             <FeeCheckoutAndInvoiceModal

@@ -231,8 +231,11 @@ export async function GET(req: Request) {
       });
 
     const firstVisitIdByProfile = new Map<string, string>();
+    const firstMedOrPkgIdByProfile = new Map<string, string>();
+    const apptChronIndexById = new Map<string, number>();
     const hasHistoricalByProfile = new Set<string>();
-    for (const ap of chronologicalAppts) {
+    chronologicalAppts.forEach((ap, idx) => {
+      apptChronIndexById.set(String(ap.id), idx);
       const key = getProfileKey(ap);
       if (isHistoricalOrUploadPlaceholder(ap) || (ap as any).isHistorical) {
         hasHistoricalByProfile.add(key);
@@ -240,7 +243,15 @@ export async function GET(req: Request) {
       if (!firstVisitIdByProfile.has(key)) {
         firstVisitIdByProfile.set(key, String(ap.id));
       }
-    }
+      const isPaidAppt = Boolean(ap.isFeeCollected || ap.status === "COMPLETED" || ap.paidAt);
+      const medFee = Number((ap as any).medicineFee || 0);
+      const pkgPaid = Number((ap as any).packageInstallmentPaid || 0);
+      const hasMedOrPkg =
+        medFee > 0 || Boolean((ap as any).hasPackage) || Boolean((ap as any).packageId) || pkgPaid > 0;
+      if (isPaidAppt && hasMedOrPkg && !firstMedOrPkgIdByProfile.has(key)) {
+        firstMedOrPkgIdByProfile.set(key, String(ap.id));
+      }
+    });
 
     // Filter appointments that have been completed or paid (including ₹0 paid / free / 100% discounted visits)
     // Exclude uploaded files & old historical placeholders
@@ -293,18 +304,24 @@ export async function GET(req: Request) {
       let split = "Consultation";
       if (pType === "package" || isPkg || (a.notes && a.notes.toLowerCase().includes("package"))) {
         split = "Package";
-      } else if (pType === "consult_and_med") {
+      } else if (pType === "split") {
+        if (mFee > 0 && cFee > 0) {
+          split = "Consultation & Medicine";
+        } else if (mFee > 0) {
+          split = "Medicine";
+        } else if (dFee > 0) {
+          split = "Diet Plan";
+        } else {
+          split = "Consultation";
+        }
+      } else if (mFee > 0 && cFee === 0) {
+        split = "Medicine";
+      } else if (pType === "consult_and_med" || (mFee > 0 && cFee > 0)) {
         split = "Consultation & Medicine";
       } else if (pType === "consultation") {
         split = "Consultation";
-      } else if (pType === "split") {
-        split = "Consultation & Medicine";
       } else if (dFee > 0 && cFee === 0 && mFee === 0) {
         split = "Diet Plan";
-      } else if (mFee > 0 && cFee > 0) {
-        split = "Consultation & Medicine";
-      } else if (mFee > 0) {
-        split = "Consultation & Medicine";
       } else if (dFee > 0) {
         split = "Diet Plan";
       } else if (total >= 5000) {
@@ -378,21 +395,36 @@ export async function GET(req: Request) {
         source: (() => {
           const pKey = getProfileKey(a);
           const isOldEntryProfile = hasHistoricalByProfile.has(pKey);
-          const firstId = firstVisitIdByProfile.get(pKey);
-          const isRevisit = Boolean(a.isReback) || (Boolean(firstId) && firstId !== String(a.id));
+          const firstMedId = firstMedOrPkgIdByProfile.get(pKey);
+          const currentIdx = apptChronIndexById.get(String(a.id)) ?? 0;
+          const firstMedIdx = firstMedId ? (apptChronIndexById.get(firstMedId) ?? Infinity) : Infinity;
+          // If the patient has NOT yet had a prior completed Medicine/Package visit before this visit
+          // (i.e. 1st visit or follow-up after a Consultation-Only 1st visit), preserve their original New Patient source!
+          const hadPriorMedOrPkg = Boolean(firstMedId && firstMedIdx < currentIdx);
           const rawApptSrc = String(a.marketingSource || (a as any).source || (a as any).patientSource || "").trim();
 
-          if (isOldEntryProfile || isRevisit || rawApptSrc.toLowerCase() === "old patient") {
+          if (isOldEntryProfile || hadPriorMedOrPkg) {
             return "Old Patient";
           }
 
           const matchedPat = patients.find((p) => matchPatientProfile(a, p));
           const patSrc = String(matchedPat?.source || matchedPat?.marketingSource || "").trim();
+          const firstApptSrc = chronologicalAppts
+            .filter((ap) => getProfileKey(ap) === pKey)
+            .map((ap) => String(ap.marketingSource || "").trim())
+            .find((s) => s && !["old patient", "walk-in", "walk-in direct"].includes(s.toLowerCase()));
           if (rawApptSrc && rawApptSrc.toLowerCase() !== "old patient") {
             return rawApptSrc;
           }
-          if (patSrc && patSrc.toLowerCase() !== "old patient") {
+          if (
+            patSrc &&
+            patSrc.toLowerCase() !== "old patient" &&
+            !(!(matchedPat as any)?.sourceLockedForStaff && ["walk-in", "walk-in direct"].includes(patSrc.toLowerCase()) && firstApptSrc)
+          ) {
             return patSrc;
+          }
+          if (firstApptSrc) {
+            return firstApptSrc;
           }
           return rawApptSrc || patSrc || "Walk-in";
         })(),

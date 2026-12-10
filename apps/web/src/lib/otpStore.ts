@@ -4,8 +4,8 @@ export const OTP_EXPIRY_MS = 2 * 60 * 1000; // 2 minutes
 export const OTP_MAX_ATTEMPTS_BEFORE_COOLDOWN = 3; // 3 sends/resends per day before cooldown
 export const OTP_COOLDOWN_MS = 5 * 60 * 1000; // 5-minute cooling period
 
-// Default test OTP (1234) enabled across Web, Staff, and Patient apps.
-export const TEMP_TEST_OTP_ENABLED = true;
+// Real 4-digit SMS OTP enabled across Web, Staff, and Patient apps.
+export const TEMP_TEST_OTP_ENABLED = false;
 export const TEMP_TEST_OTP_CODE = "1234";
 
 interface OtpEntry {

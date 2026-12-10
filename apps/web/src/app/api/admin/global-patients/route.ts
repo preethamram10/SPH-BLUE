@@ -81,7 +81,17 @@ export async function GET(req: NextRequest) {
         lastVisitDate: normalizeDateStr(String(latest?.appointmentDate || p.createdAt?.slice(0, 10) || "Recent")),
         condition: String(p.diseases || (p as any).subject || latest?.diseases || latest?.diagnosisNotes || "Homeopathy Care"),
         subject: String((p as any).subject || p.diseases || latest?.diseases || latest?.diagnosisNotes || "Homeopathy Care"),
-        source: String((p as any).source || (p as any).marketingSource || latest?.marketingSource || "Walk-in"),
+        source: (() => {
+          const patSrc = String((p as any).source || (p as any).marketingSource || "").trim();
+          if ((p as any).sourceLockedForStaff && patSrc) return patSrc;
+          const isDefaultWalkIn =
+            !patSrc || ["walk-in", "walk-in direct", "old patient"].includes(patSrc.toLowerCase());
+          const optedFromAppts = sortedAppts
+            .map((a) => String(a.marketingSource || "").trim())
+            .find((s) => s && !["walk-in", "walk-in direct", "old patient"].includes(s.toLowerCase()));
+          if (isDefaultWalkIn && optedFromAppts) return optedFromAppts;
+          return patSrc || String(latest?.marketingSource || "Walk-in");
+        })(),
         sourceLogs: (p as any).sourceLogs || [],
         sourceLockedForStaff: Boolean((p as any).sourceLockedForStaff),
         phoneLogs: (p as any).phoneLogs || [],

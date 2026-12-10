@@ -16,11 +16,17 @@ export default function Home() {
         case "ADMIN":
           router.replace("/admin/dashboard");
           return;
+        case "HR":
+          router.replace("/hr/dashboard");
+          return;
         case "DOCTOR":
           router.replace("/doctor/dashboard");
           return;
         case "TELECALLER":
           router.replace("/telecaller/dashboard");
+          return;
+        case "STAFF":
+          router.replace("/staff");
           return;
         default:
           router.replace("/login");

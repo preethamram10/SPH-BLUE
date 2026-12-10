@@ -221,12 +221,156 @@ function TelecallerDashboardContent() {
   const searchParams = useSearchParams();
   const activeTab = (searchParams.get("tab") || "dashboard").toLowerCase();
 
-  // My Booked Appointments (Dashboard - strictly filtered by current telecallerId)
+  // My Booked Appointments (Dashboard - strictly filtered by current telecallerId, date & branch)
   const [myBookedAppointments, setMyBookedAppointments] = useState<any[]>([]);
   const [loadingMyBookings, setLoadingMyBookings] = useState(false);
   const [myBookingsSearch, setMyBookingsSearch] = useState("");
+  const [myBookingsDate, setMyBookingsDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  });
+  const [myBookingsBranch, setMyBookingsBranch] = useState("All Branches");
   const [currentTelecallerId, setCurrentTelecallerId] = useState("");
   const [currentTelecallerName, setCurrentTelecallerName] = useState("Telecaller");
+
+  // Telecaller Pre-Consultation Payment Link Modal State
+  const [paymentLinkAppt, setPaymentLinkAppt] = useState<any | null>(null);
+  const [paymentLinkAmount, setPaymentLinkAmount] = useState("");
+  const [paymentLinkUrl, setPaymentLinkUrl] = useState("");
+  const [paymentLinkId, setPaymentLinkId] = useState("");
+  const [paymentLinkLoading, setPaymentLinkLoading] = useState(false);
+  const [paymentLinkChecking, setPaymentLinkChecking] = useState(false);
+  const [paymentLinkStatusMsg, setPaymentLinkStatusMsg] = useState("");
+  const [paymentLinkCopied, setPaymentLinkCopied] = useState(false);
+
+  const openPaymentLinkModal = (apt: any) => {
+    setPaymentLinkAppt(apt);
+    const existingAmt = apt.telecallerConsultationFee || apt.consultationFee || "";
+    setPaymentLinkAmount(existingAmt ? String(existingAmt) : "");
+    setPaymentLinkUrl(apt.telecallerPaymentLinkUrl || "");
+    setPaymentLinkId(apt.telecallerPaymentLinkId || "");
+    setPaymentLinkStatusMsg(
+      apt.telecallerConsultationPaid
+        ? `Payment Received! Paid ₹${apt.telecallerConsultationFee || apt.consultationFee || 0}`
+        : apt.telecallerPaymentLinkUrl
+          ? "Payment link generated. Share via WhatsApp or check payment status."
+          : ""
+    );
+    setPaymentLinkCopied(false);
+  };
+
+  const handleGeneratePaymentLink = async () => {
+    if (!paymentLinkAppt) return;
+    const amt = Number(paymentLinkAmount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      alert("Please enter a valid consultation amount (₹).");
+      return;
+    }
+    setPaymentLinkLoading(true);
+    setPaymentLinkStatusMsg("");
+    try {
+      const res = await fetch("/api/telecaller/payment-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointmentId: paymentLinkAppt.id,
+          amount: amt,
+          patientName: paymentLinkAppt.patientName,
+          phone: paymentLinkAppt.phone,
+          telecallerId: currentTelecallerId,
+          telecallerName: currentTelecallerName,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        alert(data?.error || "Failed to generate payment link");
+        return;
+      }
+      setPaymentLinkUrl(data.shortUrl || "");
+      setPaymentLinkId(data.paymentLinkId || "");
+      setPaymentLinkStatusMsg("Payment link ready! Share it with the patient via WhatsApp.");
+      if (data.appointment) {
+        setPaymentLinkAppt(data.appointment);
+        setMyBookedAppointments((prev) =>
+          prev.map((a) => (a.id === data.appointment.id ? { ...a, ...data.appointment } : a))
+        );
+      }
+    } catch (err: any) {
+      alert(err?.message || "Network error generating payment link");
+    } finally {
+      setPaymentLinkLoading(false);
+    }
+  };
+
+  const handleCheckPaymentLinkStatus = async () => {
+    if (!paymentLinkAppt) return;
+    setPaymentLinkChecking(true);
+    try {
+      const res = await fetch(
+        `/api/telecaller/payment-link?appointmentId=${encodeURIComponent(paymentLinkAppt.id)}&paymentLinkId=${encodeURIComponent(paymentLinkId || "")}`,
+        { cache: "no-store" }
+      );
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        alert(data?.error || "Failed to check payment status");
+        return;
+      }
+      if (data.appointment) {
+        setPaymentLinkAppt(data.appointment);
+        setMyBookedAppointments((prev) =>
+          prev.map((a) => (a.id === data.appointment.id ? { ...a, ...data.appointment } : a))
+        );
+      }
+      if (data.isPaid) {
+        setPaymentLinkStatusMsg(`Payment Received! Paid ₹${data.amount || paymentLinkAmount}`);
+      } else {
+        setPaymentLinkStatusMsg("Payment is still pending. Ask patient to complete payment via the link and check again.");
+      }
+    } catch (err: any) {
+      alert(err?.message || "Failed to check payment status");
+    } finally {
+      setPaymentLinkChecking(false);
+    }
+  };
+
+  const handleSharePaymentLinkWhatsApp = () => {
+    if (!paymentLinkAppt || !paymentLinkUrl) return;
+    const digits = String(paymentLinkAppt.phone || "").replace(/\D/g, "").slice(-10);
+    if (digits.length < 10) {
+      alert("Valid 10-digit patient phone number not found.");
+      return;
+    }
+    const amtText = paymentLinkAmount ? `₹${paymentLinkAmount}` : "Consultation Fee";
+    const msg = `Hello ${paymentLinkAppt.patientName || "Patient"},\n\nThank you for booking your appointment at Spiritual Homeopathy Clinic (${paymentLinkAppt.branch || "Clinic"}).\nDate: ${paymentLinkAppt.appointmentDate || ""} at ${paymentLinkAppt.timeSlot || ""}\nDoctor: ${paymentLinkAppt.doctorName || "Doctor"}\n\nPlease complete your Consultation Fee payment of ${amtText} using this secure Razorpay link:\n${paymentLinkUrl}\n\nOnce paid, our clinic team will confirm it immediately.`;
+    window.open(`https://wa.me/91${digits}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+  };
+
+  const filteredMyBookedAppointments = useMemo(() => {
+    const q = myBookingsSearch.trim().toLowerCase();
+    const targetBranch = myBookingsBranch.replace(/Spiritual Homeopathy/gi, "").trim().toLowerCase();
+    return myBookedAppointments.filter((a) => {
+      if (myBookingsDate) {
+        const rawDt = String(a.appointmentDate || "").trim();
+        const parts = rawDt.split(/[-/]/);
+        const ymd =
+          parts.length === 3
+            ? parts[0].length === 4
+              ? `${parts[0]}-${parts[1].padStart(2, "0")}-${parts[2].padStart(2, "0")}`
+              : `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`
+            : rawDt;
+        if (ymd !== myBookingsDate) return false;
+      }
+      if (myBookingsBranch && myBookingsBranch !== "All Branches") {
+        const aBranch = String(a.branch || "").replace(/Spiritual Homeopathy/gi, "").trim().toLowerCase();
+        if (!aBranch.includes(targetBranch) && !targetBranch.includes(aBranch)) return false;
+      }
+      if (q) {
+        const hay = `${a.patientName || ""} ${a.phone || ""} ${a.registrationId || ""} ${a.doctorName || ""} ${a.branch || ""}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [myBookedAppointments, myBookingsDate, myBookingsBranch, myBookingsSearch]);
 
   useEffect(() => {
     try {
@@ -245,8 +389,9 @@ function TelecallerDashboardContent() {
         return;
       }
       setLoadingMyBookings(true);
+      const name = localStorage.getItem("telecaller_name") || localStorage.getItem("user_name") || currentTelecallerName || "";
       const res = await fetch(
-        `/api/reception/appointments?branch=ALL&telecallerId=${encodeURIComponent(id)}`,
+        `/api/reception/appointments?branch=ALL&telecallerId=${encodeURIComponent(id)}&bookedByName=${encodeURIComponent(name)}`,
         { cache: "no-store" }
       );
       const data = await res.json();
@@ -1528,16 +1673,16 @@ function TelecallerDashboardContent() {
         {activeTab === "dashboard" && (
           <div className="p-6 space-y-5">
             {/* Summary KPI Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
                 <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                   My Booked Appointments
                 </div>
                 <div className="text-2xl font-black text-sky-700 mt-1">
-                  {myBookedAppointments.length}
+                  {filteredMyBookedAppointments.length}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
-                  Booked under {currentTelecallerId || currentTelecallerName}
+                  {myBookingsDate ? `On ${toDDMMYYYY(myBookingsDate)}` : "All Dates"} • {myBookingsBranch}
                 </div>
               </div>
 
@@ -1556,32 +1701,6 @@ function TelecallerDashboardContent() {
                 <div className="text-2xl font-black text-rose-600 mt-1">{stats.overdue}</div>
                 <div className="text-[11px] text-slate-500 mt-1">Need immediate follow-up</div>
               </div>
-
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col justify-between">
-                <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                  Quick Actions
-                </div>
-                <div className="flex flex-wrap gap-1.5 mt-2">
-                  <Link
-                    href="/telecaller/dashboard?tab=book_appointment"
-                    className="px-2.5 py-1.5 rounded-lg bg-[#0284c7] text-white text-[11px] font-bold hover:bg-[#0369a1]"
-                  >
-                    + Book Appt
-                  </Link>
-                  <Link
-                    href="/telecaller/dashboard?tab=log_call"
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-bold hover:bg-slate-200"
-                  >
-                    Log Update
-                  </Link>
-                  <Link
-                    href="/telecaller/attendance"
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold hover:bg-emerald-100"
-                  >
-                    Punch In/Out
-                  </Link>
-                </div>
-              </div>
             </div>
 
             {/* My Booked Appointments Table */}
@@ -1595,7 +1714,45 @@ function TelecallerDashboardContent() {
                     Showing only appointments booked by you ({currentTelecallerId || currentTelecallerName})
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="date"
+                    value={myBookingsDate}
+                    onChange={(e) => setMyBookingsDate(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const d = new Date();
+                      setMyBookingsDate(
+                        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+                      );
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-700 text-xs font-bold cursor-pointer"
+                  >
+                    Today
+                  </button>
+                  {myBookingsDate && (
+                    <button
+                      type="button"
+                      onClick={() => setMyBookingsDate("")}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-bold cursor-pointer"
+                    >
+                      All Dates
+                    </button>
+                  )}
+                  <select
+                    value={myBookingsBranch}
+                    onChange={(e) => setMyBookingsBranch(e.target.value)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 focus:bg-white focus:outline-none cursor-pointer"
+                  >
+                    {branches.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input
@@ -1623,12 +1780,7 @@ function TelecallerDashboardContent() {
                   Loading your booked appointments...
                 </div>
               ) : (() => {
-                const q = myBookingsSearch.trim().toLowerCase();
-                const list = myBookedAppointments.filter((a) => {
-                  if (!q) return true;
-                  const hay = `${a.patientName || ""} ${a.phone || ""} ${a.registrationId || ""} ${a.doctorName || ""} ${a.branch || ""}`.toLowerCase();
-                  return hay.includes(q);
-                });
+                const list = filteredMyBookedAppointments;
                 if (list.length === 0) {
                   return (
                     <div className="p-10 text-center space-y-2">
@@ -1654,6 +1806,7 @@ function TelecallerDashboardContent() {
                           <th className="py-2.5 px-3">Date &amp; Slot</th>
                           <th className="py-2.5 px-3">Mode</th>
                           <th className="py-2.5 px-3">Status</th>
+                          <th className="py-2.5 px-3">Payment</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 text-xs">
@@ -1687,6 +1840,35 @@ function TelecallerDashboardContent() {
                               <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-sky-50 text-sky-700 border border-sky-200">
                                 {apt.status || "BOOKED"}
                               </span>
+                            </td>
+                            <td className="py-2.5 px-3">
+                              {apt.telecallerConsultationPaid ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openPaymentLinkModal(apt)}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer hover:bg-emerald-100"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Paid ₹{apt.telecallerConsultationFee || apt.consultationFee || 0}</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => openPaymentLinkModal(apt)}
+                                  className={`px-2.5 py-1 rounded-lg text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                                    apt.telecallerPaymentLinkUrl
+                                      ? "bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
+                                      : "bg-sky-600 text-white hover:bg-sky-700"
+                                  }`}
+                                >
+                                  <MessageSquare className="w-3 h-3" />
+                                  <span>
+                                    {apt.telecallerPaymentLinkUrl
+                                      ? `Pending (₹${apt.telecallerConsultationFee || 0})`
+                                      : "Send Payment Link"}
+                                  </span>
+                                </button>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -3813,6 +3995,133 @@ function TelecallerDashboardContent() {
             >
               Done &amp; View Follow-up Queue
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Telecaller Pre-Consultation Payment Link Modal */}
+      {paymentLinkAppt && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <div>
+                <h3 className="text-sm font-black text-slate-900">Consultation Payment Link</h3>
+                <p className="text-[11px] text-slate-500 font-semibold">
+                  {paymentLinkAppt.patientName} • {paymentLinkAppt.phone}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaymentLinkAppt(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {paymentLinkAppt.telecallerConsultationPaid ? (
+                <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
+                  <CheckCircle2 className="w-7 h-7 text-emerald-600 shrink-0" />
+                  <div>
+                    <div className="text-sm font-black text-emerald-900">
+                      Payment Received (₹{paymentLinkAppt.telecallerConsultationFee || paymentLinkAppt.consultationFee || 0})
+                    </div>
+                    <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
+                      Consultation fee is already recorded as Paid. Reception &amp; Doctor will see this automatically.
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-xs font-extrabold text-slate-700 mb-1.5">
+                      Consultation Fee Amount (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      placeholder="Enter consultation amount (e.g. 500)"
+                      value={paymentLinkAmount}
+                      onChange={(e) => setPaymentLinkAmount(e.target.value)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500/30"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGeneratePaymentLink}
+                    disabled={paymentLinkLoading}
+                    className="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-xs cursor-pointer disabled:opacity-60"
+                  >
+                    {paymentLinkLoading
+                      ? "Generating Razorpay Link..."
+                      : paymentLinkUrl
+                        ? "Regenerate Payment Link"
+                        : "Generate Razorpay Payment Link"}
+                  </button>
+
+                  {paymentLinkUrl && (
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                      <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        Razorpay Payment Link
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          readOnly
+                          value={paymentLinkUrl}
+                          className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-mono text-slate-700"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(paymentLinkUrl);
+                            setPaymentLinkCopied(true);
+                            setTimeout(() => setPaymentLinkCopied(false), 2000);
+                          }}
+                          className="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer"
+                        >
+                          {paymentLinkCopied ? "Copied!" : "Copy"}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleSharePaymentLinkWhatsApp}
+                          className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>Share WhatsApp</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleCheckPaymentLinkStatus}
+                          disabled={paymentLinkChecking}
+                          className="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${paymentLinkChecking ? "animate-spin" : ""}`} />
+                          <span>{paymentLinkChecking ? "Checking..." : "Check Status"}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {paymentLinkStatusMsg && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-bold border ${
+                    paymentLinkAppt.telecallerConsultationPaid
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-amber-50 text-amber-800 border-amber-200"
+                  }`}
+                >
+                  {paymentLinkStatusMsg}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -134,6 +134,8 @@ export default function ReceptionDashboard() {
   // Appointment Payment Modal State
   const [paymentModalVisible, setPaymentModalVisible] = useState(false);
   const [selectedPaymentAppt, setSelectedPaymentAppt] = useState<any>(null);
+  const [telecallerChoiceAppt, setTelecallerChoiceAppt] = useState<any>(null);
+  const [completingConsultOnly, setCompletingConsultOnly] = useState(false);
 
   // Follow-up Opted / Not Opted Modal State
   const [followUpModalType, setFollowUpModalType] = useState<"OPTED" | "NOT_OPTED" | null>(null);
@@ -1581,8 +1583,12 @@ export default function ReceptionDashboard() {
             onOpenPatientHistory={openPatientHistory}
             onStartConsultation={handleStartConsultation}
             onOpenPaymentModal={(appt) => {
-              setSelectedPaymentAppt(appt);
-              setPaymentModalVisible(true);
+              if (appt?.telecallerConsultationPaid) {
+                setTelecallerChoiceAppt(appt);
+              } else {
+                setSelectedPaymentAppt(appt);
+                setPaymentModalVisible(true);
+              }
             }}
             onOpenInvoice={handleOpenInvoice}
             onShareInvoice={handleShareInvoice}
@@ -2334,6 +2340,137 @@ export default function ReceptionDashboard() {
                   activeOpacity={0.8}
                 >
                   <Text style={{ fontSize: 12.5, fontWeight: "700", color: "#475569" }}>Done</Text>
+                </TouchableOpacity>
+              </View>
+            </TouchableWithoutFeedback>
+          </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+
+      {/* Telecaller Pre-Paid Choice Modal */}
+      <Modal
+        visible={Boolean(telecallerChoiceAppt)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setTelecallerChoiceAppt(null)}
+      >
+        <TouchableWithoutFeedback onPress={() => setTelecallerChoiceAppt(null)}>
+          <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.55)", justifyContent: "center", padding: 20 }}>
+            <TouchableWithoutFeedback>
+              <View style={{ backgroundColor: "#ffffff", borderRadius: 16, padding: 18, gap: 12 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <View style={{ flex: 1 }}>
+                    <View style={{ alignSelf: "flex-start", backgroundColor: "#dcfce7", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, marginBottom: 4 }}>
+                      <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#166534" }}>
+                        Consultation Paid via Telecaller (₹{telecallerChoiceAppt?.telecallerConsultationFee || telecallerChoiceAppt?.consultationFee || 0})
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 16, fontWeight: "900", color: "#0f172a" }}>
+                      {telecallerChoiceAppt?.patientName}
+                    </Text>
+                    <Text style={{ fontSize: 12, color: "#64748b", fontWeight: "600", marginTop: 2 }}>
+                      Choose how to close this appointment:
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setTelecallerChoiceAppt(null)}>
+                    <Ionicons name="close" size={22} color="#64748b" />
+                  </TouchableOpacity>
+                </View>
+
+                <TouchableOpacity
+                  disabled={completingConsultOnly}
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    const target = telecallerChoiceAppt;
+                    if (!target) return;
+                    const consultAmt = Number(target.telecallerConsultationFee || target.consultationFee || 0);
+                    Alert.alert(
+                      "Complete Consultation Only",
+                      `Mark ${target.patientName}'s appointment as Completed (Consultation Only ₹${consultAmt})?`,
+                      [
+                        { text: "Cancel", style: "cancel" },
+                        {
+                          text: "OK",
+                          onPress: async () => {
+                            setCompletingConsultOnly(true);
+                            try {
+                              const res = await apiFetch<any>("/reception/payment", {
+                                method: "POST",
+                                body: JSON.stringify({
+                                  appointmentId: target.id,
+                                  paymentType: "consultation",
+                                  consultationFee: consultAmt,
+                                  medicineFee: 0,
+                                  dietPlanFee: 0,
+                                  totalAmountDue: consultAmt,
+                                  totalPaid: consultAmt,
+                                  paymentMethod: "Razorpay (Telecaller)",
+                                  paymentMode: "Razorpay (Telecaller)",
+                                  status: "COMPLETED",
+                                  isFeeCollected: true,
+                                  completeConsultationOnly: true,
+                                }),
+                              });
+                              if (res?.success) {
+                                setTelecallerChoiceAppt(null);
+                                lastVerifiedAtRef.current = Date.now();
+                                queryClient.invalidateQueries({ queryKey: ["appointments-list", cleanBranchName] });
+                                queryClient.invalidateQueries({ queryKey: ["appointments-summary", cleanBranchName] });
+                                if (activeBranch?.name) {
+                                  fetchBranchTarget(activeBranch.name);
+                                }
+                              } else {
+                                Alert.alert("Error", res?.error || "Failed to complete consultation");
+                              }
+                            } catch (err: any) {
+                              Alert.alert("Error", err?.message || "Network error");
+                            } finally {
+                              setCompletingConsultOnly(false);
+                            }
+                          },
+                        },
+                      ]
+                    );
+                  }}
+                  style={{
+                    backgroundColor: "#16a34a",
+                    paddingVertical: 13,
+                    paddingHorizontal: 14,
+                    borderRadius: 11,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    opacity: completingConsultOnly ? 0.6 : 1,
+                  }}
+                >
+                  <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "800" }}>
+                    {completingConsultOnly ? "Completing..." : "Complete (Consultation Only)"}
+                  </Text>
+                  <Text style={{ color: "#dcfce7", fontSize: 11, fontWeight: "700" }}>OK / Cancel →</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.85}
+                  onPress={() => {
+                    const target = telecallerChoiceAppt;
+                    setTelecallerChoiceAppt(null);
+                    setSelectedPaymentAppt(target);
+                    setPaymentModalVisible(true);
+                  }}
+                  style={{
+                    backgroundColor: "#0284c7",
+                    paddingVertical: 13,
+                    paddingHorizontal: 14,
+                    borderRadius: 11,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                  }}
+                >
+                  <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "800" }}>
+                    Add Medicine Fee
+                  </Text>
+                  <Text style={{ color: "#e0f2fe", fontSize: 11, fontWeight: "700" }}>Single / Split →</Text>
                 </TouchableOpacity>
               </View>
             </TouchableWithoutFeedback>

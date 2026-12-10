@@ -267,10 +267,10 @@ export default function DoctorPackagesPage() {
     return matchesSearch && matchesBranch;
   });
 
-  const totalMembers = members.length;
-  const totalValue = members.reduce((sum, m) => sum + (m.totalAmount || 0), 0);
-  const totalCollected = members.reduce((sum, m) => sum + (m.paidAmount || 0), 0);
-  const totalPending = members.reduce((sum, m) => sum + (m.pendingAmount || 0), 0);
+  const totalMembers = filtered.length;
+  const totalValue = filtered.reduce((sum, m) => sum + (m.totalAmount || 0), 0);
+  const totalCollected = filtered.reduce((sum, m) => sum + (m.paidAmount || 0), 0);
+  const totalPending = filtered.reduce((sum, m) => sum + (m.pendingAmount || 0), 0);
 
   return (
     <div className="flex h-screen bg-[#f8fafc] text-slate-800 overflow-hidden font-sans">

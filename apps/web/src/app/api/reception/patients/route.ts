@@ -194,11 +194,17 @@ export async function GET(req: NextRequest) {
         ...p,
         totalVisits,
         appointmentCount: totalVisits,
-        source:
-          (p as any).source ||
-          (p as any).marketingSource ||
-          latest?.marketingSource ||
-          "Walk-in",
+        source: (() => {
+          const patSrc = String((p as any).source || (p as any).marketingSource || "").trim();
+          if ((p as any).sourceLockedForStaff && patSrc) return patSrc;
+          const isDefaultWalkIn =
+            !patSrc || ["walk-in", "walk-in direct", "old patient"].includes(patSrc.toLowerCase());
+          const optedFromAppts = sorted
+            .map((a) => String(a.marketingSource || "").trim())
+            .find((s) => s && !["walk-in", "walk-in direct", "old patient"].includes(s.toLowerCase()));
+          if (isDefaultWalkIn && optedFromAppts) return optedFromAppts;
+          return patSrc || latest?.marketingSource || "Walk-in";
+        })(),
         subject:
           (p as any).subject ||
           (p as any).diseases ||

@@ -927,7 +927,11 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                       )}
 
                       {/* Follow-up recommendation */}
-                      {(item.followUpInterval || item.followUpDate) && (
+                      {((item.followUpDate && String(item.followUpDate).trim() !== "") ||
+                        (item.followUpInterval &&
+                          item.followUpInterval !== "No Follow-up" &&
+                          item.followUpInterval !== "None" &&
+                          item.followUpInterval !== "Custom Date")) && (
                         <div className="flex items-center gap-2 text-xs font-bold text-sky-700 bg-sky-50/70 p-2 rounded-lg border border-sky-100">
                           <Calendar className="w-3.5 h-3.5 text-[#0284c7]" />
                           <span>
@@ -936,24 +940,25 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                               ? item.followUpInterval &&
                                 item.followUpInterval !== "Custom Date" &&
                                 item.followUpInterval !== "No Follow-up" &&
+                                item.followUpInterval !== "None" &&
                                 item.followUpInterval !== item.followUpDate
                                 ? `${item.followUpInterval} (${item.followUpDate})`
                                 : item.followUpDate
-                              : item.followUpInterval &&
-                                item.followUpInterval !== "Custom Date" &&
-                                item.followUpInterval !== "No Follow-up"
-                                ? item.followUpInterval
-                                : "Scheduled"}
+                              : item.followUpInterval}
                           </span>
                         </div>
                       )}
 
                       {/* Medicine Duration, Rx Text & Saved Diet Plan */}
-                      {(item.medicineDuration || (Array.isArray(item.medicinesList) && item.medicinesList.length > 0) || item.prescriptionText) && (
+                      {((Array.isArray(item.medicinesList) && item.medicinesList.length > 0) ||
+                        (Number(item.medicineFee) > 0 && item.medicineDuration) ||
+                        item.prescriptionText) && (
                         <div className="bg-sky-50/60 rounded-xl p-3 border border-sky-100 text-xs space-y-1">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="font-black text-sky-900">Rx &amp; Medicine Details</span>
-                            {item.medicineDuration && (
+                            {item.medicineDuration &&
+                              ((Array.isArray(item.medicinesList) && item.medicinesList.length > 0) ||
+                                Number(item.medicineFee) > 0) && (
                               <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black border border-sky-200">
                                 Duration: {item.medicineDuration}
                               </span>

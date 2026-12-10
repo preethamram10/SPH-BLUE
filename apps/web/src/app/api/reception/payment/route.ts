@@ -61,10 +61,14 @@ export async function POST(req: NextRequest) {
       isOnlineAppt &&
       appt.status !== "COMPLETED";
 
+    const isTelecallerPrePaid = Boolean((appt as any).telecallerConsultationPaid);
+    const telecallerConsultAmt = Number((appt as any).telecallerConsultationFee || appt.consultationFee || 0);
+
     // Prescription validation: must have at least 1 prescription image unless already completed, exempt, or Online pre-consultation payment
     const rxImages = appt.prescriptionImages || [];
     const isExempt =
       isPreConsultOnline ||
+      isTelecallerPrePaid ||
       Boolean((appt as any).hasPackage) ||
       Boolean((appt as any).activePackage) ||
       Boolean(hasPackage) ||
@@ -123,7 +127,7 @@ export async function POST(req: NextRequest) {
         totalAmountDue: typeof totalAmountDue === "number" ? totalAmountDue : parseFloat(totalAmountDue) || 0,
         medicinesList: effectiveMedicines,
         medicines: effectiveMedicines,
-        medicineDuration: medicineDuration || "1 Month",
+        medicineDuration: effectiveMedicines.length > 0 || (Number(medicineFee) || 0) > 0 ? (medicineDuration || "1 Month") : undefined,
       });
 
       if (!pendingAppt) {
@@ -141,24 +145,38 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const rawConsultFee = typeof consultationFee === "number" ? consultationFee : parseFloat(consultationFee) || 0;
+    const rawMedFee = typeof medicineFee === "number" ? medicineFee : parseFloat(medicineFee) || 0;
+    const rawOtherCharges = typeof otherCharges === "number" ? otherCharges : parseFloat(otherCharges) || 0;
+    const rawTotalDue = typeof totalAmountDue === "number" ? totalAmountDue : parseFloat(totalAmountDue) || 0;
+    const rawTotalPaid = typeof totalPaid === "number" ? totalPaid : rawTotalDue;
+
+    const finalConsultFee = isTelecallerPrePaid ? telecallerConsultAmt : rawConsultFee;
+    const finalTotalDue = isTelecallerPrePaid
+      ? Math.max(finalConsultFee, body.completeConsultationOnly ? finalConsultFee : finalConsultFee + rawTotalDue)
+      : rawTotalDue;
+    const finalTotalPaid = isTelecallerPrePaid
+      ? Math.max(finalConsultFee, body.completeConsultationOnly ? finalConsultFee : finalConsultFee + rawTotalPaid)
+      : rawTotalPaid;
+
     const updated = await appointmentService.recordAppointmentPayment(appointmentId, {
       paymentType: paymentType || (hasPackage ? "package" : "consult_and_med"),
-      consultationFee: typeof consultationFee === "number" ? consultationFee : parseFloat(consultationFee) || 0,
-      medicineFee: typeof medicineFee === "number" ? medicineFee : parseFloat(medicineFee) || 0,
+      consultationFee: finalConsultFee,
+      medicineFee: rawMedFee,
       dietPlanFee: effectiveDietFee,
-      otherCharges: typeof otherCharges === "number" ? otherCharges : parseFloat(otherCharges) || 0,
-      totalAmountDue: typeof totalAmountDue === "number" ? totalAmountDue : parseFloat(totalAmountDue) || 0,
+      otherCharges: rawOtherCharges,
+      totalAmountDue: finalTotalDue,
       paymentMethod: finalMethod,
       paymentMode: finalMethod,
       medicinesList: effectiveMedicines,
       medicines: effectiveMedicines,
-      medicineDuration: medicineDuration || "1 Month",
+      medicineDuration: effectiveMedicines.length > 0 || rawMedFee > 0 ? (medicineDuration || "1 Month") : undefined,
       discount: effectiveDiscount,
       discountApproved: effectiveDiscount,
       discountReason: discountReason || discountNotes || "",
       discountNotes: discountNotes || discountReason || "",
       discountStatus: discountStatus || (effectiveDiscount > 0 ? "APPROVED" : "NONE"),
-      totalPaid: typeof totalPaid === "number" ? totalPaid : (typeof totalAmountDue === "number" ? totalAmountDue : parseFloat(totalAmountDue) || 0),
+      totalPaid: finalTotalPaid,
       invoiceId: invoiceId || `INV-${Date.now().toString().slice(-6)}`,
       hasPackage,
       packageInstallmentPaid,

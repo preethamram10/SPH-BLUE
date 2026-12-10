@@ -2229,6 +2229,11 @@ export default function ReceptionAppointmentsPage() {
                             <span className="text-[11px] text-slate-500 font-medium">
                               • {p.appointmentCount || 0} visits
                             </span>
+                            {p.firstConsultOnlyCompleted && (
+                              <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 font-extrabold text-[10.5px]">
+                                ✓ 1st Consultation Completed
+                              </span>
+                            )}
                             {p.diseases && (
                               <span className="text-[11px] text-slate-400 truncate max-w-[200px]">
                                 • {p.diseases}

@@ -2460,6 +2460,13 @@ export default function ReceptionBookAppointmentScreen() {
                                 <Text style={{ fontSize: 10.5, color: "#64748b", fontWeight: "600" }}>
                                   • {p.appointmentCount || 0} visits
                                 </Text>
+                                {Boolean(p.firstConsultOnlyCompleted) && (
+                                  <View style={{ backgroundColor: "#ecfdf5", borderWidth: 1, borderColor: "#a7f3d0", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 }}>
+                                    <Text style={{ fontSize: 9.5, fontWeight: "800", color: "#047857" }}>
+                                      ✓ 1st Consultation Completed
+                                    </Text>
+                                  </View>
+                                )}
                               </View>
                             </View>
 

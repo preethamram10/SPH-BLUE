@@ -64,6 +64,9 @@ export function AppointmentPaymentWebModal({
     Boolean(appointment?.diagnosisNotes) ||
     Boolean(appointment?.consultationFee);
 
+  const isTelecallerPrePaid = Boolean(appointment?.telecallerConsultationPaid);
+  const telecallerConsultAmt = Number(appointment?.telecallerConsultationFee || appointment?.consultationFee || 0);
+
   const initialFee =
     typeof appointment?.consultationFee === "number" && appointment.consultationFee > 0
       ? appointment.consultationFee
@@ -176,7 +179,15 @@ export function AppointmentPaymentWebModal({
         setPackageInstallmentAmount(pkgPending > 0 ? pkgPending : 0);
       } else {
         setBillingMode("regular");
-        setPaymentType("consultation");
+        if (appointment.telecallerConsultationPaid) {
+          setPaymentType("consult_and_med");
+          setIncludeConsult(false);
+          setConsultationFee(0);
+          setIncludeMedicine(true);
+          setTargetAmount("");
+        } else {
+          setPaymentType("consultation");
+        }
       }
 
       setSelectedMethod(null);
@@ -314,7 +325,7 @@ export function AppointmentPaymentWebModal({
   const isMedicineAmountMatched = isPackageMode || !includeMedicine || totalMedicinesItemized === medicineFee;
 
   const subTotal =
-    (includeConsult ? consultationFee : 0) +
+    (isTelecallerPrePaid ? 0 : (includeConsult ? consultationFee : 0)) +
     (includeMedicine ? medicineFee : 0) +
     (includeDiet ? dietFee : 0);
 
@@ -493,7 +504,7 @@ export function AppointmentPaymentWebModal({
       const payload = {
         appointmentId: appointment.id,
         targetAmount: parseFloat(targetAmount) || 0,
-        consultationFee: isPackageMode ? 0 : (includeConsult ? consultationFee : 0),
+        consultationFee: isPackageMode ? 0 : isTelecallerPrePaid ? telecallerConsultAmt : (includeConsult ? consultationFee : 0),
         medicineFee: isPackageMode ? 0 : (includeMedicine ? medicineFee : 0),
         dietPlanFee: isPackageMode ? 0 : (includeDiet ? dietFee : 0),
         totalAmountDue,
@@ -759,30 +770,44 @@ export function AppointmentPaymentWebModal({
           {!isPackageMode && (
             <>
               {/* Consultation Fee Item */}
-          <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex items-center justify-between">
+          <div className={`rounded-xl border p-3 shadow-2xs flex items-center justify-between ${isTelecallerPrePaid ? "bg-emerald-50/70 border-emerald-200" : "bg-white border-slate-200"}`}>
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={() => setIncludeConsult(!includeConsult)}
-                className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
-                  includeConsult ? "bg-[#0284c7] border-[#0284c7] text-white" : "border-slate-300 bg-white"
+                disabled={isTelecallerPrePaid}
+                onClick={() => !isTelecallerPrePaid && setIncludeConsult(!includeConsult)}
+                className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
+                  isTelecallerPrePaid
+                    ? "bg-emerald-600 border-emerald-600 text-white cursor-not-allowed"
+                    : includeConsult
+                      ? "bg-[#0284c7] border-[#0284c7] text-white cursor-pointer"
+                      : "border-slate-300 bg-white cursor-pointer"
                 }`}
               >
-                {includeConsult && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                {(isTelecallerPrePaid || includeConsult) && <Check className="w-3.5 h-3.5 stroke-[3]" />}
               </button>
               <div>
-                <span className="font-extrabold text-slate-900 text-xs block">Consultation Fee</span>
-                <span className="text-[10px] text-slate-500">Doctor Requested Consultation Fee</span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-extrabold text-slate-900 text-xs block">Consultation Fee</span>
+                  {isTelecallerPrePaid && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black">
+                      Already Paid (₹{telecallerConsultAmt})
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] text-slate-500">
+                  {isTelecallerPrePaid ? "Paid via Telecaller • Disabled for double-charge" : "Doctor Requested Consultation Fee"}
+                </span>
               </div>
             </div>
             <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
               <span className="text-slate-500 font-bold">₹</span>
               <input
                 type="number"
-                disabled={!includeConsult}
+                disabled={isTelecallerPrePaid || !includeConsult}
                 placeholder="0"
-                value={consultationFee > 0 ? consultationFee : ""}
-                onChange={(e) => handleConsultationFeeChange(parseFloat(e.target.value) || 0)}
+                value={isTelecallerPrePaid ? telecallerConsultAmt : (consultationFee > 0 ? consultationFee : "")}
+                onChange={(e) => !isTelecallerPrePaid && handleConsultationFeeChange(parseFloat(e.target.value) || 0)}
                 className="w-16 font-black text-slate-900 text-right bg-transparent focus:outline-none disabled:text-slate-400"
               />
             </div>

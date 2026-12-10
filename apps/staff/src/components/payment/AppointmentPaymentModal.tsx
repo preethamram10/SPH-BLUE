@@ -133,6 +133,9 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
     Boolean(appointment?.activePackage) ||
     isPreConsultOnline;
 
+  const isTelecallerPrePaid = Boolean(appointment?.telecallerConsultationPaid);
+  const telecallerConsultAmt = Number(appointment?.telecallerConsultationFee || appointment?.consultationFee || 0);
+
   // Initial Target Amount from Doctor (no hardcoded default - blank if not entered)
   const initialDoctorFee =
     typeof appointment?.consultationFee === "number" && appointment.consultationFee > 0
@@ -776,14 +779,15 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       );
       setCurrentView(isPaid ? "invoice_receipt" : "collect_fee");
 
-      const docFee =
-        typeof appointment.consultationFee === "number" && appointment.consultationFee > 0
-          ? appointment.consultationFee
-          : 0;
+      const docFee = Number(appointment.consultationFee) > 0 ? Number(appointment.consultationFee) : 0;
       setTargetAmount(docFee > 0 ? String(docFee) : "");
-      setConsultationFee(docFee);
+      setConsultationFee(appointment.telecallerConsultationPaid ? 0 : docFee);
       const isZeroConsult = appointment.consultationFee === 0;
-      setIncludeConsult(isZeroConsult ? false : (docFee > 0 || !isPaid));
+      setIncludeConsult(appointment.telecallerConsultationPaid ? false : (isZeroConsult ? false : (docFee > 0 || !isPaid)));
+      if (appointment.telecallerConsultationPaid) {
+        setPaymentType("consult_and_med");
+        setIncludeMedicine(true);
+      }
 
       // Pre-populate medicines if available in appointment or prescriptionText
       let loadedMeds: MedicineItem[] = [];
@@ -929,9 +933,16 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
       if (!isPaid && appointment.id && mobilePaymentDraftCache.has(appointment.id)) {
         const d = mobilePaymentDraftCache.get(appointment.id);
-        if (d.targetAmount !== undefined) setTargetAmount(d.targetAmount);
-        if (d.consultationFee !== undefined) setConsultationFee(d.consultationFee);
-        if (d.includeConsult !== undefined) setIncludeConsult(d.includeConsult);
+        const draftTargetNum = Number(d.targetAmount) || 0;
+        if (d.targetAmount !== undefined && (draftTargetNum > 0 || docFee <= 0)) {
+          setTargetAmount(d.targetAmount);
+        }
+        if (d.consultationFee !== undefined && (Number(d.consultationFee) > 0 || docFee <= 0)) {
+          setConsultationFee(d.consultationFee);
+        }
+        if (d.includeConsult !== undefined && (draftTargetNum > 0 || docFee <= 0)) {
+          setIncludeConsult(d.includeConsult);
+        }
         if (d.includeMedicine !== undefined) setIncludeMedicine(d.includeMedicine);
         if (d.medicineFee !== undefined) setMedicineFee(d.medicineFee);
         if (Array.isArray(d.medicines)) setMedicines(d.medicines);
@@ -1192,14 +1203,13 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         setMedicines([{ ...(medicines[0] || { id: `med-${Date.now()}`, name: "", type: "Pills", timing: "M - N - N" }), amount: target }]);
       }
     } else if (type === "split") {
-      // Split 50/50 between Consultation and Medicine
-      setIncludeConsult(true);
+      // Prescribed Medicines Only
+      setIncludeConsult(false);
+      setConsultationFee(0);
       setIncludeMedicine(true);
-      const half = Math.round(target / 2);
-      setConsultationFee(half);
-      setMedicineFee(target - half);
+      setMedicineFee(target);
       if (medicines.length <= 1) {
-        setMedicines([{ ...(medicines[0] || { id: `med-${Date.now()}`, name: "", type: "Pills", timing: "M - N - N" }), amount: target - half }]);
+        setMedicines([{ ...(medicines[0] || { id: `med-${Date.now()}`, name: "", type: "Pills", timing: "M - N - N" }), amount: target }]);
       }
     }
   };
@@ -1215,11 +1225,10 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         setMedicines([{ ...(medicines[0] || { id: `med-${Date.now()}`, name: "", type: "Pills", timing: "M - N - N" }), amount: target }]);
       }
     } else if (paymentType === "split") {
-      const half = Math.round(target / 2);
-      setConsultationFee(half);
-      setMedicineFee(target - half);
+      setConsultationFee(0);
+      setMedicineFee(target);
       if (medicines.length <= 1) {
-        setMedicines([{ ...(medicines[0] || { id: `med-${Date.now()}`, name: "", type: "Pills", timing: "M - N - N" }), amount: target - half }]);
+        setMedicines([{ ...(medicines[0] || { id: `med-${Date.now()}`, name: "", type: "Pills", timing: "M - N - N" }), amount: target }]);
       }
     }
   };
@@ -1347,7 +1356,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
   const previousDueAmount = includePreviousDue ? Number(previousPendingBalance) || 0 : 0;
 
   // Total Due calculation with approved discount and previous due
-  const baseTotal = (includeConsult ? consultationFee : 0) + (includeMedicine ? medicineFee : 0) + (canChargeDiet && includeDiet ? dietFee : 0) + previousDueAmount;
+  const baseTotal = (isTelecallerPrePaid ? 0 : (includeConsult ? consultationFee : 0)) + (includeMedicine ? medicineFee : 0) + (canChargeDiet && includeDiet ? dietFee : 0) + previousDueAmount;
   const totalAmountDue = isPackageMode
     ? Math.max(0, parseFloat(packageInstallmentAmount) || 0)
     : Math.max(0, baseTotal - (discountStatus === "APPROVED" ? discountApprovedAmount : 0));
@@ -1457,7 +1466,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       const payload = {
         appointmentId: appointment.id,
         paymentType: isPackageMode ? "package" : paymentType,
-        consultationFee: isPackageMode ? 0 : (includeConsult ? consultationFee : 0),
+        consultationFee: isPackageMode ? 0 : isTelecallerPrePaid ? telecallerConsultAmt : (includeConsult ? consultationFee : 0),
         medicineFee: isPackageMode ? 0 : (includeMedicine ? medicineFee : 0),
         dietPlanFee: isPackageMode ? 0 : (canChargeDiet && includeDiet ? dietFee : 0),
         totalAmountDue,
@@ -1773,7 +1782,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       const payload = {
         appointmentId: appointment?.id,
         paymentType: isPackageMode ? "package" : paymentType,
-        consultationFee: isPackageMode ? 0 : (includeConsult ? consultationFee : 0),
+        consultationFee: isPackageMode ? 0 : isTelecallerPrePaid ? telecallerConsultAmt : (includeConsult ? consultationFee : 0),
         medicineFee: isPackageMode ? 0 : (includeMedicine ? medicineFee : 0),
         dietPlanFee: isPackageMode ? 0 : (canChargeDiet && includeDiet ? dietFee : 0),
         totalAmountDue,
@@ -2159,14 +2168,16 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
     } else if (effectiveType === "consult_and_med") {
       const combinedAmt = Number(completedInvoice?.consultationFee ?? completedInvoice?.totalPaid ?? consultationFee ?? displayTotal).toFixed(2);
       feeBreakdownText = `Consultation & Medicine: ₹${combinedAmt}\n`;
+      if (medsSummary) feeBreakdownText += medsSummary;
     } else if (effectiveType === "split") {
       if (Number(completedInvoice?.consultationFee ?? consultationFee) > 0) {
         feeBreakdownText += `Consultation Fee: ₹${Number(completedInvoice?.consultationFee ?? consultationFee).toFixed(2)}\n`;
       }
+      if (Number(completedInvoice?.medicineFee ?? medicineFee) > 0) {
+        feeBreakdownText += `Prescribed Medicines (${completedInvoice?.medicineDuration || medicineDuration || "1 Month"}): ₹${Number(completedInvoice?.medicineFee ?? medicineFee).toFixed(2)}\n`;
+      }
       if (medsSummary) {
         feeBreakdownText += medsSummary;
-      } else if (Number(completedInvoice?.medicineFee ?? medicineFee) > 0) {
-        feeBreakdownText += `Medicine Fee: ₹${Number(completedInvoice?.medicineFee ?? medicineFee).toFixed(2)}\n`;
       }
     } else {
       if (Number(completedInvoice?.consultationFee ?? consultationFee) > 0) {
@@ -2654,23 +2665,42 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                             {!(isPackageMode || completedInvoice?.hasPackage || completedInvoice?.paymentType === "package") && (() => {
                               const effectiveType = completedInvoice?.paymentType || paymentType;
 
-                              // 1. COMBINED: Consultation & Medicine
+                              // 1. COMBINED: Consultation & Medicine (with medicine list below if entered)
                               if (effectiveType === "consult_and_med") {
                                 const combinedAmount = Number(completedInvoice?.consultationFee ?? displayTotal);
+                                const invoiceMeds = completedInvoice?.medicines || completedInvoice?.medicinesList || appointment?.medicines || appointment?.medicinesList || [];
+                                const validMeds = Array.isArray(invoiceMeds)
+                                  ? invoiceMeds.filter((m: any) => m && ((m.name && m.name.trim().length > 0) || m.type || m.timing))
+                                  : [];
                                 return (
-                                  <View style={styles.breakdownRow}>
-                                    <View style={{ flex: 1 }}>
-                                      <Text style={styles.breakdownRowDesc}>Consultation &amp; Medicine</Text>
-                                      <Text style={{ fontSize: 9.5, color: "#64748b" }}>Combined Consultation &amp; Prescribed Medicines</Text>
+                                  <>
+                                    <View style={styles.breakdownRow}>
+                                      <View style={{ flex: 1 }}>
+                                        <Text style={styles.breakdownRowDesc}>Consultation &amp; Medicine</Text>
+                                        <Text style={{ fontSize: 9.5, color: "#64748b" }}>
+                                          Combined Consultation &amp; Prescribed Medicines ({completedInvoice?.medicineDuration || medicineDuration || "1 Month"})
+                                        </Text>
+                                      </View>
+                                      <Text style={styles.breakdownRowAmount}>
+                                        ₹{combinedAmount.toFixed(2)}
+                                      </Text>
                                     </View>
-                                    <Text style={styles.breakdownRowAmount}>
-                                      ₹{combinedAmount.toFixed(2)}
-                                    </Text>
-                                  </View>
+                                    {validMeds.map((m: any, idx: number) => (
+                                      <View key={`cm-med-${idx}`} style={[styles.breakdownRow, { paddingLeft: 10 }]}>
+                                        <View style={{ flex: 1, paddingRight: 8 }}>
+                                          <Text style={[styles.breakdownRowDesc, { fontSize: 11 }]}>
+                                            • {m.name || (m.type?.toLowerCase() === "reserve" ? "Reserve Medicine" : "Prescribed Medicine")} {m.type ? `(${m.type})` : ""}
+                                          </Text>
+                                          {m.timing ? <Text style={{ fontSize: 9, color: "#64748b", marginTop: 1 }}>Timing: {m.timing}</Text> : null}
+                                        </View>
+                                        <Text style={[styles.breakdownRowAmount, { fontSize: 10.5, color: "#64748b" }]}>Included</Text>
+                                      </View>
+                                    ))}
+                                  </>
                                 );
                               }
 
-                              // 2. SPLIT: Separate Consultation Fee and Medicine items / Medicine Fee
+                              // 2. PRESCRIBED MEDICINES: Show Medicine Fee and medicines list below
                               if (effectiveType === "split") {
                                 const invoiceMeds = completedInvoice?.medicines || completedInvoice?.medicinesList || appointment?.medicines || appointment?.medicinesList || [];
                                 const validMeds = Array.isArray(invoiceMeds)
@@ -2687,28 +2717,29 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                         </Text>
                                       </View>
                                     )}
-                                    {validMeds.length > 0 ? (
-                                      validMeds.map((m: any, idx: number) => (
-                                        <View key={idx} style={styles.breakdownRow}>
-                                          <View style={{ flex: 1, paddingRight: 8 }}>
-                                            <Text style={styles.breakdownRowDesc}>
-                                              {m.name || (m.type?.toLowerCase() === "reserve" ? "Reserve Medicine" : "Prescribed Medicine")} {m.type ? `(${m.type})` : ""}
-                                            </Text>
-                                            {m.timing ? <Text style={{ fontSize: 9.5, color: "#64748b", marginTop: 1 }}>Timing: {m.timing}</Text> : null}
-                                          </View>
-                                          <Text style={styles.breakdownRowAmount}>₹{Number(m.amount || 0).toFixed(2)}</Text>
-                                        </View>
-                                      ))
-                                    ) : Number(completedInvoice?.medicineFee ?? medicineFee) > 0 ? (
+                                    {Number(completedInvoice?.medicineFee ?? medicineFee) > 0 && (
                                       <View style={styles.breakdownRow}>
                                         <Text style={styles.breakdownRowDesc}>
-                                          Medicine Fee ({completedInvoice?.medicineDuration || medicineDuration || "1 Month"})
+                                          Prescribed Medicines ({completedInvoice?.medicineDuration || medicineDuration || "1 Month"})
                                         </Text>
                                         <Text style={styles.breakdownRowAmount}>
                                           ₹{Number(completedInvoice?.medicineFee ?? medicineFee).toFixed(2)}
                                         </Text>
                                       </View>
-                                    ) : null}
+                                    )}
+                                    {validMeds.map((m: any, idx: number) => (
+                                      <View key={idx} style={[styles.breakdownRow, { paddingLeft: 10 }]}>
+                                        <View style={{ flex: 1, paddingRight: 8 }}>
+                                          <Text style={[styles.breakdownRowDesc, { fontSize: 11 }]}>
+                                            • {m.name || (m.type?.toLowerCase() === "reserve" ? "Reserve Medicine" : "Prescribed Medicine")} {m.type ? `(${m.type})` : ""}
+                                          </Text>
+                                          {m.timing ? <Text style={{ fontSize: 9, color: "#64748b", marginTop: 1 }}>Timing: {m.timing}</Text> : null}
+                                        </View>
+                                        <Text style={styles.breakdownRowAmount}>
+                                          {Number(m.amount || 0) > 0 ? `₹${Number(m.amount).toFixed(2)}` : "Included"}
+                                        </Text>
+                                      </View>
+                                    ))}
                                   </>
                                 );
                               }
@@ -3539,13 +3570,13 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                             ? [
                               { id: "consultation", label: "Consultation" },
                               { id: "consult_and_med", label: "Consultation & Medicine" },
-                              { id: "split", label: "Split" },
+                              { id: "split", label: "Prescribed Medicines" },
                               { id: "package", label: "Package" },
                             ]
                             : [
                               { id: "consultation", label: "Consultation" },
                               { id: "consult_and_med", label: "Consultation & Medicine" },
-                              { id: "split", label: "Split" },
+                              { id: "split", label: "Prescribed Medicines" },
                             ]
                           ) as Array<{ id: "consultation" | "consult_and_med" | "split" | "package"; label: string }>
                         ).map((t) => {
@@ -3666,22 +3697,28 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                             <View style={styles.feeCardHeaderRow}>
                               <TouchableOpacity
                                 style={styles.feeCardCheckboxTouch}
-                                onPress={handleToggleConsult}
-                                activeOpacity={0.7}
+                                onPress={() => !isTelecallerPrePaid && handleToggleConsult()}
+                                activeOpacity={isTelecallerPrePaid ? 1 : 0.7}
                               >
                                 <Ionicons
-                                  name={includeConsult ? "checkmark-circle" : "ellipse-outline"}
+                                  name={(isTelecallerPrePaid || includeConsult) ? "checkmark-circle" : "ellipse-outline"}
                                   size={22}
-                                  color={includeConsult ? "#0284c7" : "#cbd5e1"}
+                                  color={isTelecallerPrePaid ? "#16a34a" : (includeConsult ? "#0284c7" : "#cbd5e1")}
                                 />
                                 <View style={styles.feeCardTextCol}>
                                   <Text style={styles.feeCardTitle}>
-                                    {paymentType === "consult_and_med" ? "Consultation & Medicine Fee" : "Consultation Fee"}
+                                    {isTelecallerPrePaid
+                                      ? `Consultation Fee • Already Paid (₹${telecallerConsultAmt})`
+                                      : paymentType === "consult_and_med"
+                                        ? "Consultation & Medicine Fee"
+                                        : "Consultation Fee"}
                                   </Text>
                                   <Text style={styles.feeCardSub}>
-                                    {paymentType === "consult_and_med"
-                                      ? "Combined Doctor Consultation & Prescribed Remedies Fee"
-                                      : "Doctor Requested Consultation Fee"}
+                                    {isTelecallerPrePaid
+                                      ? "Paid via Telecaller • Disabled (Enter Medicine Fee below)"
+                                      : paymentType === "consult_and_med"
+                                        ? "Combined Doctor Consultation & Prescribed Remedies Fee"
+                                        : "Doctor Requested Consultation Fee"}
                                   </Text>
                                 </View>
                               </TouchableOpacity>
@@ -3691,14 +3728,20 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                 <TextInput
                                   style={[
                                     styles.amountInputText,
-                                    (paymentType === "consultation" || paymentType === "consult_and_med") && { color: "#64748b" },
+                                    (isTelecallerPrePaid || paymentType === "consultation" || paymentType === "consult_and_med") && { color: "#64748b" },
                                   ]}
                                   keyboardType="numeric"
-                                  editable={includeConsult && paymentType === "split"}
+                                  editable={!isTelecallerPrePaid && includeConsult && paymentType === "split"}
                                   placeholder="0"
                                   placeholderTextColor="#94a3b8"
-                                  value={consultationFee > 0 ? String(consultationFee) : (paymentType === "consultation" || paymentType === "consult_and_med" ? (targetAmount || "0") : "")}
-                                  onChangeText={handleConsultFeeChange}
+                                  value={
+                                    isTelecallerPrePaid
+                                      ? String(telecallerConsultAmt)
+                                      : consultationFee > 0
+                                        ? String(consultationFee)
+                                        : (paymentType === "consultation" || paymentType === "consult_and_med" ? (targetAmount || "0") : "")
+                                  }
+                                  onChangeText={(txt) => !isTelecallerPrePaid && handleConsultFeeChange(txt)}
                                 />
                               </View>
                             </View>

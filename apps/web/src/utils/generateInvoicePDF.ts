@@ -265,28 +265,48 @@ export function buildInvoicePDFBlob(inv: InvoiceReceiptPDFData): Blob {
       sub: inv.packageName || "Treatment Care Package",
       amt: Number(inv.packageInstallmentPaid ?? totalPaidNum),
     });
+  } else if ((inv as any).paymentType === "consult_and_med") {
+    items.push({
+      desc: "Consultation & Medicine",
+      sub: `Combined Consultation & Prescribed Medicines (${inv.medicineDuration || "1 Month"})`,
+      amt: Number(inv.consultationFee || inv.totalAmountDue || totalPaidNum),
+    });
+    const rawMeds = inv.medicines || inv.medicinesList || [];
+    const validMeds = Array.isArray(rawMeds)
+      ? rawMeds.filter((m: any) => m && ((m.name && m.name.trim().length > 0) || m.type || m.timing))
+      : [];
+    validMeds.forEach((m: any) => {
+      items.push({
+        desc: `• ${m.name || (m.type === "Reserve" ? "Reserve Medicine" : "Prescribed Medicine")}`,
+        sub: `${m.type || "Pills"}${m.timing ? ` - ${m.timing}` : ""}`,
+        amt: Number(m.amount || 0),
+      });
+    });
+  } else if ((inv as any).paymentType === "consultation") {
+    if (Number(inv.consultationFee) > 0) {
+      items.push({ desc: "Consultation Fee", amt: Number(inv.consultationFee) });
+    }
   } else {
     if (Number(inv.consultationFee) > 0) {
       items.push({ desc: "Consultation Fee", amt: Number(inv.consultationFee) });
+    }
+    if (Number(inv.medicineFee) > 0) {
+      items.push({
+        desc: `Prescribed Medicines (${inv.medicineDuration || "1 Month"})`,
+        amt: Number(inv.medicineFee),
+      });
     }
     const rawMeds = inv.medicines || inv.medicinesList || [];
     const validMeds = Array.isArray(rawMeds)
       ? rawMeds.filter((m: any) => m && ((m.name && m.name.trim().length > 0) || Number(m.amount) > 0))
       : [];
-    if (validMeds.length > 0) {
-      validMeds.forEach((m: any) => {
-        items.push({
-          desc: m.name || (m.type === "Reserve" ? "Reserve Medicine" : "Prescribed Medicine"),
-          sub: `${m.type || "Pills"}${m.timing ? ` - ${m.timing}` : ""}`,
-          amt: Number(m.amount || 0),
-        });
-      });
-    } else if (Number(inv.medicineFee) > 0) {
+    validMeds.forEach((m: any) => {
       items.push({
-        desc: `Medicine Fee (${inv.medicineDuration || "1 Month"})`,
-        amt: Number(inv.medicineFee),
+        desc: `• ${m.name || (m.type === "Reserve" ? "Reserve Medicine" : "Prescribed Medicine")}`,
+        sub: `${m.type || "Pills"}${m.timing ? ` - ${m.timing}` : ""}`,
+        amt: Number(m.amount || 0),
       });
-    }
+    });
   }
 
   if (Number(inv.dietFee || inv.dietPlanFee) > 0) {

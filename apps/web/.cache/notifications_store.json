@@ -1,0 +1,952 @@
+[
+  {
+    "id": "NTF-1796840968287-si19e",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796813763726_bjtv"
+    },
+    "createdAt": "2026-12-09T18:29:28.288Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796840968283-fcyo7",
+    "title": "Fee Collected ✓",
+    "body": "Explain paid ₹1 via Cash (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796813763726_bjtv"
+    },
+    "createdAt": "2026-12-09T18:29:28.283Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796840834914-vljvs",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 10-12-2026 at 12:45 PM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "2323232323"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796840834878_r938"
+    },
+    "createdAt": "2026-12-09T18:27:14.914Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796840834911-wif9o",
+    "title": "New Appointment Booked",
+    "body": "NAme • 10-12-2026 12:45 PM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [
+      "1794382480815",
+      "1794382480815"
+    ],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796840834878_r938",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T18:27:14.911Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796815048598-t1sy3",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹2 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "1212121212"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796814885153_ps64"
+    },
+    "createdAt": "2026-12-09T11:17:28.598Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796815048592-skczb",
+    "title": "Fee Collected ✓",
+    "body": "test 45 paid ₹2 via Cash (Nallagandla Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796814885153_ps64"
+    },
+    "createdAt": "2026-12-09T11:17:28.592Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814975860-t4jn0",
+    "title": "Follow-Up Scheduled ✓",
+    "body": "Your next follow-up is scheduled for 08-01-2027.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "1212121212"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_FOLLOW_UP_UPDATED",
+      "appointmentId": "apt_1796814885153_ps64"
+    },
+    "createdAt": "2026-12-09T11:16:15.860Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814885174-eclu6",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 10-12-2026 at 11:45 AM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "1212121212"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796814885153_ps64"
+    },
+    "createdAt": "2026-12-09T11:14:45.174Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814885171-1mtql",
+    "title": "New Appointment Booked",
+    "body": "test 45 • 10-12-2026 11:45 AM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796814885153_ps64",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T11:14:45.171Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814817053-p0nkl",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "1212121212"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796814667999_hio2"
+    },
+    "createdAt": "2026-12-09T11:13:37.053Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814817046-cnzok",
+    "title": "Fee Collected ✓",
+    "body": "test 45 paid ₹1 via Cash (Nallagandla Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796814667999_hio2"
+    },
+    "createdAt": "2026-12-09T11:13:37.046Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814668015-8dyn1",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 09-12-2026 at 06:30 PM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "1212121212"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796814667999_hio2"
+    },
+    "createdAt": "2026-12-09T11:11:08.015Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814668007-cy9fl",
+    "title": "New Appointment Booked",
+    "body": "test 45 • 09-12-2026 06:30 PM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [
+      "1794382480815",
+      "1794382480815"
+    ],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796814667999_hio2",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T11:11:08.007Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814511037-hrpxf",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹3 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "9876543210"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796814228965_2zy6"
+    },
+    "createdAt": "2026-12-09T11:08:31.037Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814511029-31yg5",
+    "title": "Fee Collected ✓",
+    "body": "HElo paid ₹3 via Cash (Nallagandla Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796814228965_2zy6"
+    },
+    "createdAt": "2026-12-09T11:08:31.031Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814471187-5q90r",
+    "title": "Follow-Up Scheduled ✓",
+    "body": "Your next follow-up is scheduled for 08-01-2027.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "9876543210"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_FOLLOW_UP_UPDATED",
+      "appointmentId": "apt_1796814228965_2zy6"
+    },
+    "createdAt": "2026-12-09T11:07:51.187Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814228979-4099d",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 09-12-2026 at 05:00 PM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "9876543210"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796814228965_2zy6"
+    },
+    "createdAt": "2026-12-09T11:03:48.980Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814228976-fs722",
+    "title": "New Appointment Booked",
+    "body": "HElo • 09-12-2026 05:00 PM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [
+      "1794382480815",
+      "1794382480815"
+    ],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796814228965_2zy6",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T11:03:48.976Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814080161-zroc8",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796813887648_zuud"
+    },
+    "createdAt": "2026-12-09T11:01:20.161Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814080134-gplq7",
+    "title": "Fee Collected ✓",
+    "body": "Explain paid ₹1 via ONLINE_UPI (Nallagandla Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796813887648_zuud"
+    },
+    "createdAt": "2026-12-09T11:01:20.134Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814076919-pm9bl",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796813887648_zuud"
+    },
+    "createdAt": "2026-12-09T11:01:16.930Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814076908-k1qnr",
+    "title": "Fee Collected ✓",
+    "body": "Explain paid ₹1 via ONLINE_UPI (Nallagandla Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796813887648_zuud"
+    },
+    "createdAt": "2026-12-09T11:01:16.908Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796814074311-g4pzd",
+    "title": "Fee Collected ✓",
+    "body": "Explain paid ₹1 via UPI / QR Code (Nallagandla Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796813887648_zuud"
+    },
+    "createdAt": "2026-12-09T11:01:14.311Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813887667-kivee",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 10-12-2026 at 11:45 AM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796813887648_zuud"
+    },
+    "createdAt": "2026-12-09T10:58:07.667Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813887666-1r017",
+    "title": "New Appointment Booked",
+    "body": "Explain • 10-12-2026 11:45 AM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796813887648_zuud",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T10:58:07.666Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813836581-es94m",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 09-12-2026 at 04:45 PM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796813836514_3dbp"
+    },
+    "createdAt": "2026-12-09T10:57:16.581Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813836575-2bqrt",
+    "title": "New Appointment Booked",
+    "body": "Explain • 09-12-2026 04:45 PM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796813836514_3dbp",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T10:57:16.575Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813763756-fzfhc",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 10-12-2026 at 12:45 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796813763726_bjtv"
+    },
+    "createdAt": "2026-12-09T10:56:03.756Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813763752-n68dw",
+    "title": "New Appointment Booked",
+    "body": "Explain • 10-12-2026 12:45 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796813763726_bjtv",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-09T10:56:03.752Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813467672-j9o56",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796808141934_q2rq"
+    },
+    "createdAt": "2026-12-09T10:51:07.672Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813467663-ja3rb",
+    "title": "Fee Collected ✓",
+    "body": "Explain paid ₹1 via Razorpay (Telecaller) (Nallagandla Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796808141934_q2rq"
+    },
+    "createdAt": "2026-12-09T10:51:07.663Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796813410058-o9p3o",
+    "title": "Follow-Up Scheduled ✓",
+    "body": "Your next follow-up is scheduled for 08-01-2027.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_FOLLOW_UP_UPDATED",
+      "appointmentId": "apt_1796808141934_q2rq"
+    },
+    "createdAt": "2026-12-09T10:50:10.058Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796811691955-oc09c",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 09-12-2026 at 05:15 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "9638527412"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796811691944_a2m3"
+    },
+    "createdAt": "2026-12-09T10:21:31.955Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796811691954-odkh8",
+    "title": "New Appointment Booked",
+    "body": "Things • 09-12-2026 05:15 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796811691944_a2m3",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-09T10:21:31.954Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796811646930-doohk",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "9638527412"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796811609625_f3bs"
+    },
+    "createdAt": "2026-12-09T10:20:46.930Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796811646928-bcxgu",
+    "title": "Fee Collected ✓",
+    "body": "Things paid ₹1 via CASH (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796811609625_f3bs"
+    },
+    "createdAt": "2026-12-09T10:20:46.928Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796811609636-il3iy",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 09-12-2026 at 05:00 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "9638527412"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796811609625_f3bs"
+    },
+    "createdAt": "2026-12-09T10:20:09.636Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796811609635-jtilj",
+    "title": "New Appointment Booked",
+    "body": "Things • 09-12-2026 05:00 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796811609625_f3bs",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-09T10:20:09.635Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796808141944-vp31s",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 09-12-2026 at 04:45 PM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796808141934_q2rq"
+    },
+    "createdAt": "2026-12-09T09:22:21.944Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796808141943-hgsf4",
+    "title": "New Appointment Booked",
+    "body": "Explain • 09-12-2026 04:45 PM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [
+      "1794382480815",
+      "1794382480815"
+    ],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796808141934_q2rq",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T09:22:21.943Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796807361586-fjllm",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "7842836959"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796807121360_h4q6"
+    },
+    "createdAt": "2026-12-09T09:09:21.586Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796807361581-devjs",
+    "title": "Fee Collected ✓",
+    "body": "Tell paid ₹1 via Razorpay (Telecaller) (Nallagandla Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796807121360_h4q6"
+    },
+    "createdAt": "2026-12-09T09:09:21.581Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796807121372-horpw",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 09-12-2026 at 02:45 PM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "7842836959"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796807121360_h4q6"
+    },
+    "createdAt": "2026-12-09T09:05:21.372Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796807121370-3hgud",
+    "title": "New Appointment Booked",
+    "body": "Tell • 09-12-2026 02:45 PM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [
+      "1794382480815",
+      "1794382480815"
+    ],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796807121360_h4q6",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T09:05:21.370Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796799118128-xaseh",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 09-12-2026 at 12:45 PM (Nallagandla Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "7840836959"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796799118116_qq41"
+    },
+    "createdAt": "2026-12-09T06:51:58.128Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796799118127-vylg5",
+    "title": "New Appointment Booked",
+    "body": "Salman • 09-12-2026 12:45 PM (Nallagandla Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Nallagandla Branch",
+    "userIds": [
+      "1794382480815",
+      "1794382480815"
+    ],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796799118116_qq41",
+      "branch": "Nallagandla Branch"
+    },
+    "createdAt": "2026-12-09T06:51:58.127Z",
+    "readBy": []
+  }
+]

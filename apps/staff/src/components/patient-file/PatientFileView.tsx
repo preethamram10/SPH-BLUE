@@ -270,6 +270,8 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
             paymentMethod: pf.paymentMethod || "",
             paymentMode: pf.paymentMode || "",
             paidAt: pf.paidAt || "",
+            telecallerConsultationPaid: Boolean(pf.telecallerConsultationPaid),
+            telecallerConsultationFee: pf.telecallerConsultationFee || 0,
           });
 
           // Also check live pending balance by phone
@@ -1492,18 +1494,15 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                       <TouchableOpacity onPress={() => setIsCalendarModalOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                         <Ionicons name="calendar" size={16} color="#0284c7" />
                       </TouchableOpacity>
-                      <TextInput
-                        style={styles.dateInputText}
-                        placeholder="DD-MM-YYYY"
-                        placeholderTextColor="#94a3b8"
-                        value={followUpDate}
-                        onChangeText={(val) => {
-                          setFollowUpDate(val);
-                          if (followUpInterval !== "Custom Date") {
-                            setFollowUpInterval("Custom Date");
-                          }
-                        }}
-                      />
+                      <View pointerEvents="none" style={{ flex: 1 }}>
+                        <TextInput
+                          style={styles.dateInputText}
+                          placeholder="DD-MM-YYYY"
+                          placeholderTextColor="#94a3b8"
+                          value={followUpDate}
+                          editable={false}
+                        />
+                      </View>
                       <TouchableOpacity onPress={() => setIsCalendarModalOpen(true)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                         <Ionicons name="calendar-outline" size={16} color="#0284c7" />
                       </TouchableOpacity>
@@ -1539,14 +1538,41 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                       <>
                         <Text style={styles.fieldLabel}>Amount (₹) (Optional - Can also be entered at Reception)</Text>
                         <TextInput
-                          style={styles.feeTextInput}
+                          style={[
+                            styles.feeTextInput,
+                            patientData?.telecallerConsultationPaid && { backgroundColor: "#f1f5f9", color: "#64748b" },
+                          ]}
                           placeholder="Enter amount (optional)..."
                           placeholderTextColor="#94a3b8"
                           keyboardType="numeric"
                           value={consultationFee}
                           onChangeText={setConsultationFee}
-                          editable={!isCompleted && !isFeeAlreadyCollected}
+                          editable={!isCompleted && !isFeeAlreadyCollected && !patientData?.telecallerConsultationPaid}
                         />
+                        {Boolean(patientData?.telecallerConsultationPaid) && (
+                          <View
+                            style={{
+                              marginTop: 6,
+                              marginBottom: 8,
+                              paddingHorizontal: 10,
+                              paddingVertical: 8,
+                              borderRadius: 8,
+                              backgroundColor: "#f0fdf4",
+                              borderWidth: 1,
+                              borderColor: "#bbf7d0",
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#166534" }}>
+                              ✓ Paid Consultation (via Telecaller)
+                            </Text>
+                            <Text style={{ fontSize: 12.5, fontWeight: "900", color: "#15803d" }}>
+                              ₹{patientData.telecallerConsultationFee || patientData.consultationFee || 0}
+                            </Text>
+                          </View>
+                        )}
                       </>
                     )}
 
