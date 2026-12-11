@@ -9,6 +9,7 @@ import {
   Pressable,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { confirmLogout } from "../services/auth";
 
 export type TelecallerMenuId =
   | "dashboard"
@@ -104,8 +105,10 @@ export const TelecallerSidebarModal: React.FC<TelecallerSidebarModalProps> = ({
             <TouchableOpacity
               style={styles.logoutBtn}
               onPress={() => {
-                onClose();
-                onLogout();
+                confirmLogout(() => {
+                  onClose();
+                  onLogout();
+                }, "Are you sure you want to sign out from the Telecaller desk?");
               }}
               activeOpacity={0.75}
             >

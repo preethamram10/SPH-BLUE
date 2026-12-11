@@ -1,8 +1,10 @@
 import * as SecureStore from "expo-secure-store";
+import { Alert } from "react-native";
 import { API_BASE_URL, FALLBACK_API_BASE_URL } from "../config/api";
 import { getBranchPhone } from "../utils/branchPhone";
 import { clearAllSessionData } from "./appSession";
 import { registerFcmPushToken, unregisterFcmPushToken } from "./notifications";
+import { showToast } from "../components/ToastHost";
 
 const TOKEN_KEY = "spiritualhomeo_staff_token";
 const ACTIVE_BRANCH_KEY = "spiritualhomeo_active_branch";
@@ -46,9 +48,31 @@ export async function getSessionId(): Promise<string | null> {
 }
 
 /**
+ * Prompt the user to confirm logout before clearing their session
+ */
+export function confirmLogout(
+  onConfirm: () => void | Promise<void>,
+  message = "Are you sure you want to log out?"
+): void {
+  Alert.alert("Confirm Logout", message, [
+    { text: "Cancel", style: "cancel" },
+    {
+      text: "Continue Logout",
+      style: "destructive",
+      onPress: () => {
+        void onConfirm();
+      },
+    },
+  ]);
+}
+
+/**
  * Wipe all authentication & session data on explicit user logout
  */
-export async function clearAllAuthData(): Promise<void> {
+export async function clearAllAuthData(silent = false): Promise<void> {
+  if (!silent) {
+    showToast("Logged out successfully ✓", "info");
+  }
   unregisterFcmPushToken().catch(() => {});
   try {
     const sessId = await SecureStore.getItemAsync(SESSION_ID_KEY);

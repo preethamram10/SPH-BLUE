@@ -23,6 +23,7 @@ export default function ReceptionLayout() {
       <Stack.Screen name="doctors-list/index" />
       <Stack.Screen name="patient-file/index" />
       <Stack.Screen name="shared-media/index" />
+      <Stack.Screen name="package-members/index" />
     </Stack>
   );
 }

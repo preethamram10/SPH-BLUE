@@ -7,6 +7,7 @@ import { queryClient } from "../config/queryClient";
 import { NetworkProvider } from "../context/NetworkContext";
 import { initSessionLifecycleTracker } from "../services/appSession";
 import { registerFcmPushToken } from "../services/notifications";
+import { ToastHost } from "../components/ToastHost";
 
 export default function RootLayout() {
   useEffect(() => {
@@ -28,6 +29,7 @@ export default function RootLayout() {
               gestureDirection: "horizontal",
             }}
           />
+          <ToastHost />
         </NetworkProvider>
       </QueryClientProvider>
     </SafeAreaProvider>

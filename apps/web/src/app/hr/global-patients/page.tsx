@@ -418,11 +418,11 @@ function GlobalPatientsContent() {
                           {/* Actions: History of Rx, Quick View */}
                           <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                             <div className="flex items-center justify-center gap-1.5">
-                              {/* History of Rx (Read-Only in Admin Context) */}
+                              {/* History of Rx (Read-Only in HR Context) */}
                               <Link
-                                href={`/admin/patient-history?regId=${encodeURIComponent(String(item.mrn || ""))}&name=${encodeURIComponent(String(item.name || ""))}&phone=${encodeURIComponent(String(item.phone || ""))}&branch=${encodeURIComponent(String(item.registeredBranch || ""))}&tab=prescriptions&readOnly=true`}
+                                href={`/hr/patient-history?regId=${encodeURIComponent(String(item.mrn || ""))}&name=${encodeURIComponent(String(item.name || ""))}&phone=${encodeURIComponent(String(item.phone || ""))}&branch=${encodeURIComponent(String(item.registeredBranch || ""))}&tab=prescriptions&readOnly=true`}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-md text-[11px] font-bold transition shadow-2xs"
-                                title="Open History of Rx (Admin View • Read-Only)"
+                                title="Open History of Rx (HR View • Read-Only)"
                               >
                                 <Activity className="w-3 h-3" />
                                 <span>History of Rx</span>
@@ -600,7 +600,7 @@ function GlobalPatientsContent() {
 
                 <div className="flex items-center gap-2">
                   <Link
-                    href={`/admin/patient-history?regId=${encodeURIComponent(String(selectedPatient.mrn || ""))}&phone=${encodeURIComponent(String(selectedPatient.phone || ""))}&name=${encodeURIComponent(String(selectedPatient.name || ""))}&branch=${encodeURIComponent(String(selectedPatient.registeredBranch || ""))}&tab=prescriptions&readOnly=true`}
+                    href={`/hr/patient-history?regId=${encodeURIComponent(String(selectedPatient.mrn || ""))}&phone=${encodeURIComponent(String(selectedPatient.phone || ""))}&name=${encodeURIComponent(String(selectedPatient.name || ""))}&branch=${encodeURIComponent(String(selectedPatient.registeredBranch || ""))}&tab=prescriptions&readOnly=true`}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 text-emerald-800 font-bold text-xs rounded-lg transition"
                   >
                     <Activity className="w-3.5 h-3.5 text-emerald-600" />

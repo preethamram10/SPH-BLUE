@@ -1074,10 +1074,8 @@ export default function ReceptionAppointmentsPage() {
     try {
       setIsSubmitting(true);
       const existingId = (foundProfile?.regId || manualRegId || "").trim().toUpperCase();
-      const isExisting = isRebackMode || Boolean(existingId);
-      const registrationId = isExisting && existingId
-        ? existingId
-        : await generateRegistrationId(branchName);
+      const isExisting = isRebackMode || Boolean(foundProfile?.regId);
+      const registrationId = existingId || (await generateRegistrationId(branchName));
 
       const payload = {
         registrationId,

@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!TEMP_TEST_OTP_ENABLED) {
+    if (!TEMP_TEST_OTP_ENABLED && !issued.isAdminGenerated) {
       const smsResult = await sendOtpSms(phone, issued.otp);
       if (!smsResult.ok) {
         console.warn("[OTP Send] SMS gateway response:", smsResult);
@@ -28,10 +28,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "4-digit OTP sent to your registered mobile number.",
+      message: issued.isAdminGenerated
+        ? "Admin-generated OTP is active for this number. Please enter the OTP shared by Admin."
+        : "4-digit OTP sent to your registered mobile number.",
       expiresInSeconds: issued.expiresInSeconds,
       attemptsUsed: issued.attemptsUsed,
       maxAttempts: issued.maxAttempts,
+      isAdminGenerated: Boolean(issued.isAdminGenerated),
     });
   } catch (err: any) {
     return NextResponse.json(

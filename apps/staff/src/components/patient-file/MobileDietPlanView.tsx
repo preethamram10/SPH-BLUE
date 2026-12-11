@@ -19,6 +19,7 @@ import {
   generate30DayDietPlan,
   generate30DayDietSchedule,
   parse30DayDietPlan,
+  updateDayMealInPlanText,
   DayDietPlan,
   PatientMetrics,
 } from "./dietPlanData";
@@ -424,19 +425,39 @@ export function MobileDietPlanView({
                     </View>
                     <View style={styles.mealRow}>
                       <Text style={styles.mealLabel}>🌅 Breakfast (08:30 AM):</Text>
-                      <Text style={styles.mealVal}>{d.breakfast}</Text>
+                      <TextInput
+                        style={[styles.mealVal, { borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: "#ffffff", marginTop: 4 }]}
+                        multiline
+                        value={d.breakfast}
+                        onChangeText={(val) => setPlanText((prev) => updateDayMealInPlanText(prev, d.day, "breakfast", val))}
+                      />
                     </View>
                     <View style={styles.mealRow}>
                       <Text style={styles.mealLabel}>☀️ Lunch (01:15 PM):</Text>
-                      <Text style={styles.mealVal}>{d.lunch}</Text>
+                      <TextInput
+                        style={[styles.mealVal, { borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: "#ffffff", marginTop: 4 }]}
+                        multiline
+                        value={d.lunch}
+                        onChangeText={(val) => setPlanText((prev) => updateDayMealInPlanText(prev, d.day, "lunch", val))}
+                      />
                     </View>
                     <View style={styles.mealRow}>
                       <Text style={styles.mealLabel}>🍵 Snacks (05:00 PM):</Text>
-                      <Text style={styles.mealVal}>{d.snacks}</Text>
+                      <TextInput
+                        style={[styles.mealVal, { borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: "#ffffff", marginTop: 4 }]}
+                        multiline
+                        value={d.snacks}
+                        onChangeText={(val) => setPlanText((prev) => updateDayMealInPlanText(prev, d.day, "snacks", val))}
+                      />
                     </View>
                     <View style={[styles.mealRow, { borderBottomWidth: 0 }]}>
                       <Text style={styles.mealLabel}>🌙 Dinner (07:45 PM):</Text>
-                      <Text style={styles.mealVal}>{d.dinner}</Text>
+                      <TextInput
+                        style={[styles.mealVal, { borderWidth: 1, borderColor: "#e2e8f0", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, backgroundColor: "#ffffff", marginTop: 4 }]}
+                        multiline
+                        value={d.dinner}
+                        onChangeText={(val) => setPlanText((prev) => updateDayMealInPlanText(prev, d.day, "dinner", val))}
+                      />
                     </View>
                   </View>
                 ))}

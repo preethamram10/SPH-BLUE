@@ -74,6 +74,7 @@ export async function POST(req: NextRequest) {
       Boolean(hasPackage) ||
       Boolean(isRegularBilling) ||
       Boolean(appt.isSentToReception) ||
+      Boolean(appt.prescriptionText && String(appt.prescriptionText).trim()) ||
       Boolean(appt.diagnosisNotes) ||
       (Array.isArray(medicinesList) && medicinesList.length > 0) ||
       (Array.isArray(medicines) && medicines.length > 0);
@@ -127,7 +128,13 @@ export async function POST(req: NextRequest) {
         totalAmountDue: typeof totalAmountDue === "number" ? totalAmountDue : parseFloat(totalAmountDue) || 0,
         medicinesList: effectiveMedicines,
         medicines: effectiveMedicines,
-        medicineDuration: effectiveMedicines.length > 0 || (Number(medicineFee) || 0) > 0 ? (medicineDuration || "1 Month") : undefined,
+        medicineDuration:
+          paymentType === "consult_and_med" ||
+          paymentType === "split" ||
+          effectiveMedicines.length > 0 ||
+          (Number(medicineFee) || 0) > 0
+            ? (medicineDuration || "1 Month")
+            : undefined,
       });
 
       if (!pendingAppt) {
@@ -170,7 +177,13 @@ export async function POST(req: NextRequest) {
       paymentMode: finalMethod,
       medicinesList: effectiveMedicines,
       medicines: effectiveMedicines,
-      medicineDuration: effectiveMedicines.length > 0 || rawMedFee > 0 ? (medicineDuration || "1 Month") : undefined,
+      medicineDuration:
+        paymentType === "consult_and_med" ||
+        paymentType === "split" ||
+        effectiveMedicines.length > 0 ||
+        rawMedFee > 0
+          ? (medicineDuration || "1 Month")
+          : undefined,
       discount: effectiveDiscount,
       discountApproved: effectiveDiscount,
       discountReason: discountReason || discountNotes || "",

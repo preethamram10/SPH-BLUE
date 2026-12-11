@@ -12,6 +12,7 @@ import {
   Stethoscope,
   Calendar,
 } from "lucide-react";
+import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
 interface DoctorSidebarProps {
   activePage: "dashboard" | "packages" | "patient-list" | "total-revenue" | "fee-requests" | string;
@@ -21,6 +22,7 @@ export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
   const router = useRouter();
   const [doctorName, setDoctorName] = useState("Dr. Prashant K Vaidya");
   const [isHeadDoctor, setIsHeadDoctor] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   useEffect(() => {
     const rawDoc = localStorage.getItem("doctor_name") || doctorName;
@@ -70,6 +72,11 @@ export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
   }, []);
 
   const handleLogout = () => {
+    setShowLogoutConfirm(true);
+  };
+
+  const confirmLogout = () => {
+    setShowLogoutConfirm(false);
     localStorage.removeItem("user_role");
     localStorage.removeItem("auth_token");
     localStorage.removeItem("doctor_name");
@@ -160,6 +167,11 @@ export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
           </button>
         </nav>
       </div>
+      <LogoutConfirmModal
+        isOpen={showLogoutConfirm}
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
     </aside>
   );
 }

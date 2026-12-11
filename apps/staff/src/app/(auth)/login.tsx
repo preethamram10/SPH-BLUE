@@ -31,6 +31,7 @@ import {
   saveSessionId,
 } from "../../services/auth";
 import { API_BASE_URL, FALLBACK_API_BASE_URL } from "../../config/api";
+import { showToast } from "../../components/ToastHost";
 
 type TabType = "doctor_reception" | "admin_hr" | "staff" | "telecaller";
 
@@ -244,6 +245,7 @@ export default function StaffLoginScreen() {
       }
 
       await saveAuthToken(`token_${activeTab}_${mobileNumber}`);
+      showToast("Logged in successfully ✓", "success");
       const returnedRole = (validatedData?.role || "").toUpperCase();
 
       if (activeTab === "doctor_reception") {
@@ -376,6 +378,7 @@ export default function StaffLoginScreen() {
 
       const role = String(data.user?.role || "").toUpperCase();
       if (data.token) await saveAuthToken(data.token);
+      showToast("Logged in successfully ✓", "success");
       if (data.sessionId) await saveSessionId(data.sessionId);
 
       if (role === "ADMIN") {

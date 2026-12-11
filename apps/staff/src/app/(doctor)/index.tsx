@@ -349,7 +349,7 @@ export default function DoctorDashboard() {
     Alert.alert("Sign Out", "Are you sure you want to log out of Doctor Portal?", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Log Out",
+        text: "Continue Logout",
         style: "destructive",
         onPress: async () => {
           await clearAllAuthData();

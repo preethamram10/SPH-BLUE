@@ -15,7 +15,7 @@ import {
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { removeAuthToken } from "../../services/auth";
+import { removeAuthToken, confirmLogout } from "../../services/auth";
 import { API_BASE_URL } from "../../config/api";
 import { HRBottomNav } from "../../components/hr/HRBottomNav";
 import { NotificationBellButton } from "../../components/NotificationBellButton";
@@ -115,10 +115,12 @@ export default function HRDashboard() {
     router.push(route as any);
   };
 
-  const handleLogout = async () => {
-    closeDrawer();
-    await removeAuthToken();
-    router.replace("/(auth)/login");
+  const handleLogout = () => {
+    confirmLogout(async () => {
+      closeDrawer();
+      await removeAuthToken();
+      router.replace("/(auth)/login");
+    }, "Are you sure you want to log out of HR Portal?");
   };
 
   return (

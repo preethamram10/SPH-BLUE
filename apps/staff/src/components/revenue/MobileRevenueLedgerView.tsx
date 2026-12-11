@@ -56,7 +56,7 @@ export interface TransactionRecord {
   packageFee: number;
   dietFee?: number;
   totalAmount: number;
-  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free";
+  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free" | "acute";
   displayPaymentMethod?: string;
   splitDetails?: { cash?: number; upi?: number; card?: number; counterUpi?: number };
   consultationMode?: "In-Clinic" | "Online" | string;
@@ -381,6 +381,8 @@ export function MobileRevenueLedgerView({
           if (tx.paymentMethod !== "split" && !disp.includes("split")) return false;
         } else if (selectedMethod === "free") {
           if (tx.paymentMethod !== "free" && !disp.includes("free")) return false;
+        } else if (selectedMethod === "acute") {
+          if (tx.paymentMethod !== "acute" && !disp.includes("acute")) return false;
         }
       }
 
@@ -394,6 +396,9 @@ export function MobileRevenueLedgerView({
         } else if (selectedSplitType === "Consultation & Medicine") {
           const isConsultMed = pType === "consult_and_med" || pType === "split" || sLower.includes("medicine");
           if (!isConsultMed) return false;
+        } else if (selectedSplitType === "Acute") {
+          const isAcute = pType === "acute" || sLower === "acute";
+          if (!isAcute) return false;
         } else if (selectedSplitType === "Package") {
           const isPkg = pType === "package" || sLower.includes("package") || (tx.packageFee && tx.packageFee > 0);
           if (!isPkg) return false;
@@ -481,6 +486,7 @@ export function MobileRevenueLedgerView({
 
     let splitConsultation = 0;
     let splitConsultationMed = 0;
+    let splitAcute = 0;
     let splitCarePackage = 0;
     let splitDietPlan = 0;
 
@@ -511,6 +517,8 @@ export function MobileRevenueLedgerView({
         onlineUpiTotal += Number(tx.splitDetails.upi) || 0;
         counterUpiTotal += Number(tx.splitDetails.counterUpi) || 0;
         cardTotal += Number(tx.splitDetails.card) || 0;
+      } else if (tx.paymentMethod === "acute" || disp.includes("acute")) {
+        // Tracked in splitAcute
       } else {
         counterUpiTotal += amt;
       }
@@ -520,6 +528,8 @@ export function MobileRevenueLedgerView({
 
       if (pType === "package" || sLower.includes("package") || (tx.packageFee && tx.packageFee > 0)) {
         splitCarePackage += amt;
+      } else if (pType === "acute" || sLower === "acute") {
+        splitAcute += amt;
       } else if (pType === "consult_and_med" || (sLower.includes("medicine") && pType !== "split")) {
         // Opted Consultation & Medicine combined
         splitConsultationMed += amt;
@@ -556,6 +566,7 @@ export function MobileRevenueLedgerView({
       onlineCount,
       splitConsultation,
       splitConsultationMed,
+      splitAcute,
       splitCarePackage,
       splitDietPlan,
       count: filteredTransactions.length,
@@ -932,6 +943,7 @@ export function MobileRevenueLedgerView({
                     { id: "card", label: "Card" },
                     { id: "split", label: "Split" },
                     { id: "free", label: "Free (₹0)" },
+                    { id: "acute", label: "Acute" },
                   ].map((m) => {
                     const isSel = selectedMethod === m.id;
                     return (
@@ -960,6 +972,7 @@ export function MobileRevenueLedgerView({
                     { id: "all", label: "All Categories" },
                     { id: "Consultation", label: "Consultation" },
                     { id: "Consultation & Medicine", label: "Consult + Med" },
+                    { id: "Acute", label: "Acute" },
                     { id: "Package", label: "Care Package" },
                     { id: "Diet Plan", label: "Diet Plan" },
                   ].map((s) => {

@@ -141,7 +141,7 @@ export const DoctorDrawerSidebar: React.FC<DoctorDrawerSidebarProps> = ({
     Alert.alert("Sign Out", "Are you sure you want to log out of Doctor Portal?", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Log Out",
+        text: "Continue Logout",
         style: "destructive",
         onPress: async () => {
           onClose();

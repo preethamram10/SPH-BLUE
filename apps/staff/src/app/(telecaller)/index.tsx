@@ -19,6 +19,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { removeAuthToken, clearAllAuthData, getAssignedBranch, getActiveStaff, authFetch } from "../../services/auth";
 import { API_BASE_URL } from "../../config/api";
+import { showToast } from "../../components/ToastHost";
 import { TelecallerBottomNav } from "../../components/telecaller/TelecallerBottomNav";
 import AnalogClockPicker from "../../components/AnalogClockPicker";
 import { NotificationBellButton } from "../../components/NotificationBellButton";
@@ -1006,17 +1007,19 @@ export default function TelecallerPortalScreen() {
   }, [filteredCallLogs, safeLogPage]);
 
   // Handle Logout
+  const performLogout = async () => {
+    await removeAuthToken();
+    await clearAllAuthData();
+    router.replace("/(auth)/login");
+  };
+
   const handleLogout = async () => {
     Alert.alert("Confirm Logout", "Are you sure you want to sign out from the Telecaller desk?", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Log Out",
+        text: "Continue Logout",
         style: "destructive",
-        onPress: async () => {
-          await removeAuthToken();
-          await clearAllAuthData();
-          router.replace("/(auth)/login");
-        },
+        onPress: performLogout,
       },
     ]);
   };
@@ -1298,7 +1301,7 @@ export default function TelecallerPortalScreen() {
             ? { appointmentId: bookFollowUpId, followUpAppointmentId: bookFollowUpId }
             : {}),
           registrationId: finalRegId,
-          isReback: Boolean(bookFollowUpId || bookFoundProfile || bookRegId),
+          isReback: Boolean(bookFollowUpId || bookFoundProfile?.regId),
           patientName: bookPatientName.trim(),
           phoneNumber: cleanPhone,
           branch: targetBranch,
@@ -1320,6 +1323,7 @@ export default function TelecallerPortalScreen() {
 
       const data = await res.json();
       if (res.ok && data.success) {
+        showToast(`Appointment Booked for ${bookPatientName.trim()} ✓`, "success");
         fetchMyBookedAppointments();
         setTelecallerProfile((prev) => ({
           ...prev,
@@ -3728,7 +3732,7 @@ export default function TelecallerPortalScreen() {
         name={telecallerProfile.name}
         telecallerId={telecallerProfile.telecallerId}
         branch={telecallerProfile.assignedBranch}
-        onLogout={handleLogout}
+        onLogout={performLogout}
         onSelect={(menuId: TelecallerMenuId) => {
           if (menuId === "daily_activities") {
             router.push("/(telecaller)/daily-activities" as any);

@@ -2329,14 +2329,7 @@ export const patientService = {
       (a) => !a.isDeleted && (a.isFeeCollected || a.status === "COMPLETED" || Boolean(a.paidAt))
     );
 
-    // Check if all completed/paid visits so far were "Consultation Only" (no medicine/package taken yet)
-    const hasConsultOnlyHistory =
-      paidVisits.length > 0 &&
-      paidVisits.every((a) => {
-        const medFee = Number((a as any).medicineFee || 0);
-        const pkgPaid = Number((a as any).packageInstallmentPaid || 0);
-        return medFee <= 0 && !(a as any).hasPackage && !(a as any).packageId && pkgPaid <= 0;
-      });
+    const hasConsultOnlyHistory = isFirstConsultOnlyCompleted(paidVisits, patient);
 
     const rawPatSource = String(patient?.source || patient?.marketingSource || "").trim();
     const firstOptedApptSource = (pAppointments || [])
@@ -3390,6 +3383,35 @@ function getAppointmentsStore(): AppointmentRecord[] {
 }
 
 /**
+ * Returns true only when a New patient has completed exactly 1 prior visit
+ * and that visit was Consultation Only (no medicine, no package, not an old entry).
+ */
+function isFirstConsultOnlyCompleted(
+  priorCompletedVisits: AppointmentRecord[],
+  patient?: Partial<PatientRecord> | null
+): boolean {
+  if (!Array.isArray(priorCompletedVisits) || priorCompletedVisits.length !== 1) {
+    return false;
+  }
+  if (patient && Number((patient as any).completedVisitsCount || 0) > 1) {
+    return false;
+  }
+  const first = priorCompletedVisits[0] as any;
+  if (!first || first.isOldEntry) return false;
+
+  const medFee = Number(first.medicineFee || 0);
+  const pkgPaid = Number(first.packageInstallmentPaid || 0);
+  if (medFee > 0 || first.hasPackage || first.packageId || pkgPaid > 0) {
+    return false;
+  }
+
+  const consultFee = Number(first.consultationFee || 0);
+  const telecallerPaid = Boolean(first.telecallerConsultationPaid);
+  const isConsultMode = first.paymentType === "consultation";
+  return consultFee > 0 || telecallerPaid || isConsultMode;
+}
+
+/**
  * Decorates an appointment with accurate visit badge ("New" | "In-Dur" | "Revisit"),
  * follow-up continuity date, and package metadata across all lifecycle stages.
  */
@@ -3464,8 +3486,8 @@ export function decorateAppointmentWithVisitInfo(
     completedCount = pat.completedVisitsCount;
   }
 
-  // Check any prior appointments (even if not yet marked completed, e.g. historical records)
-  const anyPrior = candidatePool.filter((past) => !past.isDeleted);
+  // Check any prior active (non-deleted, non-cancelled) appointments
+  const anyPrior = candidatePool.filter((past) => !past.isDeleted && past.status !== "CANCELLED");
 
   const aDate = normalizeDateStr(a.appointmentDate || a.createdAt?.slice(0, 10)) || undefined;
 
@@ -3517,12 +3539,7 @@ export function decorateAppointmentWithVisitInfo(
   const isNew = badgeInfo.badge === "New";
   const isRev = badgeInfo.badge === "Revisit";
   const firstConsultOnlyCompleted =
-    priorCompleted.length > 0 &&
-    priorCompleted.every((p) => {
-      const medFee = Number((p as any).medicineFee || 0);
-      const pkgPaid = Number((p as any).packageInstallmentPaid || 0);
-      return medFee <= 0 && !(p as any).hasPackage && !(p as any).packageId && pkgPaid <= 0;
-    });
+    !activePkg && isFirstConsultOnlyCompleted(priorCompleted, pat);
 
   return {
     ...a,

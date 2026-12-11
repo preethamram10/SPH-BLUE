@@ -23,7 +23,7 @@ import { useRouter, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useQueryClient } from "@tanstack/react-query";
-import { getActiveBranch, getAssignedBranch, saveActiveBranch, apiFetch, clearAllAuthData } from "../../services/auth";
+import { getActiveBranch, getAssignedBranch, saveActiveBranch, apiFetch, clearAllAuthData, confirmLogout } from "../../services/auth";
 import { getBranchPhone } from "../../utils/branchPhone";
 import { API_BASE_URL } from "../../config/api";
 import { useNetwork } from "../../context/NetworkContext";
@@ -1096,10 +1096,12 @@ export default function ReceptionDashboard() {
     router.push(route as any);
   };
 
-  const handleLogout = async () => {
-    closeDrawer();
-    await clearAllAuthData();
-    router.replace("/(auth)/login");
+  const handleLogout = () => {
+    confirmLogout(async () => {
+      closeDrawer();
+      await clearAllAuthData();
+      router.replace("/(auth)/login");
+    }, "Are you sure you want to log out of Reception?");
   };
 
   const branchShortName = cleanBranchName || "KPHB";
@@ -1108,6 +1110,7 @@ export default function ReceptionDashboard() {
     { id: "dashboard", title: "Dashboard", icon: "grid-outline", route: "/(reception)" },
     { id: "appointments", title: "Appointments", icon: "calendar-outline", route: "/(reception)/appointments" },
     { id: "all-patients", title: "All Patients List", icon: "people-outline", route: "/(reception)/all-patients" },
+    { id: "package-members", title: "Package Members", icon: "ribbon-outline", route: "/(reception)/package-members" },
     { id: "old-entry", title: "Old Entry (Rx)", icon: "folder-open-outline", route: "/(reception)/old-entry" },
     { id: "follow-ups", title: "Follow-ups", icon: "call-outline", route: "/(reception)/follow-ups" },
     { id: "medical-requests", title: "Medical Requests", icon: "document-text-outline", route: "/(reception)/medical-requests" },

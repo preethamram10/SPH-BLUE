@@ -268,6 +268,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
     !Boolean((appointment as any)?.isSentToReception);
   const hasPrescription =
     rxImages.length > 0 ||
+    Boolean(appointment?.prescriptionText && String(appointment.prescriptionText).trim()) ||
     Boolean(appointment?.hasPackage) ||
     isPreConsultOnline;
 
@@ -343,6 +344,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
             : 0;
 
           const target = cFee + (hasPrescribedMeds ? mFee : 0);
+          const defaultMedOnly = (hasPrescribedMeds && mFee > 0) || Boolean((a as any).firstConsultOnlyCompleted);
 
           return {
             appointmentId: a.id,
@@ -353,11 +355,11 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
             doctorName: a.doctorName || "Consultant Doctor",
             selected: true,
             targetAmount: target,
-            paymentType: (hasPrescribedMeds && mFee > 0 ? "split" : "consult_and_med") as "consultation" | "consult_and_med" | "split",
-            consultationFee: cFee,
-            includeConsultFee: true, // Target amount
-            medicineFee: mFee,
-            includeMedicineFee: hasPrescribedMeds && mFee > 0, // ONLY true if doctor already prescribed medicines
+            paymentType: (defaultMedOnly ? "split" : "consult_and_med") as "consultation" | "consult_and_med" | "split",
+            consultationFee: defaultMedOnly ? 0 : cFee,
+            includeConsultFee: !defaultMedOnly, // Target amount
+            medicineFee: defaultMedOnly ? (mFee > 0 ? mFee : target) : mFee,
+            includeMedicineFee: defaultMedOnly, // Prescribed medicines only when doctor prescribed meds or 1st consult completed
             medicineDuration: a.medicineDuration || "1 Month",
             medicineItems: existingMeds,
             showDetailedMedicines: false,
@@ -826,7 +828,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         setPaymentType("split");
         setIncludeMedicineFee(true);
       }
-      setMedicineDuration(appointment.medicineDuration || "1 Month");
+      setMedicineDuration(String(appointment.medicineDuration || "").trim() || "1 Month");
 
       const rawMeds = appointment.medicines || appointment.medicinesList || [];
       const meds = Array.isArray(rawMeds)
@@ -949,10 +951,17 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         setPackageInstallmentAmount(pkgPending > 0 ? pkgPending : 0);
       } else {
         setBillingMode("regular");
-        setPaymentType("consult_and_med");
-        setConsultationFee(initialTarget);
-        setIncludeConsultFee(true);
-        setIncludeMedicineFee(false);
+        if ((appointment as any).firstConsultOnlyCompleted) {
+          setPaymentType("split");
+          setConsultationFee(0);
+          setIncludeConsultFee(false);
+          setIncludeMedicineFee(true);
+        } else {
+          setPaymentType("consult_and_med");
+          setConsultationFee(initialTarget);
+          setIncludeConsultFee(true);
+          setIncludeMedicineFee(false);
+        }
         if (meds.length <= 1) {
           setMedicineItems([
             {
@@ -968,31 +977,36 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
 
       if (!isPaid && appointment.id && webPaymentDraftCache.has(appointment.id)) {
         const d = webPaymentDraftCache.get(appointment.id);
-        const draftTarget = Number(d.targetAmount) || 0;
-        if (d.targetAmount !== undefined && (draftTarget > 0 || initialTarget <= 0)) {
-          setTargetAmount(d.targetAmount);
+        const apptUpdatedAt = (appointment as any).updatedAt || "";
+        if (d.sourceDocFee !== consult || d.updatedAt !== apptUpdatedAt) {
+          webPaymentDraftCache.delete(appointment.id);
+        } else {
+          const draftTarget = Number(d.targetAmount) || 0;
+          if (d.targetAmount !== undefined && (draftTarget > 0 || initialTarget <= 0)) {
+            setTargetAmount(d.targetAmount);
+          }
+          if (d.consultationFee !== undefined && (Number(d.consultationFee) > 0 || consult <= 0)) {
+            setConsultationFee(d.consultationFee);
+          }
+          if (d.includeConsultFee !== undefined && (draftTarget > 0 || initialTarget <= 0)) {
+            setIncludeConsultFee(d.includeConsultFee);
+          }
+          if (d.includeMedicineFee !== undefined) setIncludeMedicineFee(d.includeMedicineFee);
+          if (Array.isArray(d.medicineItems)) setMedicineItems(d.medicineItems);
+          if (d.medicineDuration !== undefined) setMedicineDuration(d.medicineDuration);
+          if (d.includeDietFee !== undefined) setIncludeDietFee(d.includeDietFee);
+          if (d.dietFee !== undefined) setDietFee(d.dietFee);
+          if (d.otherCharges !== undefined) setOtherCharges(d.otherCharges);
+          if (d.discount !== undefined) setDiscount(d.discount);
+          if (d.discountReason !== undefined) setDiscountReason(d.discountReason);
+          if (d.paymentMode !== undefined) setPaymentMode(d.paymentMode);
+          if (d.isPayLater !== undefined) setIsPayLater(d.isPayLater);
+          if (d.amountPaidNow !== undefined) setAmountPaidNow(d.amountPaidNow);
+          if (d.payLaterNotes !== undefined) setPayLaterNotes(d.payLaterNotes);
+          if (d.packageInstallmentAmount !== undefined) setPackageInstallmentAmount(d.packageInstallmentAmount);
+          if (d.billingMode !== undefined) setBillingMode(d.billingMode);
+          if (d.paymentType !== undefined) setPaymentType(d.paymentType);
         }
-        if (d.consultationFee !== undefined && (Number(d.consultationFee) > 0 || consult <= 0)) {
-          setConsultationFee(d.consultationFee);
-        }
-        if (d.includeConsultFee !== undefined && (draftTarget > 0 || initialTarget <= 0)) {
-          setIncludeConsultFee(d.includeConsultFee);
-        }
-        if (d.includeMedicineFee !== undefined) setIncludeMedicineFee(d.includeMedicineFee);
-        if (Array.isArray(d.medicineItems)) setMedicineItems(d.medicineItems);
-        if (d.medicineDuration !== undefined) setMedicineDuration(d.medicineDuration);
-        if (d.includeDietFee !== undefined) setIncludeDietFee(d.includeDietFee);
-        if (d.dietFee !== undefined) setDietFee(d.dietFee);
-        if (d.otherCharges !== undefined) setOtherCharges(d.otherCharges);
-        if (d.discount !== undefined) setDiscount(d.discount);
-        if (d.discountReason !== undefined) setDiscountReason(d.discountReason);
-        if (d.paymentMode !== undefined) setPaymentMode(d.paymentMode);
-        if (d.isPayLater !== undefined) setIsPayLater(d.isPayLater);
-        if (d.amountPaidNow !== undefined) setAmountPaidNow(d.amountPaidNow);
-        if (d.payLaterNotes !== undefined) setPayLaterNotes(d.payLaterNotes);
-        if (d.packageInstallmentAmount !== undefined) setPackageInstallmentAmount(d.packageInstallmentAmount);
-        if (d.billingMode !== undefined) setBillingMode(d.billingMode);
-        if (d.paymentType !== undefined) setPaymentType(d.paymentType);
       }
     }
   }, [isOpen, appointment]);
@@ -1004,7 +1018,10 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
       return;
     }
     if (currentStep === "collect_fee") {
+      const sourceDocFee = typeof appointment.consultationFee === "number" && appointment.consultationFee > 0 ? appointment.consultationFee : 0;
       webPaymentDraftCache.set(appointment.id, {
+        sourceDocFee,
+        updatedAt: (appointment as any).updatedAt || "",
         targetAmount,
         consultationFee,
         includeConsultFee,
@@ -3556,8 +3573,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
 
                   {!isPackageMode && (
                     <>
-                      {/* 3. CONSULTATION FEE CARD (Hidden when Prescribed Medicines Only is selected unless pre-paid) */}
-                      {(paymentType !== "split" || isTelecallerPrePaid) && (
+                      {/* 3. CONSULTATION FEE CARD (Hidden when Prescribed Medicines Only is selected) */}
+                      {paymentType !== "split" && (
                       <div className={`rounded-xl border p-4 transition-all ${isTelecallerPrePaid ? "border-emerald-300 bg-emerald-50/60" : includeConsultFee ? "border-sky-300 bg-sky-50/30" : "border-slate-200 bg-slate-50/50"}`}>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
@@ -3692,15 +3709,14 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                         className="w-full text-right text-xs md:text-sm font-black text-slate-800 bg-transparent focus:outline-none"
                                       />
                                     </div>
-                                    {medicineItems.length > 1 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleRemoveMedicineRow(item.id)}
-                                        className="p-1 text-red-500 hover:text-red-700"
-                                      >
-                                        <Trash2 size={14} />
-                                      </button>
-                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveMedicineRow(item.id)}
+                                      className="p-1 text-red-500 hover:text-red-700"
+                                      title="Delete medicine item"
+                                    >
+                                      <Trash2 size={14} />
+                                    </button>
                                   </div>
                                 ))}
 
@@ -3848,15 +3864,14 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                           className="w-24 min-w-[80px] rounded-xl border border-slate-300 px-2.5 py-2 text-right text-xs md:text-sm font-bold text-slate-800 bg-white focus:outline-none focus:ring-1 focus:ring-sky-500"
                                         />
                                       </div>
-                                      {medicineItems.length > 1 && (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveMedicineRow(item.id)}
-                                          className="p-1 text-red-500 hover:text-red-700"
-                                        >
-                                          <Trash2 size={14} />
-                                        </button>
-                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveMedicineRow(item.id)}
+                                        className="p-1 text-red-500 hover:text-red-700"
+                                        title="Delete medicine item"
+                                      >
+                                        <Trash2 size={14} />
+                                      </button>
                                     </div>
                                   ))}
                                   <datalist id="web-remedy-datalist">
@@ -4119,7 +4134,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                       </label>
                       <span className="text-[11px] font-bold text-rose-500">* (Mandatory)</span>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-8 gap-2">
                       {[
                         { id: "Counter UPI", label: "Counter UPI", icon: Smartphone },
                         { id: "UPI / QR Code", label: "UPI / QR Code", icon: QrCode },
@@ -4128,6 +4143,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                         { id: "Split", label: "Split", icon: Layers },
                         { id: "Free", label: "Free (₹0)", icon: CheckCircle2 },
                         { id: "Send Pay to app", label: "Send Pay to app", icon: ArrowRight },
+                        { id: "Acute", label: "Acute", icon: FileText },
                       ].map((mode) => {
                         const Icon = mode.icon;
                         const active = paymentMode === mode.id;

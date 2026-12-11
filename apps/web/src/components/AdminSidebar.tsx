@@ -32,6 +32,7 @@ import {
   ChevronRight,
   History,
 } from "lucide-react";
+import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
 interface AdminSidebarProps {
   currentPath?: string;
@@ -43,6 +44,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
   const activePath = currentPath || pathname;
 
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   useEffect(() => {
     try {
@@ -64,6 +66,11 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
   };
 
   const handleLogout = () => {
+    setShowLogoutConfirm(true);
+  };
+
+  const confirmLogout = () => {
+    setShowLogoutConfirm(false);
     const sessionId = localStorage.getItem("session_id");
     try {
       fetch("/api/auth/login-activity", {
@@ -134,6 +141,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
       items: [
         { label: "Manage Banners", href: "/admin/manage-banners", icon: ImageIcon },
         { label: "Rewards Points", href: "/admin/rewards", icon: Crown },
+        { label: "Generate OTP", href: "/admin/generate-otp", icon: Shield },
         { label: "Delete Profiles (Phone)", href: "/admin/delete-profiles", icon: Trash2 },
         { label: "Clinic Settings", href: "/admin/settings", icon: Settings },
       ],
@@ -243,6 +251,11 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
           </div>
         </div>
       </div>
+      <LogoutConfirmModal
+        isOpen={showLogoutConfirm}
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
     </aside>
   );
 }

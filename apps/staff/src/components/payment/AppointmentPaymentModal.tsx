@@ -29,7 +29,7 @@ import { resolvePrescriptionImageUrl } from "../patient-file/PatientFileView";
 
 const mobilePaymentDraftCache = new Map<string, any>();
 
-export type PaymentMethod = "Cash" | "Counter UPI" | "UPI / QR Code" | "Card" | "Split" | "Free" | "Send Pay to app";
+export type PaymentMethod = "Cash" | "Counter UPI" | "UPI / QR Code" | "Card" | "Split" | "Free" | "Send Pay to app" | "Acute";
 
 export const MEDICINE_TYPE_OPTIONS = [
   "Pills",
@@ -129,6 +129,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
     !appointment?.isSentToReception;
   const hasPrescription =
     rxImages.length > 0 ||
+    Boolean(appointment?.prescriptionText && String(appointment.prescriptionText).trim()) ||
     Boolean(appointment?.hasPackage) ||
     Boolean(appointment?.activePackage) ||
     isPreConsultOnline;
@@ -341,6 +342,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
               : 0;
 
           const target = cFee + (hasPrescribedMeds ? mFee : 0);
+          const defaultMedOnly = (hasPrescribedMeds && mFee > 0) || Boolean((a as any).firstConsultOnlyCompleted);
 
           return {
             appointmentId: a.id,
@@ -351,11 +353,11 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             doctorName: a.doctorName || "Consultant Doctor",
             selected: true,
             targetAmount: target,
-            paymentType: (hasPrescribedMeds && mFee > 0 ? "split" : "consult_and_med") as "consultation" | "consult_and_med" | "split",
-            consultationFee: cFee,
-            includeConsultFee: true, // Target amount
-            medicineFee: mFee,
-            includeMedicineFee: hasPrescribedMeds && mFee > 0, // ONLY true if doctor already prescribed medicines
+            paymentType: (defaultMedOnly ? "split" : "consult_and_med") as "consultation" | "consult_and_med" | "split",
+            consultationFee: defaultMedOnly ? 0 : cFee,
+            includeConsultFee: !defaultMedOnly, // Target amount
+            medicineFee: defaultMedOnly ? (mFee > 0 ? mFee : target) : mFee,
+            includeMedicineFee: defaultMedOnly, // Prescribed medicines only when doctor prescribed meds or 1st consult completed
             medicineDuration: a.medicineDuration || "1 Month",
             medicineItems: existingMeds,
             showDetailedMedicines: false,
@@ -795,6 +797,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         setPaymentType("consult_and_med");
         setIncludeMedicine(true);
       }
+      setMedicineDuration(String(appointment.medicineDuration || "").trim() || "1 Month");
 
       // Pre-populate medicines if available in appointment or prescriptionText
       let loadedMeds: MedicineItem[] = [];
@@ -918,11 +921,19 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         const medFee = appointment.medicineFee || 0;
         const total = (docFee > 0 ? docFee : 0) + medFee;
         setTargetAmount(total > 0 ? String(total) : "");
-        setConsultationFee(total > 0 ? total : 0);
-        setMedicineFee(0);
-        setIncludeConsult(true);
-        setIncludeMedicine(false);
-        setPaymentType("consult_and_med");
+        if ((appointment as any).firstConsultOnlyCompleted) {
+          setConsultationFee(0);
+          setMedicineFee(total > 0 ? total : 0);
+          setIncludeConsult(false);
+          setIncludeMedicine(true);
+          setPaymentType("split");
+        } else {
+          setConsultationFee(total > 0 ? total : 0);
+          setMedicineFee(0);
+          setIncludeConsult(true);
+          setIncludeMedicine(false);
+          setPaymentType("consult_and_med");
+        }
       }
 
       setSelectedMethod(null);
@@ -940,29 +951,34 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
       if (!isPaid && appointment.id && mobilePaymentDraftCache.has(appointment.id)) {
         const d = mobilePaymentDraftCache.get(appointment.id);
-        const draftTargetNum = Number(d.targetAmount) || 0;
-        if (d.targetAmount !== undefined && (draftTargetNum > 0 || docFee <= 0)) {
-          setTargetAmount(d.targetAmount);
+        const apptUpdatedAt = (appointment as any).updatedAt || "";
+        if (d.sourceDocFee !== docFee || d.updatedAt !== apptUpdatedAt) {
+          mobilePaymentDraftCache.delete(appointment.id);
+        } else {
+          const draftTargetNum = Number(d.targetAmount) || 0;
+          if (d.targetAmount !== undefined && (draftTargetNum > 0 || docFee <= 0)) {
+            setTargetAmount(d.targetAmount);
+          }
+          if (d.consultationFee !== undefined && (Number(d.consultationFee) > 0 || docFee <= 0)) {
+            setConsultationFee(d.consultationFee);
+          }
+          if (d.includeConsult !== undefined && (draftTargetNum > 0 || docFee <= 0)) {
+            setIncludeConsult(d.includeConsult);
+          }
+          if (d.includeMedicine !== undefined) setIncludeMedicine(d.includeMedicine);
+          if (d.medicineFee !== undefined) setMedicineFee(d.medicineFee);
+          if (Array.isArray(d.medicines)) setMedicines(d.medicines);
+          if (d.medicineDuration !== undefined) setMedicineDuration(d.medicineDuration);
+          if (d.includeDiet !== undefined) setIncludeDiet(d.includeDiet);
+          if (d.dietFee !== undefined) setDietFee(d.dietFee);
+          if (d.selectedMethod !== undefined) setSelectedMethod(d.selectedMethod);
+          if (d.isPayLater !== undefined) setIsPayLater(d.isPayLater);
+          if (d.amountPaidNow !== undefined) setAmountPaidNow(d.amountPaidNow);
+          if (d.payLaterNotes !== undefined) setPayLaterNotes(d.payLaterNotes);
+          if (d.packageInstallmentAmount !== undefined) setPackageInstallmentAmount(d.packageInstallmentAmount);
+          if (d.billingMode !== undefined) setBillingMode(d.billingMode);
+          if (d.paymentType !== undefined) setPaymentType(d.paymentType);
         }
-        if (d.consultationFee !== undefined && (Number(d.consultationFee) > 0 || docFee <= 0)) {
-          setConsultationFee(d.consultationFee);
-        }
-        if (d.includeConsult !== undefined && (draftTargetNum > 0 || docFee <= 0)) {
-          setIncludeConsult(d.includeConsult);
-        }
-        if (d.includeMedicine !== undefined) setIncludeMedicine(d.includeMedicine);
-        if (d.medicineFee !== undefined) setMedicineFee(d.medicineFee);
-        if (Array.isArray(d.medicines)) setMedicines(d.medicines);
-        if (d.medicineDuration !== undefined) setMedicineDuration(d.medicineDuration);
-        if (d.includeDiet !== undefined) setIncludeDiet(d.includeDiet);
-        if (d.dietFee !== undefined) setDietFee(d.dietFee);
-        if (d.selectedMethod !== undefined) setSelectedMethod(d.selectedMethod);
-        if (d.isPayLater !== undefined) setIsPayLater(d.isPayLater);
-        if (d.amountPaidNow !== undefined) setAmountPaidNow(d.amountPaidNow);
-        if (d.payLaterNotes !== undefined) setPayLaterNotes(d.payLaterNotes);
-        if (d.packageInstallmentAmount !== undefined) setPackageInstallmentAmount(d.packageInstallmentAmount);
-        if (d.billingMode !== undefined) setBillingMode(d.billingMode);
-        if (d.paymentType !== undefined) setPaymentType(d.paymentType);
       }
     }
   }, [visible, appointment]);
@@ -974,7 +990,10 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       return;
     }
     if (currentView === "collect_fee") {
+      const sourceDocFee = Number(appointment.consultationFee) > 0 ? Number(appointment.consultationFee) : 0;
       mobilePaymentDraftCache.set(appointment.id, {
+        sourceDocFee,
+        updatedAt: (appointment as any).updatedAt || "",
         targetAmount,
         consultationFee,
         includeConsult,
@@ -1339,13 +1358,12 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
   };
 
   const handleRemoveMedicine = (id: string) => {
-    if (medicines.length <= 1) return;
     setMedicines((prev) => prev.filter((m) => m.id !== id));
   };
 
   const isPackageMode = isPackageMember && billingMode === "package";
   const itemizedTotal = medicines.reduce((sum, m) => sum + (m.amount || 0), 0);
-  const isMedicineTotalMatching = isPackageMode || !includeMedicine || medicineFee === 0 || !showDetailedMedicines || itemizedTotal === medicineFee;
+  const isMedicineTotalMatching = isPackageMode || !includeMedicine || medicineFee === 0 || !showDetailedMedicines || medicines.length === 0 || itemizedTotal === medicineFee;
 
   const getMedsToSend = () => {
     const validMeds = (Array.isArray(medicines) ? medicines : []).filter(
@@ -1415,7 +1433,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       return;
     }
 
-    if (!isPackageMode && includeMedicine && medicineFee > 0 && showDetailedMedicines && itemizedTotal !== medicineFee) {
+    if (!isPackageMode && includeMedicine && medicineFee > 0 && showDetailedMedicines && medicines.length > 0 && itemizedTotal !== medicineFee) {
       Alert.alert(
         "Medicine Amount Mismatch",
         `Allocated medicine amount is ₹${medicineFee}, but itemized medicines total ₹${itemizedTotal}.\nPlease balance the medicine amounts to match ₹${medicineFee}.`
@@ -3708,7 +3726,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
                       {!isPackageMode && (
                         <>
-                          {/* 3. CONSULTATION FEE CARD (or Consultation & Medicine Fee) */}
+                          {/* 3. CONSULTATION FEE CARD (Hidden when Prescribed Medicines Only is selected) */}
+                          {paymentType !== "split" && (
                           <View style={[styles.feeCard, includeConsult && styles.feeCardActive]}>
                             <View style={styles.feeCardHeaderRow}>
                               <TouchableOpacity
@@ -3747,7 +3766,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                     (isTelecallerPrePaid || paymentType === "consultation" || paymentType === "consult_and_med") && { color: "#64748b" },
                                   ]}
                                   keyboardType="numeric"
-                                  editable={!isTelecallerPrePaid && includeConsult && paymentType === "split"}
+                                  editable={false}
                                   placeholder="0"
                                   placeholderTextColor="#94a3b8"
                                   value={
@@ -3781,7 +3800,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
                                 {/* Duration selector chips */}
                                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
-                                  {["15 Days", "1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
+                                  {["15 Days", "1 Month", "2 Months", "3 Months", "6 Months", "1 Year"].map((dur) => (
                                     <TouchableOpacity
                                       key={dur}
                                       style={[styles.durationChip, medicineDuration === dur && styles.durationChipActive]}
@@ -3810,14 +3829,12 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                             value={med.name}
                                             onChangeText={(txt) => handleUpdateMedicine(med.id, { name: txt })}
                                           />
-                                          {medicines.length > 1 && (
-                                            <TouchableOpacity
-                                              onPress={() => handleRemoveMedicine(med.id)}
-                                              style={{ padding: 4 }}
-                                            >
-                                              <Ionicons name="trash-outline" size={16} color="#ef4444" />
-                                            </TouchableOpacity>
-                                          )}
+                                          <TouchableOpacity
+                                            onPress={() => handleRemoveMedicine(med.id)}
+                                            style={{ padding: 4 }}
+                                          >
+                                            <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                                          </TouchableOpacity>
                                         </View>
 
                                         <View style={styles.medRowBottom}>
@@ -3907,6 +3924,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                               </View>
                             )}
                           </View>
+                          )}
 
                           {/* 4. PRESCRIBED MEDICINES CARD (Shown for Split & Consultation modes) */}
                           {paymentType !== "consult_and_med" && (
@@ -3971,6 +3989,25 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                               {/* PRESCRIBED MEDICINES ITEMS */}
                               {includeMedicine && (
                                 <View style={styles.medicinesExpansionSection}>
+                                  <View style={{ marginBottom: 8 }}>
+                                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#475569", marginBottom: 4 }}>
+                                      Prescription Duration
+                                    </Text>
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
+                                      {["15 Days", "1 Month", "2 Months", "3 Months", "6 Months", "1 Year"].map((dur) => (
+                                        <TouchableOpacity
+                                          key={dur}
+                                          style={[styles.durationChip, medicineDuration === dur && styles.durationChipActive]}
+                                          onPress={() => setMedicineDuration(dur)}
+                                          activeOpacity={0.7}
+                                        >
+                                          <Text style={[styles.durationChipText, medicineDuration === dur && styles.durationChipTextActive]}>
+                                            {dur}
+                                          </Text>
+                                        </TouchableOpacity>
+                                      ))}
+                                    </ScrollView>
+                                  </View>
                                   {showDetailedMedicines ? (
                                     <>
                                       <View style={styles.itemizedHeaderRow}>
@@ -3994,14 +4031,12 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                                 value={med.name}
                                                 onChangeText={(txt) => handleUpdateMedicine(med.id, { name: txt })}
                                               />
-                                              {medicines.length > 1 && (
-                                                <TouchableOpacity
-                                                  onPress={() => handleRemoveMedicine(med.id)}
-                                                  style={{ padding: 4 }}
-                                                >
-                                                  <Ionicons name="trash-outline" size={16} color="#ef4444" />
-                                                </TouchableOpacity>
-                                              )}
+                                              <TouchableOpacity
+                                                onPress={() => handleRemoveMedicine(med.id)}
+                                                style={{ padding: 4 }}
+                                              >
+                                                <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                                              </TouchableOpacity>
                                             </View>
 
                                             <View style={styles.medRowBottom}>
@@ -4361,6 +4396,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                               "Split",
                               "Free",
                               "Send Pay to app",
+                              "Acute",
                             ] as PaymentMethod[]
                           ).map((method) => {
                             const isMethodSelected = selectedMethod === method;

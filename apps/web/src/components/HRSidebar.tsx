@@ -32,6 +32,7 @@ import {
   Truck,
   History,
 } from "lucide-react";
+import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
 interface HRSidebarProps {
   currentPath?: string;
@@ -43,6 +44,7 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
   const activePath = currentPath || pathname;
 
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   useEffect(() => {
     try {
@@ -64,6 +66,11 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
   };
 
   const handleLogout = () => {
+    setShowLogoutConfirm(true);
+  };
+
+  const confirmLogout = () => {
+    setShowLogoutConfirm(false);
     const sessionId = localStorage.getItem("session_id");
     try {
       fetch("/api/auth/login-activity", {
@@ -243,6 +250,11 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
           </div>
         </div>
       </div>
+      <LogoutConfirmModal
+        isOpen={showLogoutConfirm}
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
     </aside>
   );
 }

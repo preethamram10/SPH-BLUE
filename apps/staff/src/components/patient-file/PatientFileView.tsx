@@ -286,13 +286,13 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
               .catch(() => { });
           }
 
-          if (pf.prescriptionImages) setUploadedImages(pf.prescriptionImages);
-          if (pf.sharedMediaLinks && Array.isArray(pf.sharedMediaLinks)) setAttachedSharedLinks(pf.sharedMediaLinks);
-          if (pf.prescriptionText) setPrescriptionText(pf.prescriptionText);
+          setUploadedImages(Array.isArray(pf.prescriptionImages) ? pf.prescriptionImages : []);
+          setAttachedSharedLinks(Array.isArray(pf.sharedMediaLinks) ? pf.sharedMediaLinks : []);
+          setPrescriptionText(pf.prescriptionText || "");
           if (pf.followUpInterval) setFollowUpInterval(pf.followUpInterval);
           if (pf.followUpDate || pf.activeFollowUpDate) setFollowUpDate(pf.followUpDate || pf.activeFollowUpDate);
-          if (pf.consultationFee) setConsultationFee(String(pf.consultationFee));
-          if (pf.dietPlan) setDietPlan(pf.dietPlan);
+          setConsultationFee(pf.consultationFee ? String(pf.consultationFee) : "");
+          setDietPlan(pf.dietPlan || "");
           const hasLoadedDiet = Boolean(pf.dietPlan && String(pf.dietPlan).trim().length > 0);
           if (hasLoadedDiet) {
             if (typeof pf.dietPlanFee === "number") setDietPlanFee(pf.dietPlanFee);
@@ -722,6 +722,10 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
             dietPlanFee: effectiveDietFee,
             dietFee: effectiveDietFee,
             prescriptionImages: finalS3Urls,
+            prescriptionText,
+            firstConsultOnlyCompleted: Boolean(res.appointment?.firstConsultOnlyCompleted),
+            isSentToReception: true,
+            updatedAt: res.appointment?.updatedAt || new Date().toISOString(),
             hasPackage: patientData.hasPackage,
             packageName: patientData.packageName || patientData.activePackage?.packageName,
             packageTotalAmount: patientData.activePackage?.totalAmount,
@@ -1651,7 +1655,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                         historyTab === "prescriptions" && styles.historyTabPillTextActive,
                       ]}
                     >
-                      Prescriptions ({patientHistory.filter((h) => h.prescriptionImages && h.prescriptionImages.length > 0).length})
+                      Prescriptions ({patientHistory.filter((h) => (h.prescriptionImages && h.prescriptionImages.length > 0) || Boolean(h.prescriptionText && h.prescriptionText.trim())).length})
                     </Text>
                   </TouchableOpacity>
 
@@ -1674,7 +1678,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                 {/* History Content */}
                 {(() => {
                   const items = historyTab === "prescriptions"
-                    ? patientHistory.filter((h) => h.prescriptionImages && h.prescriptionImages.length > 0)
+                    ? patientHistory.filter((h) => (h.prescriptionImages && h.prescriptionImages.length > 0) || Boolean(h.prescriptionText && h.prescriptionText.trim()))
                     : historyTab === "payments"
                       ? patientHistory.filter((h) => h.isFeeCollected || (typeof h.totalPaid === "number" && h.totalPaid > 0) || (typeof h.totalAmountDue === "number" && h.totalAmountDue > 0))
                       : patientHistory;
@@ -1700,7 +1704,9 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
                           <Text style={styles.historyItemDate}>{h.date} {h.timeSlot ? `• ${h.timeSlot}` : ""}</Text>
                           <View style={styles.badgePrescriptionCount}>
-                            <Text style={styles.badgePrescriptionText}>{h.prescriptionImages?.length || 0} Images</Text>
+                            <Text style={styles.badgePrescriptionText}>
+                              {h.prescriptionImages?.length > 0 ? `${h.prescriptionImages.length} Images` : "Text Rx"}
+                            </Text>
                           </View>
                         </View>
                         <Text style={styles.historyItemDoc}>{h.doctorName} • {h.branch}</Text>
@@ -1708,6 +1714,14 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                           <Text style={styles.historyItemNotes} numberOfLines={2}>
                             Notes: {h.diagnosisNotes}
                           </Text>
+                        ) : null}
+                        {h.prescriptionText ? (
+                          <View style={{ marginTop: 6, backgroundColor: "#ffffff", padding: 8, borderRadius: 8, borderWidth: 1, borderColor: "#bae6fd" }}>
+                            <Text style={{ fontSize: 10, fontWeight: "700", color: "#0369a1", marginBottom: 2 }}>
+                              Prescription Remedies & Notes:
+                            </Text>
+                            <Text style={{ fontSize: 11, color: "#334155" }}>{h.prescriptionText}</Text>
+                          </View>
                         ) : null}
 
                         {/* Prescriptions Gallery */}

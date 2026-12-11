@@ -16,7 +16,7 @@ export interface TransactionRecord {
   packageFee: number;
   dietFee: number;
   totalAmount: number;
-  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free";
+  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free" | "acute";
   displayPaymentMethod?: string;
   splitDetails?: { cash?: number; upi?: number; card?: number; counterUpi?: number };
   consultationMode?: "In-Clinic" | "Online" | string;
@@ -234,16 +234,36 @@ export async function GET(req: Request) {
     const firstMedOrPkgIdByProfile = new Map<string, string>();
     const apptChronIndexById = new Map<string, number>();
     const hasHistoricalByProfile = new Set<string>();
+    const telecallerProfileKeys = new Set<string>();
     chronologicalAppts.forEach((ap, idx) => {
       apptChronIndexById.set(String(ap.id), idx);
       const key = getProfileKey(ap);
-      if (isHistoricalOrUploadPlaceholder(ap) || (ap as any).isHistorical) {
+      const apMethodUpper = String(ap.paymentMethod || (ap as any).paymentMode || "").toUpperCase();
+      if (
+        Boolean((ap as any).telecallerConsultationPaid) ||
+        String((ap as any).bookedByRole || "").toUpperCase() === "TELECALLER" ||
+        Boolean((ap as any).telecallerId) ||
+        apMethodUpper.includes("TELECALLER")
+      ) {
+        telecallerProfileKeys.add(key);
+      }
+      const srcLower = String(ap.marketingSource || "").toLowerCase();
+      const notesLower = String(ap.notes || "").toLowerCase();
+      const isGenuineHistorical =
+        Boolean((ap as any).isOldEntry) ||
+        Boolean((ap as any).isHistorical) ||
+        srcLower.includes("old entry") ||
+        srcLower.includes("uploaded") ||
+        notesLower.includes("historical prescription") ||
+        notesLower.includes("historical entry") ||
+        notesLower.includes("uploaded prescription");
+      if (isGenuineHistorical) {
         hasHistoricalByProfile.add(key);
       }
-      if (!firstVisitIdByProfile.has(key)) {
+      const isPaidAppt = Boolean(ap.isFeeCollected || ap.status === "COMPLETED" || ap.paidAt);
+      if (isPaidAppt && !isHistoricalOrUploadPlaceholder(ap) && !firstVisitIdByProfile.has(key)) {
         firstVisitIdByProfile.set(key, String(ap.id));
       }
-      const isPaidAppt = Boolean(ap.isFeeCollected || ap.status === "COMPLETED" || ap.paidAt);
       const medFee = Number((ap as any).medicineFee || 0);
       const pkgPaid = Number((ap as any).packageInstallmentPaid || 0);
       const hasMedOrPkg =
@@ -302,8 +322,11 @@ export async function GET(req: Request) {
 
       const pType = (a as any).paymentType;
       let split = "Consultation";
+      const rawMethod = (a.paymentMethod || (a as any).paymentMode || "").toUpperCase();
       if (pType === "package" || isPkg || (a.notes && a.notes.toLowerCase().includes("package"))) {
         split = "Package";
+      } else if (pType === "acute" || rawMethod.includes("ACUTE")) {
+        split = "Acute";
       } else if (pType === "split") {
         if (mFee > 0 && cFee > 0) {
           split = "Consultation & Medicine";
@@ -330,9 +353,10 @@ export async function GET(req: Request) {
         split = "Consultation";
       }
 
-      let method: "cash" | "upi" | "card" | "split" | "counter_upi" | "free" = "upi";
-      const rawMethod = (a.paymentMethod || (a as any).paymentMode || "").toUpperCase();
-      if (rawMethod.includes("FREE")) {
+      let method: "cash" | "upi" | "card" | "split" | "counter_upi" | "free" | "acute" = "upi";
+      if (rawMethod.includes("ACUTE")) {
+        method = "acute";
+      } else if (rawMethod.includes("FREE")) {
         method = "free";
       } else if (rawMethod.includes("COUNTER")) {
         method = "counter_upi";
@@ -351,7 +375,9 @@ export async function GET(req: Request) {
       }
 
       let displayMethod = "UPI";
-      if (rawMethod.includes("FREE")) {
+      if (rawMethod.includes("ACUTE")) {
+        displayMethod = "Acute";
+      } else if (rawMethod.includes("FREE")) {
         displayMethod = "Free";
       } else if (rawMethod.includes("COUNTER")) {
         displayMethod = "Counter UPI";
@@ -378,6 +404,22 @@ export async function GET(req: Request) {
       } else if (a.paymentMethod) {
         displayMethod = a.paymentMethod;
       }
+
+      const isTelecallerAppt =
+        Boolean((a as any).telecallerConsultationPaid) ||
+        String((a as any).bookedByRole || "").toUpperCase() === "TELECALLER" ||
+        Boolean((a as any).telecallerId) ||
+        rawMethod.includes("TELECALLER");
+      const pKeyForMethod = getProfileKey(a);
+      const firstVisitIdForMethod = firstVisitIdByProfile.get(pKeyForMethod);
+      const isFirstVisitForMethod = firstVisitIdForMethod ? String(a.id) === firstVisitIdForMethod : true;
+      const isSecondMedAfterTelecaller =
+        !isFirstVisitForMethod && split === "Medicine" && telecallerProfileKeys.has(pKeyForMethod);
+
+      if ((isTelecallerAppt || isSecondMedAfterTelecaller) && !displayMethod.toLowerCase().includes("telecaller")) {
+        displayMethod = `Telecaller (${displayMethod})`;
+      }
+
       const { timestamp: dt, dateTime } = formatTransactionDateTime(a);
 
       const isPaid =
@@ -395,20 +437,28 @@ export async function GET(req: Request) {
         source: (() => {
           const pKey = getProfileKey(a);
           const isOldEntryProfile = hasHistoricalByProfile.has(pKey);
+          const firstVisitId = firstVisitIdByProfile.get(pKey);
+          const isFirstVisit = firstVisitId ? String(a.id) === firstVisitId : true;
           const firstMedId = firstMedOrPkgIdByProfile.get(pKey);
           const currentIdx = apptChronIndexById.get(String(a.id)) ?? 0;
           const firstMedIdx = firstMedId ? (apptChronIndexById.get(firstMedId) ?? Infinity) : Infinity;
-          // If the patient has NOT yet had a prior completed Medicine/Package visit before this visit
-          // (i.e. 1st visit or follow-up after a Consultation-Only 1st visit), preserve their original New Patient source!
+          // Visit 1 keeps original source; Visit 2+ keeps original source ONLY if no prior Medicine/Package
+          // visit exists AND this visit is Medicine Only (not Consultation + Medicine / Package).
           const hadPriorMedOrPkg = Boolean(firstMedId && firstMedIdx < currentIdx);
+          const isSecondVisitMedOnly = !isFirstVisit && split === "Medicine";
           const rawApptSrc = String(a.marketingSource || (a as any).source || (a as any).patientSource || "").trim();
 
-          if (isOldEntryProfile || hadPriorMedOrPkg) {
+          if (isOldEntryProfile || hadPriorMedOrPkg || (!isFirstVisit && !isSecondVisitMedOnly)) {
             return "Old Patient";
           }
 
           const matchedPat = patients.find((p) => matchPatientProfile(a, p));
           const patSrc = String(matchedPat?.source || matchedPat?.marketingSource || "").trim();
+          // If staff/admin/HR explicitly updated & locked the patient's source, always prefer that updated source
+          if ((matchedPat as any)?.sourceLockedForStaff && patSrc) {
+            return patSrc;
+          }
+
           const firstApptSrc = chronologicalAppts
             .filter((ap) => getProfileKey(ap) === pKey)
             .map((ap) => String(ap.marketingSource || "").trim())

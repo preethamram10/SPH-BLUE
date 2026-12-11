@@ -735,7 +735,7 @@ export function parse30DayDietPlan(planText: string): DayDietPlan[] {
   if (!planText || !planText.trim()) return [];
   const days: DayDietPlan[] = [];
   const regex =
-    /\[DAY\s*(\d+)\]\s*[\r\n]+\s*(?:[•*-]\s*)?Breakfast:\s*([^\r\n]+)[\r\n]+\s*(?:[•*-]\s*)?Lunch:\s*([^\r\n]+)[\r\n]+\s*(?:[•*-]\s*)?Snacks:\s*([^\r\n]+)[\r\n]+\s*(?:[•*-]\s*)?Dinner:\s*([^\r\n]+)/gi;
+    /\[DAY\s*(\d+)\]\s*[\r\n]+\s*(?:[•*-]\s*)?Breakfast:[ \t]*([^\r\n]*)[\r\n]+\s*(?:[•*-]\s*)?Lunch:[ \t]*([^\r\n]*)[\r\n]+\s*(?:[•*-]\s*)?Snacks:[ \t]*([^\r\n]*)[\r\n]+\s*(?:[•*-]\s*)?Dinner:[ \t]*([^\r\n]*)/gi;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(planText)) !== null) {
     const dayNum = parseInt(match[1], 10);
@@ -750,6 +750,31 @@ export function parse30DayDietPlan(planText: string): DayDietPlan[] {
     }
   }
   return days.sort((a, b) => a.day - b.day);
+}
+
+export function updateDayMealInPlanText(
+  planText: string,
+  day: number,
+  meal: "breakfast" | "lunch" | "snacks" | "dinner",
+  value: string
+): string {
+  const sanitized = value.replace(/[\r\n]+/g, " ");
+  const mealLabel =
+    meal === "breakfast"
+      ? "Breakfast"
+      : meal === "lunch"
+      ? "Lunch"
+      : meal === "snacks"
+      ? "Snacks"
+      : "Dinner";
+  const blockRegex = new RegExp(
+    `(\\[DAY\\s*${day}\\]\\s*[\\r\\n]+[\\s\\S]*?)(^[ \\t]*(?:[•*-]\\s*)?${mealLabel}:[ \\t]*)([^\\r\\n]*)`,
+    "im"
+  );
+  if (blockRegex.test(planText)) {
+    return planText.replace(blockRegex, `$1$2${sanitized}`);
+  }
+  return planText;
 }
 
 export function generate30DayDietPlan(

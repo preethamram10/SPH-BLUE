@@ -16,6 +16,7 @@ import {
   Clock,
   Fingerprint,
 } from "lucide-react";
+import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
 interface TelecallerSidebarProps {
   activeTab: string;
@@ -31,6 +32,7 @@ export default function TelecallerSidebar({
   const [telecallerId, setTelecallerId] = useState<string>("");
   const [branchName, setBranchName] = useState<string>("All Branches");
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   useEffect(() => {
     try {
@@ -60,6 +62,11 @@ export default function TelecallerSidebar({
   };
 
   const handleLogout = () => {
+    setShowLogoutConfirm(true);
+  };
+
+  const confirmLogout = () => {
+    setShowLogoutConfirm(false);
     try {
       localStorage.removeItem("user_role");
       localStorage.removeItem("telecaller_name");
@@ -240,6 +247,11 @@ export default function TelecallerSidebar({
           </button>
         </nav>
       </div>
+      <LogoutConfirmModal
+        isOpen={showLogoutConfirm}
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
     </aside>
   );
 }

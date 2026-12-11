@@ -20,8 +20,9 @@ import {
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
-import { removeAuthToken, getActiveBranch, removeActiveBranch, saveActiveBranch } from "../../../services/auth";
+import { removeAuthToken, getActiveBranch, removeActiveBranch, saveActiveBranch, confirmLogout } from "../../../services/auth";
 import { API_BASE_URL } from "../../../config/api";
+import { showToast } from "../../../components/ToastHost";
 import { generateRegistrationId } from "../../../utils/idGenerator";
 import AnalogClockPicker from "../../../components/AnalogClockPicker";
 import { saveActiveRoute, clearActiveRoute, saveDraft, getDraft, clearDraft } from "../../../services/appSession";
@@ -1049,10 +1050,8 @@ export default function ReceptionBookAppointmentScreen() {
     setIsSubmitting(true);
     try {
       const existingId = (foundProfile?.regId || manualRegId || "").trim().toUpperCase();
-      const isExisting = isRebackMode || Boolean(existingId);
-      const finalRegId = isExisting && existingId
-        ? existingId
-        : await generateRegistrationId(currentBranchName, API_BASE_URL);
+      const isExisting = isRebackMode || Boolean(foundProfile?.regId);
+      const finalRegId = existingId || (await generateRegistrationId(currentBranchName, API_BASE_URL));
 
       const payload = {
         registrationId: finalRegId,
@@ -1077,6 +1076,7 @@ export default function ReceptionBookAppointmentScreen() {
 
       const data = await res.json();
       if (res.ok && data.success) {
+        showToast(`Appointment Booked for ${patientName.trim()} ✓`, "success");
         setBookedDetails({
           token: data.appointment?.token || `SPH-${Math.floor(10 + Math.random() * 90)}`,
           regId: finalRegId,
@@ -1166,17 +1166,20 @@ export default function ReceptionBookAppointmentScreen() {
     return () => sub.remove();
   }, [router]);
 
-  const handleLogout = async () => {
-    closeDrawer();
-    await removeAuthToken();
-    await removeActiveBranch();
-    router.replace("/(auth)/login");
+  const handleLogout = () => {
+    confirmLogout(async () => {
+      closeDrawer();
+      await removeAuthToken();
+      await removeActiveBranch();
+      router.replace("/(auth)/login");
+    }, "Are you sure you want to log out of Reception?");
   };
 
   const navMenuItems = [
     { id: "dashboard", title: "Dashboard", icon: "grid-outline", route: "/(reception)" },
     { id: "appointments", title: "Appointments", icon: "calendar-outline", route: "/(reception)/appointments" },
     { id: "all-patients", title: "All Patients List", icon: "people-outline", route: "/(reception)/all-patients" },
+    { id: "package-members", title: "Package Members", icon: "ribbon-outline", route: "/(reception)/package-members" },
     { id: "follow-ups", title: "Follow-ups", icon: "call-outline", route: "/(reception)/follow-ups" },
     { id: "doctor-no-show", title: "Doctor No-Show", icon: "person-remove-outline", route: "/(reception)/doctor-no-show" },
     { id: "branch-cleaning", title: "Branch Cleaning", icon: "sparkles-outline", route: "/(reception)/branch-cleaning" },
@@ -1606,238 +1609,238 @@ export default function ReceptionBookAppointmentScreen() {
             ) : (
               <View>
                 <Text style={styles.label}>Select Time Slot (15-min intervals) *</Text>
-            {generatedSlots.length === 0 ? (
-              <View style={styles.emptyDoctorBox}>
-                <Text style={styles.emptyDoctorText}>
-                  {availableOnlyDoctors.length === 0
-                    ? `No doctors scheduled at ${currentBranchName} on ${getDayOfWeekAbbr(appointmentDate)} (${appointmentDate}).`
-                    : !selectedDoctor
-                      ? "Please select a doctor from the Consulting Doctor dropdown above to view slots."
-                      : `No consultation slots configured for ${selectedDoctor.name} on this day in Doctor Timings.`}
-                </Text>
-              </View>
-            ) : (
-              <View style={{ gap: 14 }}>
-                {slotSessions.map((session, sIdx) => {
-                  return (
-                    <View
-                      key={session.id}
-                      style={{
-                        marginBottom: 10,
-                        gap: 8,
-                      }}
-                    >
-                      {/* Session Header */}
-                      <View
-                        style={{
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          borderBottomWidth: 1,
-                          borderBottomColor: "#f1f5f9",
-                          paddingBottom: 6,
-                        }}
-                      >
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#0284c7" }} />
-                          <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#1e293b" }}>
-                            {session.title}
-                          </Text>
-                        </View>
+                {generatedSlots.length === 0 ? (
+                  <View style={styles.emptyDoctorBox}>
+                    <Text style={styles.emptyDoctorText}>
+                      {availableOnlyDoctors.length === 0
+                        ? `No doctors scheduled at ${currentBranchName} on ${getDayOfWeekAbbr(appointmentDate)} (${appointmentDate}).`
+                        : !selectedDoctor
+                          ? "Please select a doctor from the Consulting Doctor dropdown above to view slots."
+                          : `No consultation slots configured for ${selectedDoctor.name} on this day in Doctor Timings.`}
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={{ gap: 14 }}>
+                    {slotSessions.map((session, sIdx) => {
+                      return (
                         <View
+                          key={session.id}
                           style={{
-                            backgroundColor: "#e2e8f0",
-                            paddingHorizontal: 6,
-                            paddingVertical: 2,
-                            borderRadius: 10,
+                            marginBottom: 10,
+                            gap: 8,
                           }}
                         >
-                          <Text style={{ fontSize: 9.5, fontWeight: "700", color: "#475569" }}>
-                            {session.slots.length} {session.slots.length === 1 ? "slot" : "slots"}
-                          </Text>
-                        </View>
-                      </View>
+                          {/* Session Header */}
+                          <View
+                            style={{
+                              flexDirection: "row",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              borderBottomWidth: 1,
+                              borderBottomColor: "#f1f5f9",
+                              paddingBottom: 6,
+                            }}
+                          >
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#0284c7" }} />
+                              <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#1e293b" }}>
+                                {session.title}
+                              </Text>
+                            </View>
+                            <View
+                              style={{
+                                backgroundColor: "#e2e8f0",
+                                paddingHorizontal: 6,
+                                paddingVertical: 2,
+                                borderRadius: 10,
+                              }}
+                            >
+                              <Text style={{ fontSize: 9.5, fontWeight: "700", color: "#475569" }}>
+                                {session.slots.length} {session.slots.length === 1 ? "slot" : "slots"}
+                              </Text>
+                            </View>
+                          </View>
 
-                      {/* Slots Grid (Strictly 4 columns per row with equal spacing) */}
-                      <View style={styles.slotsGrid}>
-                        {session.slots.map((slot) => {
-                          const selected = selectedSlot === slot.time;
-                          const isPast = Boolean(slot.isPast);
-                          const disabled = slot.isFull || slot.isNoShow || isPast;
-                          return (
-                            <View key={slot.time} style={{ width: "23.5%", marginBottom: 8, position: "relative" }}>
-                              <TouchableOpacity
-                                disabled={disabled}
-                                onPress={() => {
-                                  if (isPast) {
-                                    Alert.alert("Notice", `Time slot ${slot.time} has already completed. Please select an upcoming slot.`);
-                                    return;
-                                  }
-                                  if (!slot.isNoShow && !slot.isFull) setSelectedSlot(slot.time);
-                                }}
-                                style={[
-                                  styles.slotItem,
-                                  { width: "100%" },
-                                  selected && styles.slotItemSelected,
-                                  slot.isTemporary && !selected && {
-                                    backgroundColor: "#fef3c7",
-                                    borderColor: "#fde68a",
-                                  },
-                                  (slot.isFull || slot.isNoShow) && {
-                                    backgroundColor: "#fee2e2",
-                                    borderColor: "#fca5a5",
-                                    opacity: 0.85,
-                                  },
-                                  isPast && {
-                                    backgroundColor: "#f1f5f9",
-                                    borderColor: "#e2e8f0",
-                                    opacity: 0.65,
-                                  },
-                                ]}
-                              >
-                                <Text
-                                  style={[
-                                    styles.slotItemText,
-                                    selected && { color: "#ffffff", fontWeight: "800" },
-                                    (slot.isFull || slot.isNoShow) && { color: "#b91c1c" },
-                                    isPast && { color: "#94a3b8", textDecorationLine: "line-through" },
-                                  ]}
-                                >
-                                  {slot.time}
-                                </Text>
-                                {slot.isNoShow ? (
-                                  <View
-                                    style={{
-                                      backgroundColor: "#e11d48",
-                                      paddingHorizontal: 3,
-                                      paddingVertical: 0.5,
-                                      borderRadius: 2,
-                                      marginTop: 1,
+                          {/* Slots Grid (Strictly 4 columns per row with equal spacing) */}
+                          <View style={styles.slotsGrid}>
+                            {session.slots.map((slot) => {
+                              const selected = selectedSlot === slot.time;
+                              const isPast = Boolean(slot.isPast);
+                              const disabled = slot.isFull || slot.isNoShow || isPast;
+                              return (
+                                <View key={slot.time} style={{ width: "23.5%", marginBottom: 8, position: "relative" }}>
+                                  <TouchableOpacity
+                                    disabled={disabled}
+                                    onPress={() => {
+                                      if (isPast) {
+                                        Alert.alert("Notice", `Time slot ${slot.time} has already completed. Please select an upcoming slot.`);
+                                        return;
+                                      }
+                                      if (!slot.isNoShow && !slot.isFull) setSelectedSlot(slot.time);
                                     }}
+                                    style={[
+                                      styles.slotItem,
+                                      { width: "100%" },
+                                      selected && styles.slotItemSelected,
+                                      slot.isTemporary && !selected && {
+                                        backgroundColor: "#fef3c7",
+                                        borderColor: "#fde68a",
+                                      },
+                                      (slot.isFull || slot.isNoShow) && {
+                                        backgroundColor: "#fee2e2",
+                                        borderColor: "#fca5a5",
+                                        opacity: 0.85,
+                                      },
+                                      isPast && {
+                                        backgroundColor: "#f1f5f9",
+                                        borderColor: "#e2e8f0",
+                                        opacity: 0.65,
+                                      },
+                                    ]}
                                   >
-                                    <Text style={{ fontSize: 7, fontWeight: "800", color: "#ffffff" }}>NO-SHOW</Text>
-                                  </View>
-                                ) : isPast ? (
-                                  <View
-                                    style={{
-                                      backgroundColor: "#94a3b8",
-                                      paddingHorizontal: 3,
-                                      paddingVertical: 0.5,
-                                      borderRadius: 2,
-                                      marginTop: 1,
-                                    }}
-                                  >
-                                    <Text style={{ fontSize: 7, fontWeight: "800", color: "#ffffff" }}>PASSED</Text>
-                                  </View>
-                                ) : slot.isFull ? (
-                                  <View
-                                    style={{
-                                      backgroundColor: "#ef4444",
-                                      paddingHorizontal: 3,
-                                      paddingVertical: 0.5,
-                                      borderRadius: 2,
-                                      marginTop: 1,
-                                    }}
-                                  >
-                                    <Text style={{ fontSize: 7, fontWeight: "800", color: "#ffffff" }}>FULL</Text>
-                                  </View>
-                                ) : (
-                                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3, marginTop: 1 }}>
-                                    {slot.isTemporary && (
+                                    <Text
+                                      style={[
+                                        styles.slotItemText,
+                                        selected && { color: "#ffffff", fontWeight: "800" },
+                                        (slot.isFull || slot.isNoShow) && { color: "#b91c1c" },
+                                        isPast && { color: "#94a3b8", textDecorationLine: "line-through" },
+                                      ]}
+                                    >
+                                      {slot.time}
+                                    </Text>
+                                    {slot.isNoShow ? (
                                       <View
                                         style={{
-                                          backgroundColor: selected ? "rgba(255,255,255,0.3)" : "#f59e0b",
-                                          paddingHorizontal: 2.5,
+                                          backgroundColor: "#e11d48",
+                                          paddingHorizontal: 3,
                                           paddingVertical: 0.5,
                                           borderRadius: 2,
+                                          marginTop: 1,
                                         }}
                                       >
-                                        <Text style={{ fontSize: 6.5, fontWeight: "900", color: "#ffffff" }}>EXTRA</Text>
+                                        <Text style={{ fontSize: 7, fontWeight: "800", color: "#ffffff" }}>NO-SHOW</Text>
+                                      </View>
+                                    ) : isPast ? (
+                                      <View
+                                        style={{
+                                          backgroundColor: "#94a3b8",
+                                          paddingHorizontal: 3,
+                                          paddingVertical: 0.5,
+                                          borderRadius: 2,
+                                          marginTop: 1,
+                                        }}
+                                      >
+                                        <Text style={{ fontSize: 7, fontWeight: "800", color: "#ffffff" }}>PASSED</Text>
+                                      </View>
+                                    ) : slot.isFull ? (
+                                      <View
+                                        style={{
+                                          backgroundColor: "#ef4444",
+                                          paddingHorizontal: 3,
+                                          paddingVertical: 0.5,
+                                          borderRadius: 2,
+                                          marginTop: 1,
+                                        }}
+                                      >
+                                        <Text style={{ fontSize: 7, fontWeight: "800", color: "#ffffff" }}>FULL</Text>
+                                      </View>
+                                    ) : (
+                                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3, marginTop: 1 }}>
+                                        {slot.isTemporary && (
+                                          <View
+                                            style={{
+                                              backgroundColor: selected ? "rgba(255,255,255,0.3)" : "#f59e0b",
+                                              paddingHorizontal: 2.5,
+                                              paddingVertical: 0.5,
+                                              borderRadius: 2,
+                                            }}
+                                          >
+                                            <Text style={{ fontSize: 6.5, fontWeight: "900", color: "#ffffff" }}>EXTRA</Text>
+                                          </View>
+                                        )}
+                                        <Text style={{ fontSize: 8, color: selected ? "#e0f2fe" : "#94a3b8" }}>
+                                          ({slot.bookedCount}/3)
+                                        </Text>
                                       </View>
                                     )}
-                                    <Text style={{ fontSize: 8, color: selected ? "#e0f2fe" : "#94a3b8" }}>
-                                      ({slot.bookedCount}/3)
-                                    </Text>
-                                  </View>
-                                )}
-                              </TouchableOpacity>
+                                  </TouchableOpacity>
 
-                              {/* Delete temporary slot button */}
-                              {slot.isTemporary && (
+                                  {/* Delete temporary slot button */}
+                                  {slot.isTemporary && (
+                                    <TouchableOpacity
+                                      onPress={() => handleRemoveTemporarySlot(slot.time)}
+                                      style={{
+                                        position: "absolute",
+                                        top: -4,
+                                        right: -4,
+                                        backgroundColor: "#ef4444",
+                                        width: 15,
+                                        height: 15,
+                                        borderRadius: 7.5,
+                                        alignItems: "center",
+                                        justifyContent: "center",
+                                        zIndex: 10,
+                                      }}
+                                    >
+                                      <Text style={{ color: "#ffffff", fontSize: 9.5, fontWeight: "900", lineHeight: 11 }}>×</Text>
+                                    </TouchableOpacity>
+                                  )}
+                                </View>
+                              );
+                            })}
+                          </View>
+
+                          {/* Dynamic Extension Buttons for this session */}
+                          {selectedDoctor && (
+                            <View style={{ paddingTop: 8, borderTopWidth: 1, borderTopColor: "#f1f5f9" }}>
+                              <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
                                 <TouchableOpacity
-                                  onPress={() => handleRemoveTemporarySlot(slot.time)}
+                                  onPress={() => handleAddSessionSlot(sIdx, session.suggestedBeforeTime)}
                                   style={{
-                                    position: "absolute",
-                                    top: -4,
-                                    right: -4,
-                                    backgroundColor: "#ef4444",
-                                    width: 15,
-                                    height: 15,
-                                    borderRadius: 7.5,
+                                    flexDirection: "row",
                                     alignItems: "center",
-                                    justifyContent: "center",
-                                    zIndex: 10,
+                                    gap: 4,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 5,
+                                    backgroundColor: "#f0f9ff",
+                                    borderColor: "#bae6fd",
+                                    borderWidth: 1,
+                                    borderRadius: 8,
                                   }}
                                 >
-                                  <Text style={{ color: "#ffffff", fontSize: 9.5, fontWeight: "900", lineHeight: 11 }}>×</Text>
+                                  <Feather name="plus" size={11} color="#0284c7" />
+                                  <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#0284c7" }}>
+                                    Add Slot Before ({session.suggestedBeforeTime})
+                                  </Text>
                                 </TouchableOpacity>
-                              )}
+
+                                <TouchableOpacity
+                                  onPress={() => handleAddSessionSlot(sIdx, session.suggestedAfterTime)}
+                                  style={{
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    gap: 4,
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 5,
+                                    backgroundColor: "#f0fdf4",
+                                    borderColor: "#bbf7d0",
+                                    borderWidth: 1,
+                                    borderRadius: 8,
+                                  }}
+                                >
+                                  <Feather name="plus" size={11} color="#15803d" />
+                                  <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#15803d" }}>
+                                    Add Slot After ({session.suggestedAfterTime})
+                                  </Text>
+                                </TouchableOpacity>
+                              </View>
                             </View>
-                          );
-                        })}
-                      </View>
-
-                      {/* Dynamic Extension Buttons for this session */}
-                      {selectedDoctor && (
-                        <View style={{ paddingTop: 8, borderTopWidth: 1, borderTopColor: "#f1f5f9" }}>
-                          <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
-                            <TouchableOpacity
-                              onPress={() => handleAddSessionSlot(sIdx, session.suggestedBeforeTime)}
-                              style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: 4,
-                                paddingHorizontal: 8,
-                                paddingVertical: 5,
-                                backgroundColor: "#f0f9ff",
-                                borderColor: "#bae6fd",
-                                borderWidth: 1,
-                                borderRadius: 8,
-                              }}
-                            >
-                              <Feather name="plus" size={11} color="#0284c7" />
-                              <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#0284c7" }}>
-                                Add Slot Before ({session.suggestedBeforeTime})
-                              </Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                              onPress={() => handleAddSessionSlot(sIdx, session.suggestedAfterTime)}
-                              style={{
-                                flexDirection: "row",
-                                alignItems: "center",
-                                gap: 4,
-                                paddingHorizontal: 8,
-                                paddingVertical: 5,
-                                backgroundColor: "#f0fdf4",
-                                borderColor: "#bbf7d0",
-                                borderWidth: 1,
-                                borderRadius: 8,
-                              }}
-                            >
-                              <Feather name="plus" size={11} color="#15803d" />
-                              <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#15803d" }}>
-                                Add Slot After ({session.suggestedAfterTime})
-                              </Text>
-                            </TouchableOpacity>
-                          </View>
+                          )}
                         </View>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            )}
+                      );
+                    })}
+                  </View>
+                )}
               </View>
             )}
           </View>
@@ -2472,82 +2475,82 @@ export default function ReceptionBookAppointmentScreen() {
 
                             {/* Action Buttons (hidden while editing this profile) */}
                             {!isEditing && (
-                            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap", paddingTop: 4, borderTopWidth: 1, borderTopColor: "#e2e8f0" }}>
-                              <TouchableOpacity
-                                onPress={() => {
-                                  setEditingProfileRegId(p.regId);
-                                  setEditingNameVal(p.name);
-                                }}
-                                style={{
-                                  backgroundColor: "#f1f5f9",
-                                  borderWidth: 1,
-                                  borderColor: "#cbd5e1",
-                                  paddingHorizontal: 8,
-                                  paddingVertical: 5,
-                                  borderRadius: 8,
-                                  flexDirection: "row",
-                                  alignItems: "center",
-                                  gap: 3,
-                                }}
-                              >
-                                <Feather name="edit-2" size={11} color="#0284c7" />
-                                <Text style={{ fontSize: 10, fontWeight: "800", color: "#334155" }}>
-                                  Edit
-                                </Text>
-                              </TouchableOpacity>
-
-                              <TouchableOpacity
-                                onPress={() => handleSelectProfile(p)}
-                                style={{
-                                  backgroundColor: "#0284c7",
-                                  paddingHorizontal: 9,
-                                  paddingVertical: 5,
-                                  borderRadius: 8,
-                                  flexDirection: "row",
-                                  alignItems: "center",
-                                  gap: 3,
-                                }}
-                              >
-                                <Ionicons name="checkmark" size={12} color="#ffffff" />
-                                <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#ffffff" }}>
-                                  Select
-                                </Text>
-                              </TouchableOpacity>
-
-                              {phoneProfiles.length > 1 && (
+                              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 6, flexWrap: "wrap", paddingTop: 4, borderTopWidth: 1, borderTopColor: "#e2e8f0" }}>
                                 <TouchableOpacity
                                   onPress={() => {
-                                    setMergingSourceProfile(p);
-                                    const other = phoneProfiles.find((o) => o.regId !== p.regId);
-                                    setMergingTargetRegId(other ? other.regId : "");
+                                    setEditingProfileRegId(p.regId);
+                                    setEditingNameVal(p.name);
                                   }}
                                   style={{
-                                    backgroundColor: "#fef3c7",
+                                    backgroundColor: "#f1f5f9",
                                     borderWidth: 1,
-                                    borderColor: "#fde68a",
-                                    paddingHorizontal: 7,
+                                    borderColor: "#cbd5e1",
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 5,
+                                    borderRadius: 8,
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    gap: 3,
+                                  }}
+                                >
+                                  <Feather name="edit-2" size={11} color="#0284c7" />
+                                  <Text style={{ fontSize: 10, fontWeight: "800", color: "#334155" }}>
+                                    Edit
+                                  </Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                  onPress={() => handleSelectProfile(p)}
+                                  style={{
+                                    backgroundColor: "#0284c7",
+                                    paddingHorizontal: 9,
+                                    paddingVertical: 5,
+                                    borderRadius: 8,
+                                    flexDirection: "row",
+                                    alignItems: "center",
+                                    gap: 3,
+                                  }}
+                                >
+                                  <Ionicons name="checkmark" size={12} color="#ffffff" />
+                                  <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#ffffff" }}>
+                                    Select
+                                  </Text>
+                                </TouchableOpacity>
+
+                                {phoneProfiles.length > 1 && (
+                                  <TouchableOpacity
+                                    onPress={() => {
+                                      setMergingSourceProfile(p);
+                                      const other = phoneProfiles.find((o) => o.regId !== p.regId);
+                                      setMergingTargetRegId(other ? other.regId : "");
+                                    }}
+                                    style={{
+                                      backgroundColor: "#fef3c7",
+                                      borderWidth: 1,
+                                      borderColor: "#fde68a",
+                                      paddingHorizontal: 7,
+                                      paddingVertical: 5,
+                                      borderRadius: 8,
+                                    }}
+                                  >
+                                    <MaterialCommunityIcons name="source-merge" size={13} color="#b45309" />
+                                  </TouchableOpacity>
+                                )}
+
+                                <TouchableOpacity
+                                  onPress={() => handleDeleteProfile(p.regId, p.name)}
+                                  style={{
+                                    backgroundColor: "#fee2e2",
+                                    borderWidth: 1,
+                                    borderColor: "#fecaca",
+                                    paddingHorizontal: 6,
                                     paddingVertical: 5,
                                     borderRadius: 8,
                                   }}
                                 >
-                                  <MaterialCommunityIcons name="source-merge" size={13} color="#b45309" />
+                                  <Feather name="trash-2" size={12} color="#dc2626" />
                                 </TouchableOpacity>
-                              )}
-
-                              <TouchableOpacity
-                                onPress={() => handleDeleteProfile(p.regId, p.name)}
-                                style={{
-                                  backgroundColor: "#fee2e2",
-                                  borderWidth: 1,
-                                  borderColor: "#fecaca",
-                                  paddingHorizontal: 6,
-                                  paddingVertical: 5,
-                                  borderRadius: 8,
-                                }}
-                              >
-                                <Feather name="trash-2" size={12} color="#dc2626" />
-                              </TouchableOpacity>
-                            </View>
+                              </View>
                             )}
                           </View>
                         </View>

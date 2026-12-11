@@ -234,7 +234,7 @@ export default function DoctorPatientListPage() {
                 </span>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
-                {branchName || "All Branches"} • Patient medical records (MRN) &amp; directory
+                Patient medical records (MRN) &amp; directory
               </p>
             </div>
 

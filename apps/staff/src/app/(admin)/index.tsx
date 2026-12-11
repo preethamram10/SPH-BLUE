@@ -15,7 +15,7 @@ import {
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { removeAuthToken } from "../../services/auth";
+import { removeAuthToken, confirmLogout } from "../../services/auth";
 import { API_BASE_URL } from "../../config/api";
 import { AdminBottomNav } from "../../components/admin/AdminBottomNav";
 
@@ -110,10 +110,12 @@ export default function AdminDashboard() {
     router.push(route as any);
   };
 
-  const handleLogout = async () => {
-    closeDrawer();
-    await removeAuthToken();
-    router.replace("/(auth)/login");
+  const handleLogout = () => {
+    confirmLogout(async () => {
+      closeDrawer();
+      await removeAuthToken();
+      router.replace("/(auth)/login");
+    }, "Are you sure you want to log out of Admin Portal?");
   };
 
   return (
@@ -562,6 +564,19 @@ export default function AdminDashboard() {
                   <Ionicons name="people-outline" size={18} color="#7c3aed" />
                 </View>
                 <Text style={styles.drawerMenuText}>Employee Management</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
+              {/* Generate OTP for Staff / Doctors / Telecallers */}
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(admin)/generate-otp")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="key-outline" size={18} color="#0284c7" />
+                </View>
+                <Text style={styles.drawerMenuText}>Generate OTP</Text>
                 <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
               </TouchableOpacity>
 

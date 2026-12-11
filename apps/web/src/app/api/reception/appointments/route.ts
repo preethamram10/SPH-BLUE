@@ -147,10 +147,7 @@ export async function POST(req: NextRequest) {
       const phoneProfiles = await patientService.getProfilesByPhone(cleanPhone);
       const normName = (patientName || "").trim().toLowerCase();
       matchedPatient = phoneProfiles.find(
-        (p) =>
-          p.name.trim().toLowerCase() === normName ||
-          p.name.toLowerCase().includes(normName) ||
-          normName.includes(p.name.toLowerCase())
+        (p) => p.name.trim().toLowerCase() === normName
       );
     }
 
@@ -160,7 +157,7 @@ export async function POST(req: NextRequest) {
         ? registrationId.trim().toUpperCase()
         : await registrationSequenceService.getNextRegistrationId(branch || "KPB");
 
-    const finalIsReback = Boolean(isReback || matchedPatient);
+    const finalIsReback = Boolean(matchedPatient);
     let resolvedMarketingSource = marketingSource || "Walk-in Direct";
     if (finalIsReback) {
       const srcInfo = patientService.resolveNextAppointmentSourceForProfile(finalRegId, matchedPatient);

@@ -1433,7 +1433,7 @@ function TelecallerDashboardContent() {
           selectedTimeSlot: bookTimeSlot,
           notes: bookNotes || "Booked from telecaller appointment desk",
           registrationId: finalRegId,
-          isReback: Boolean(deskFoundProfile || deskRegId),
+          isReback: Boolean(deskFoundProfile?.regId),
           telecallerId: localStorage.getItem("telecaller_id") || currentTelecallerId || undefined,
           bookedById: localStorage.getItem("telecaller_id") || currentTelecallerId || undefined,
           bookedByName: localStorage.getItem("telecaller_name") || localStorage.getItem("user_name") || currentTelecallerName,

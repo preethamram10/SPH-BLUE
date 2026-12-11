@@ -34,6 +34,7 @@ function getExpoLocationModule(): any | null {
 }
 import { clearAllAuthData, getActiveStaff } from "../../services/auth";
 import { API_BASE_URL } from "../../config/api";
+import { showToast } from "../../components/ToastHost";
 import { StaffBottomNav, StaffTabType } from "../../components/staff/StaffBottomNav";
 
 const COLORS = {
@@ -1021,6 +1022,7 @@ export default function MobileStaffDashboard() {
       const shiftLabel = punchShiftToConfirm === "shift2" ? "Shift 2 (Evening)" : "Shift 1 (Morning)";
 
       if (punchTypeToConfirm === "in") {
+        showToast(`Punched In (${currentTime}) ✓`, "success");
         setIsPunchedIn(true);
         setPunchInTime(data.shift1PunchInTime || data.punchInTime || currentTime);
         setPunchStatus(data.status);
@@ -1039,6 +1041,7 @@ export default function MobileStaffDashboard() {
           );
         }
       } else {
+        showToast(`Punched Out (${currentTime}) ✓`, "success");
         if (!isMulti || punchShiftToConfirm === "shift2") {
           setIsPunchedOut(true);
           setPunchOutTime(data.shift2PunchOutTime || data.punchOutTime || currentTime);
@@ -1119,7 +1122,7 @@ export default function MobileStaffDashboard() {
     Alert.alert("Sign Out", "Are you sure you want to sign out of the Staff Portal?", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Log Out",
+        text: "Continue Logout",
         style: "destructive",
         onPress: async () => {
           await clearAllAuthData();

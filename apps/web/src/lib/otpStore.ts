@@ -1,10 +1,11 @@
 import crypto from "crypto";
 
 export const OTP_EXPIRY_MS = 2 * 60 * 1000; // 2 minutes
+export const ADMIN_OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes for Admin-generated OTPs
 export const OTP_MAX_ATTEMPTS_BEFORE_COOLDOWN = 3; // 3 sends/resends per day before cooldown
 export const OTP_COOLDOWN_MS = 5 * 60 * 1000; // 5-minute cooling period
 
-// Real 4-digit SMS OTP enabled across Web, Staff, and Patient apps.
+// Real SMS OTP enabled (set true only for local offline testing with 1234).
 export const TEMP_TEST_OTP_ENABLED = false;
 export const TEMP_TEST_OTP_CODE = "1234";
 
@@ -14,6 +15,9 @@ interface OtpEntry {
   dayKey: string;
   sendCount: number;
   cooldownUntil: number;
+  isAdminGenerated?: boolean;
+  lastAdminOtpUsed?: string;
+  lastAdminOtpUsedAt?: number;
 }
 
 declare global {
@@ -42,6 +46,89 @@ export function generateFourDigitOtp(): string {
   return String(crypto.randomInt(1000, 10000));
 }
 
+export function issueAdminOtpForPhone(rawPhone: string): {
+  allowed: boolean;
+  otp?: string;
+  expiresInSeconds?: number;
+  expiresAt?: number;
+  error?: string;
+} {
+  const phone = normalizeOtpPhone(rawPhone);
+  if (phone.length < 10) {
+    return { allowed: false, error: "Valid 10-digit mobile number is required." };
+  }
+  const store = getStore();
+  const now = Date.now();
+  const today = getTodayISTKey();
+  const existing = store.get(phone);
+  const otp = generateFourDigitOtp();
+  const expiresAt = now + ADMIN_OTP_EXPIRY_MS;
+
+  store.set(phone, {
+    otp,
+    expiresAt,
+    dayKey: today,
+    sendCount: existing?.dayKey === today ? existing.sendCount : 0,
+    cooldownUntil: existing?.dayKey === today ? existing.cooldownUntil : 0,
+    isAdminGenerated: true,
+    lastAdminOtpUsed: undefined,
+    lastAdminOtpUsedAt: undefined,
+  });
+
+  return {
+    allowed: true,
+    otp,
+    expiresAt,
+    expiresInSeconds: Math.floor(ADMIN_OTP_EXPIRY_MS / 1000),
+  };
+}
+
+export function getAdminOtpStatus(rawPhone: string): {
+  active: boolean;
+  otp?: string;
+  expiresAt?: number;
+  expiresInSeconds?: number;
+  acknowledged?: boolean;
+  usedOtp?: string;
+  usedAt?: number;
+} {
+  const phone = normalizeOtpPhone(rawPhone);
+  if (phone.length < 10) return { active: false };
+  const entry = getStore().get(phone);
+  const now = Date.now();
+  if (entry && entry.isAdminGenerated && entry.otp && entry.expiresAt > now) {
+    return {
+      active: true,
+      otp: entry.otp,
+      expiresAt: entry.expiresAt,
+      expiresInSeconds: Math.max(1, Math.ceil((entry.expiresAt - now) / 1000)),
+    };
+  }
+  if (entry && entry.lastAdminOtpUsed && entry.lastAdminOtpUsedAt && now - entry.lastAdminOtpUsedAt <= 24 * 60 * 60 * 1000) {
+    return {
+      active: false,
+      acknowledged: true,
+      usedOtp: entry.lastAdminOtpUsed,
+      usedAt: entry.lastAdminOtpUsedAt,
+    };
+  }
+  return { active: false };
+}
+
+export function clearAdminOtpAck(rawPhone: string): void {
+  const phone = normalizeOtpPhone(rawPhone);
+  if (phone.length < 10) return;
+  const store = getStore();
+  const entry = store.get(phone);
+  if (entry) {
+    store.set(phone, {
+      ...entry,
+      lastAdminOtpUsed: undefined,
+      lastAdminOtpUsedAt: undefined,
+    });
+  }
+}
+
 export function issueOtpForPhone(rawPhone: string): {
   allowed: boolean;
   otp?: string;
@@ -49,11 +136,29 @@ export function issueOtpForPhone(rawPhone: string): {
   attemptsUsed?: number;
   maxAttempts?: number;
   retryAfterSeconds?: number;
+  isAdminGenerated?: boolean;
   error?: string;
 } {
   const phone = normalizeOtpPhone(rawPhone);
   if (phone.length < 10) {
     return { allowed: false, error: "Valid 10-digit mobile number is required." };
+  }
+
+  const store = getStore();
+  const now = Date.now();
+  const today = getTodayISTKey();
+  const existing = store.get(phone);
+
+  // If Admin already generated an active OTP for THIS specific number, keep it and skip SMS
+  if (existing && existing.isAdminGenerated && existing.otp && existing.expiresAt > now) {
+    return {
+      allowed: true,
+      otp: existing.otp,
+      expiresInSeconds: Math.max(1, Math.ceil((existing.expiresAt - now) / 1000)),
+      attemptsUsed: 1,
+      maxAttempts: OTP_MAX_ATTEMPTS_BEFORE_COOLDOWN,
+      isAdminGenerated: true,
+    };
   }
 
   if (TEMP_TEST_OTP_ENABLED) {
@@ -65,11 +170,6 @@ export function issueOtpForPhone(rawPhone: string): {
       maxAttempts: OTP_MAX_ATTEMPTS_BEFORE_COOLDOWN,
     };
   }
-
-  const store = getStore();
-  const now = Date.now();
-  const today = getTodayISTKey();
-  const existing = store.get(phone);
 
   let sendCount = 0;
   let cooldownUntil = 0;
@@ -143,12 +243,26 @@ export function verifyOtpForPhone(rawPhone: string, submittedOtp: string): {
     return { valid: false, error: "Phone number and OTP are required." };
   }
 
+  const store = getStore();
+  const entry = store.get(phone);
+
+  // If Admin generated an OTP specifically for this phone number, verify and instantly disable it on login
+  if (entry && entry.isAdminGenerated && entry.otp && Date.now() <= entry.expiresAt && entry.otp === code) {
+    store.set(phone, {
+      ...entry,
+      otp: "",
+      expiresAt: 0,
+      isAdminGenerated: false,
+      lastAdminOtpUsed: code,
+      lastAdminOtpUsedAt: Date.now(),
+    });
+    return { valid: true };
+  }
+
   if (TEMP_TEST_OTP_ENABLED && code === TEMP_TEST_OTP_CODE) {
     return { valid: true };
   }
 
-  const store = getStore();
-  const entry = store.get(phone);
   if (!entry || !entry.otp) {
     return { valid: false, error: "No active OTP found. Please request a new OTP." };
   }
@@ -166,6 +280,7 @@ export function verifyOtpForPhone(rawPhone: string, submittedOtp: string): {
     ...entry,
     otp: "",
     expiresAt: 0,
+    isAdminGenerated: false,
   });
 
   return { valid: true };

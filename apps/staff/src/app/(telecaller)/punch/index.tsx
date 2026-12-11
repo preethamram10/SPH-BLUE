@@ -18,6 +18,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { API_BASE_URL } from "../../../config/api";
+import { showToast } from "../../../components/ToastHost";
 import {
   getActiveStaff,
   getAssignedBranch,
@@ -232,6 +233,10 @@ export default function TelecallerPunchScreen() {
       const data = await res.json();
       if (res.ok && !data?.error) {
         setPunchModalVisible(false);
+        showToast(
+          punchTypeToConfirm === "in" ? "Punched In successfully ✓" : "Punched Out successfully ✓",
+          "success"
+        );
         Alert.alert(
           "Success",
           punchTypeToConfirm === "in"

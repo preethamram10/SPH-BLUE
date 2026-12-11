@@ -1,5 +1,228 @@
 [
   {
+    "id": "NTF-1796996237725-ezks8",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796996070298_jgfi"
+    },
+    "createdAt": "2026-12-11T13:37:17.725Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796996237723-jfvne",
+    "title": "Fee Collected ✓",
+    "body": "Preetham paid ₹1 via CASH (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796996070298_jgfi"
+    },
+    "createdAt": "2026-12-11T13:37:17.723Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796996084280-yu928",
+    "title": "Follow-Up Scheduled ✓",
+    "body": "Your next follow-up is scheduled for 06-12-2026.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_FOLLOW_UP_UPDATED",
+      "appointmentId": "apt_1796996070298_jgfi"
+    },
+    "createdAt": "2026-12-11T13:34:44.280Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796996070329-p093c",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 12-12-2026 at 12:45 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796996070298_jgfi"
+    },
+    "createdAt": "2026-12-11T13:34:30.329Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796996070324-da0dp",
+    "title": "New Appointment Booked",
+    "body": "Preetham • 12-12-2026 12:45 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796996070298_jgfi",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-11T13:34:30.324Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796996028844-stf0o",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 12-12-2026 at 12:30 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "3256325632"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796996028803_79s3"
+    },
+    "createdAt": "2026-12-11T13:33:48.844Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796996028838-hkq3o",
+    "title": "New Appointment Booked",
+    "body": "Roja • 12-12-2026 12:30 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796996028803_79s3",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-11T13:33:48.839Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796995994532-sokyw",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "3256325632"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1796993457717_0tw0"
+    },
+    "createdAt": "2026-12-11T13:33:14.532Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796995994526-ow8di",
+    "title": "Fee Collected ✓",
+    "body": "Roja paid ₹1 via CASH (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1796993457717_0tw0"
+    },
+    "createdAt": "2026-12-11T13:33:14.526Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796993457743-pmgty",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 11-12-2026 at 06:30 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "3256325632"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796993457717_0tw0"
+    },
+    "createdAt": "2026-12-11T12:50:57.743Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1796993457740-yywip",
+    "title": "New Appointment Booked",
+    "body": "Roja • 11-12-2026 06:30 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1796993457717_0tw0",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-11T12:50:57.740Z",
+    "readBy": []
+  },
+  {
     "id": "NTF-1796840968287-si19e",
     "title": "Appointment & Payment Completed ✓",
     "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",

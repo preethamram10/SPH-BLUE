@@ -61,7 +61,14 @@ export async function GET(req: NextRequest) {
     // Multiple profiles can share a phone number, but each profile's history belongs ONLY to its own ID
     const allAppts = await appointmentService.getAppointments(undefined, undefined, undefined, false, false);
     const patientAppts = allAppts.filter((a) => {
-      if (a.isDeleted) return false;
+      if (a.isDeleted || a.status === "CANCELLED") return false;
+      const isCompletedOrPaid =
+        Boolean(a.isFeeCollected) ||
+        Boolean(a.paidAt) ||
+        a.status === "COMPLETED" ||
+        Boolean((a as any).isOldEntry) ||
+        Boolean((a as any).isHistorical);
+      if (!isCompletedOrPaid) return false;
       if (cleanRegId) {
         return (a.registrationId || "").trim().toUpperCase() === cleanRegId;
       }

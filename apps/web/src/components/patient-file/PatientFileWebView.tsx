@@ -274,13 +274,13 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
               .catch(() => {});
           }
 
-          if (pf.prescriptionImages) setUploadedImages(pf.prescriptionImages);
-          if (pf.sharedMediaLinks && Array.isArray(pf.sharedMediaLinks)) setAttachedSharedLinks(pf.sharedMediaLinks);
-          if (pf.prescriptionText) setPrescriptionText(pf.prescriptionText);
+          setUploadedImages(Array.isArray(pf.prescriptionImages) ? pf.prescriptionImages : []);
+          setAttachedSharedLinks(Array.isArray(pf.sharedMediaLinks) ? pf.sharedMediaLinks : []);
+          setPrescriptionText(pf.prescriptionText || "");
           if (pf.followUpInterval) setFollowUpInterval(pf.followUpInterval);
           if (pf.followUpDate || pf.activeFollowUpDate) setFollowUpDate(pf.followUpDate || pf.activeFollowUpDate);
-          if (pf.consultationFee) setConsultationFee(String(pf.consultationFee));
-          if (pf.dietPlan) setDietPlan(pf.dietPlan);
+          setConsultationFee(pf.consultationFee ? String(pf.consultationFee) : "");
+          setDietPlan(pf.dietPlan || "");
           const hasLoadedDiet = Boolean(pf.dietPlan && String(pf.dietPlan).trim().length > 0);
           if (hasLoadedDiet) {
             if (typeof pf.dietPlanFee === "number") setDietPlanFee(pf.dietPlanFee);
@@ -745,6 +745,10 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
           dietFee: effectiveDietFee,
           dietPlan: hasDiet ? dietPlan : "",
           prescriptionImages: uploadedImages,
+          prescriptionText,
+          firstConsultOnlyCompleted: Boolean(data.appointment?.firstConsultOnlyCompleted),
+          isSentToReception: true,
+          updatedAt: data.appointment?.updatedAt || new Date().toISOString(),
           hasPackage: patientData.hasPackage,
           packageName: patientData.packageName || patientData.activePackage?.packageName,
           packageTotalAmount: patientData.activePackage?.totalAmount,
@@ -1689,7 +1693,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                     className={`flex-1 py-1.5 rounded-md font-bold text-xs transition-colors cursor-pointer ${historyTab === "prescriptions" ? "bg-white text-slate-900 shadow-2xs" : "text-slate-600 hover:text-slate-900"
                       }`}
                   >
-                    Prescriptions ({patientHistory.filter((h) => h.prescriptionImages && h.prescriptionImages.length > 0).length})
+                    Prescriptions ({patientHistory.filter((h) => (h.prescriptionImages && h.prescriptionImages.length > 0) || Boolean(h.prescriptionText && h.prescriptionText.trim())).length})
                   </button>
                   <button
                     onClick={() => setHistoryTab("payments")}
@@ -1702,7 +1706,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
 
                 {(() => {
                   const items = historyTab === "prescriptions"
-                    ? patientHistory.filter((h) => h.prescriptionImages && h.prescriptionImages.length > 0)
+                    ? patientHistory.filter((h) => (h.prescriptionImages && h.prescriptionImages.length > 0) || Boolean(h.prescriptionText && h.prescriptionText.trim()))
                     : historyTab === "payments"
                     ? patientHistory.filter((h) => h.isFeeCollected || (typeof h.totalPaid === "number" && h.totalPaid > 0) || (typeof h.totalAmountDue === "number" && h.totalAmountDue > 0))
                     : patientHistory;
@@ -1737,7 +1741,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                                 </div>
                               </div>
                               <span className="text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded-full">
-                                {h.prescriptionImages?.length || 0} Images
+                                {h.prescriptionImages?.length > 0 ? `${h.prescriptionImages.length} Images` : "Text Rx"}
                               </span>
                             </div>
 
@@ -1747,31 +1751,40 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                               </div>
                             )}
 
-                            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 pt-1">
-                              {h.prescriptionImages?.map((rxUrl: string, rIdx: number) => (
-                                <div
-                                  key={rIdx}
-                                  onClick={() => {
-                                    setUploadedImages(h.prescriptionImages);
-                                    setViewerIndex(rIdx);
-                                    setRotation(0);
-                                    setZoomScale(1);
-                                    setIsViewerOpen(true);
-                                  }}
-                                  className="group relative cursor-pointer border border-slate-200 hover:border-sky-500 rounded-lg overflow-hidden bg-white shadow-2xs transition-all"
-                                  title="Click to preview prescription"
-                                >
-                                  <img
-                                    src={resolvePrescriptionImageUrl(rxUrl)}
-                                    alt={`Rx ${rIdx + 1}`}
-                                    className="w-full h-20 object-cover group-hover:scale-105 transition-transform"
-                                  />
-                                  <div className="absolute bottom-0 inset-x-0 bg-slate-900/85 text-white text-[9px] font-bold text-center py-0.5">
-                                    Rx {rIdx + 1}
+                            {h.prescriptionText && (
+                              <div className="text-[11px] text-slate-700 bg-white p-2 rounded-lg border border-sky-200/80 whitespace-pre-wrap">
+                                <span className="font-bold text-sky-800 block mb-0.5">Prescription Remedies &amp; Notes:</span>
+                                {h.prescriptionText}
+                              </div>
+                            )}
+
+                            {h.prescriptionImages && h.prescriptionImages.length > 0 && (
+                              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2 pt-1">
+                                {h.prescriptionImages.map((rxUrl: string, rIdx: number) => (
+                                  <div
+                                    key={rIdx}
+                                    onClick={() => {
+                                      setUploadedImages(h.prescriptionImages);
+                                      setViewerIndex(rIdx);
+                                      setRotation(0);
+                                      setZoomScale(1);
+                                      setIsViewerOpen(true);
+                                    }}
+                                    className="group relative cursor-pointer border border-slate-200 hover:border-sky-500 rounded-lg overflow-hidden bg-white shadow-2xs transition-all"
+                                    title="Click to preview prescription"
+                                  >
+                                    <img
+                                      src={resolvePrescriptionImageUrl(rxUrl)}
+                                      alt={`Rx ${rIdx + 1}`}
+                                      className="w-full h-20 object-cover group-hover:scale-105 transition-transform"
+                                    />
+                                    <div className="absolute bottom-0 inset-x-0 bg-slate-900/85 text-white text-[9px] font-bold text-center py-0.5">
+                                      Rx {rIdx + 1}
+                                    </div>
                                   </div>
-                                </div>
-                              ))}
-                            </div>
+                                ))}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>

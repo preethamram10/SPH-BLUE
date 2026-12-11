@@ -8,6 +8,7 @@ import {
   generate30DayDietPlan,
   generate30DayDietSchedule,
   parse30DayDietPlan,
+  updateDayMealInPlanText,
   DayDietPlan,
   PatientMetrics,
 } from "./dietPlanData";
@@ -669,17 +670,37 @@ export function DietPlanManager({
                       <td className="py-2.5 px-3 border-r border-slate-200 font-black text-center text-sky-700 text-xs">
                         Day {d.day}
                       </td>
-                      <td className="py-2 px-3 border-r border-slate-200 text-[11px] leading-relaxed">
-                        {d.breakfast}
+                      <td className="p-1.5 border-r border-slate-200 align-top">
+                        <textarea
+                          rows={2}
+                          value={d.breakfast}
+                          onChange={(e) => setPlanText((prev) => updateDayMealInPlanText(prev, d.day, "breakfast", e.target.value))}
+                          className="w-full text-[11px] leading-relaxed text-slate-700 bg-transparent border border-transparent hover:border-slate-200 focus:border-sky-400 focus:bg-white rounded-md p-1.5 resize-y focus:outline-none"
+                        />
                       </td>
-                      <td className="py-2 px-3 border-r border-slate-200 text-[11px] leading-relaxed">
-                        {d.lunch}
+                      <td className="p-1.5 border-r border-slate-200 align-top">
+                        <textarea
+                          rows={2}
+                          value={d.lunch}
+                          onChange={(e) => setPlanText((prev) => updateDayMealInPlanText(prev, d.day, "lunch", e.target.value))}
+                          className="w-full text-[11px] leading-relaxed text-slate-700 bg-transparent border border-transparent hover:border-slate-200 focus:border-sky-400 focus:bg-white rounded-md p-1.5 resize-y focus:outline-none"
+                        />
                       </td>
-                      <td className="py-2 px-3 border-r border-slate-200 text-[11px] leading-relaxed">
-                        {d.snacks}
+                      <td className="p-1.5 border-r border-slate-200 align-top">
+                        <textarea
+                          rows={2}
+                          value={d.snacks}
+                          onChange={(e) => setPlanText((prev) => updateDayMealInPlanText(prev, d.day, "snacks", e.target.value))}
+                          className="w-full text-[11px] leading-relaxed text-slate-700 bg-transparent border border-transparent hover:border-slate-200 focus:border-sky-400 focus:bg-white rounded-md p-1.5 resize-y focus:outline-none"
+                        />
                       </td>
-                      <td className="py-2 px-3 text-[11px] leading-relaxed">
-                        {d.dinner}
+                      <td className="p-1.5 align-top">
+                        <textarea
+                          rows={2}
+                          value={d.dinner}
+                          onChange={(e) => setPlanText((prev) => updateDayMealInPlanText(prev, d.day, "dinner", e.target.value))}
+                          className="w-full text-[11px] leading-relaxed text-slate-700 bg-transparent border border-transparent hover:border-slate-200 focus:border-sky-400 focus:bg-white rounded-md p-1.5 resize-y focus:outline-none"
+                        />
                       </td>
                     </tr>
                   ))}

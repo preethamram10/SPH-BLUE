@@ -16,6 +16,7 @@ import {
   Sparkles,
   ShieldAlert,
 } from "lucide-react";
+import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 import {
   StaffAttendancePunchCard,
   AttendanceRecord,
@@ -34,6 +35,7 @@ export default function StaffDashboardPage() {
 
   // Active Tab: attendance | daily_work | leaves | pay_cuts
   const [activeTab, setActiveTab] = useState<"attendance" | "daily_work" | "leaves" | "pay_cuts">("attendance");
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   // Staff State
   const [staff, setStaff] = useState<{
@@ -159,6 +161,11 @@ export default function StaffDashboardPage() {
   };
 
   const handleLogout = () => {
+    setShowLogoutConfirm(true);
+  };
+
+  const confirmLogout = () => {
+    setShowLogoutConfirm(false);
     localStorage.removeItem("user_role");
     localStorage.removeItem("staff_id");
     localStorage.removeItem("staff_name");
@@ -198,6 +205,11 @@ export default function StaffDashboardPage() {
             </button>
           </div>
         </div>
+        <LogoutConfirmModal
+          isOpen={showLogoutConfirm}
+          onConfirm={confirmLogout}
+          onCancel={() => setShowLogoutConfirm(false)}
+        />
       </div>
     );
   }
@@ -519,6 +531,11 @@ export default function StaffDashboardPage() {
           </div>
         </div>
       )}
+      <LogoutConfirmModal
+        isOpen={showLogoutConfirm}
+        onConfirm={confirmLogout}
+        onCancel={() => setShowLogoutConfirm(false)}
+      />
     </div>
   );
 }

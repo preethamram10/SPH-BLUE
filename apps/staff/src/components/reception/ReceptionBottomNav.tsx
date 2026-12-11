@@ -19,7 +19,7 @@ export const ReceptionBottomNav: React.FC<ReceptionBottomNavProps> = ({ activeTa
     Alert.alert("Logout", "Are you sure you want to log out of Reception?", [
       { text: "Cancel", style: "cancel" },
       {
-        text: "Logout",
+        text: "Continue Logout",
         style: "destructive",
         onPress: async () => {
           await removeAuthToken();

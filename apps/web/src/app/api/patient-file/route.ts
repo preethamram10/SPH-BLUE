@@ -56,9 +56,9 @@ export async function GET(req: NextRequest) {
       totalLifetimePaid += paidForVisit;
     });
 
-    // History visits: include previous visits, plus current appointment if it already has prescriptions or fees
+    // History visits: include only completed/paid visits (or historical old entries) — never uncompleted/unpaid visits
     const historyVisits = allPatientVisits
-      .filter((a) => a.id !== appt.id || (a.prescriptionImages && a.prescriptionImages.length > 0) || a.isFeeCollected || a.status === "COMPLETED" || (typeof a.totalPaid === "number" && a.totalPaid > 0))
+      .filter((a) => Boolean(a.isFeeCollected) || a.status === "COMPLETED" || Boolean(a.paidAt) || Boolean((a as any).isOldEntry) || Boolean((a as any).isHistorical))
       .sort((a, b) => {
         const dtA = a.appointmentDate || a.createdAt || "";
         const dtB = b.appointmentDate || b.createdAt || "";

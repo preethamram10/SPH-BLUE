@@ -97,7 +97,7 @@ export default function RootIndex() {
         }
 
         // Only redirect to login if token is explicitly invalid
-        await clearAllAuthData();
+        await clearAllAuthData(true);
         router.replace("/(auth)/login");
       } catch (err) {
         router.replace("/(auth)/login");

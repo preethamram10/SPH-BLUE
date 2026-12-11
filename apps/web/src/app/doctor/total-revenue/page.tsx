@@ -36,7 +36,7 @@ export interface TransactionRecord {
   packageFee: number;
   dietFee?: number;
   totalAmount: number;
-  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free";
+  paymentMethod: "cash" | "upi" | "card" | "split" | "counter_upi" | "free" | "acute";
   displayPaymentMethod?: string;
   splitDetails?: { cash?: number; upi?: number; card?: number; counterUpi?: number };
   consultationMode?: "In-Clinic" | "Online" | string;
@@ -520,6 +520,8 @@ export default function DoctorTotalRevenuePage() {
             if (t.paymentMethod !== "split" && !disp.includes("split")) return false;
           } else if (revenueMethod === "free") {
             if (t.paymentMethod !== "free" && !disp.includes("free")) return false;
+          } else if (revenueMethod === "acute") {
+            if (t.paymentMethod !== "acute" && !disp.includes("acute")) return false;
           }
         }
 
@@ -542,6 +544,9 @@ export default function DoctorTotalRevenuePage() {
           } else if (qLower.includes("package")) {
             const isPkg = pType === "package" || sLower.includes("package") || (t.packageFee && t.packageFee > 0);
             if (!isPkg) return false;
+          } else if (qLower === "acute") {
+            const isAcute = pType === "acute" || sLower === "acute";
+            if (!isAcute) return false;
           } else if (qLower === "consultation" || qLower === "consultation only") {
             const isPureConsult = pType === "consultation" || (sLower.includes("consultation") && !sLower.includes("medicine"));
             if (!isPureConsult) return false;
@@ -629,6 +634,7 @@ export default function DoctorTotalRevenuePage() {
     let splitConsultation = 0;
     let splitConsultationMed = 0;
     let splitMedicine = 0;
+    let splitAcute = 0;
     let splitCarePackage = 0;
     let splitDietPlan = 0;
 
@@ -668,6 +674,8 @@ export default function DoctorTotalRevenuePage() {
         }
       } else if (t.paymentMethod === "free" || disp.includes("free")) {
         // Free (₹0) visits do not add to paid counter/cash/online totals
+      } else if (t.paymentMethod === "acute" || disp.includes("acute")) {
+        // Tracked in splitAcute
       } else {
         counterUpiTotal += t.totalAmount;
       }
@@ -683,6 +691,8 @@ export default function DoctorTotalRevenuePage() {
       if (pType === "package" || pkgAmount > 0 || sLower.includes("package")) {
         // Full Package payment or package installment
         splitCarePackage += t.totalAmount;
+      } else if (pType === "acute" || sLower === "acute") {
+        splitAcute += t.totalAmount;
       } else if (pType === "split") {
         // Explicitly split: consultation fee to consultation, medicine fee to medicine
         if (consultAmount > 0) splitConsultation += consultAmount;
@@ -742,6 +752,7 @@ export default function DoctorTotalRevenuePage() {
       splitConsultation,
       splitConsultationMed,
       splitMedicine,
+      splitAcute,
       splitCarePackage,
       splitDietPlan,
       sourceTotals,
@@ -1017,6 +1028,12 @@ export default function DoctorTotalRevenuePage() {
                   </span>
                 </div>
                 <div className="flex justify-between">
+                  <span className="text-slate-500">Acute:</span>
+                  <span className="font-bold text-rose-600">
+                    ₹{revenueSummary.splitAcute.toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex justify-between">
                   <span className="text-slate-500">Packages:</span>
                   <span className="font-bold text-purple-600">
                     ₹{revenueSummary.splitCarePackage.toLocaleString("en-IN")}
@@ -1260,6 +1277,7 @@ export default function DoctorTotalRevenuePage() {
                   <option value="card">Card</option>
                   <option value="split">Split Payment</option>
                   <option value="free">Free (₹0)</option>
+                  <option value="acute">Acute</option>
                 </select>
               </div>
 
@@ -1280,6 +1298,7 @@ export default function DoctorTotalRevenuePage() {
                   <option value="Consultation">Consultation Only</option>
                   <option value="Medicine Only">Medicine Only</option>
                   <option value="Consultation & Medicine">Consultation & Medicine</option>
+                  <option value="Acute">Acute</option>
                   <option value="Package">Package</option>
                   <option value="Diet Plan">Diet Plan</option>
                 </select>
