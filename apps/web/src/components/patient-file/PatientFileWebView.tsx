@@ -719,13 +719,48 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
         return;
       }
 
-      const alreadyPaidNow = Boolean(isFeeAlreadyCollected || data.appointment?.isFeeCollected);
+      const alreadyPaidNow = Boolean(
+        isFeeAlreadyCollected ||
+        data.appointment?.isFeeCollected ||
+        patientData?.telecallerConsultationPaid
+      );
 
       if (alreadyPaidNow) {
-        alert(
-          `Consultation & prescription completed for ${patientData.patientName}!\nFee (₹${collectedAmountDisplay}) was already collected.`
+        const paidAppt = data.appointment || {};
+        const paidConsult = Number(
+          paidAppt.consultationFee ??
+            (parseFloat(consultationFee) || patientData?.telecallerConsultationFee || 0)
         );
-        handleBack();
+        const paidTotal = Number(paidAppt.totalPaid ?? paidAppt.totalAmountDue ?? paidConsult);
+        setIsPaymentCompleted(true);
+        setSelectedPaymentAppt({
+          ...paidAppt,
+          id: appointmentId || paidAppt.id || "temp-id",
+          patientName: patientData.patientName,
+          phoneNumber: patientData.phone,
+          phone: patientData.phone,
+          registrationId: patientData.registrationId,
+          patientId: patientData.registrationId,
+          doctorName: patientData.doctorName || "Dr. Prashant K Vaidya",
+          branch: patientData.branch,
+          appointmentDate: patientData.appointmentDate || new Date().toISOString().split("T")[0],
+          timeSlot: patientData.timeSlot || "02:30 PM",
+          consultationFee: paidConsult,
+          totalAmountDue: Number(paidAppt.totalAmountDue ?? paidTotal),
+          totalPaid: paidTotal,
+          paymentType: paidAppt.paymentType || "consultation",
+          paymentMethod: paidAppt.paymentMethod || patientData?.paymentMethod || (patientData?.telecallerConsultationPaid ? "Razorpay (Telecaller)" : "UPI"),
+          dietPlan: hasDiet ? dietPlan : "",
+          dietPlanFee: effectiveDietFee,
+          dietFee: effectiveDietFee,
+          prescriptionImages: uploadedImages,
+          prescriptionText,
+          hasPackage: patientData.hasPackage,
+          activePackage: patientData.activePackage,
+          isFeeCollected: true,
+          status: "COMPLETED",
+        });
+        setIsPaymentModalOpen(true);
       } else if (role === "RECEPTION") {
         // Reception clicked Send to Reception / Save & Collect Fee:
         // Immediately open the Fee Collection modal right here
@@ -1650,15 +1685,15 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                     onClick={handleSendToReception}
                     disabled={isSubmitting}
                     className={`w-full py-3 rounded-lg text-white font-extrabold text-xs transition-colors shadow-sm disabled:opacity-60 cursor-pointer ${
-                      isFeeAlreadyCollected
+                      isFeeAlreadyCollected || patientData?.telecallerConsultationPaid
                         ? "bg-emerald-600 hover:bg-emerald-700"
                         : "bg-sky-600 hover:bg-sky-700"
                     }`}
                   >
                     {isSubmitting
                       ? "Submitting..."
-                      : isFeeAlreadyCollected
-                        ? "Complete Consultation"
+                      : isFeeAlreadyCollected || patientData?.telecallerConsultationPaid
+                        ? "Complete Visit"
                         : role === "RECEPTION"
                           ? "Save & Collect Fee"
                           : "Send to Reception"}

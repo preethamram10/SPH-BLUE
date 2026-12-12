@@ -171,7 +171,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: false, error: "Appointment ID is required" }, { status: 400 });
     }
     const existing = await appointmentService.getAppointmentById(id);
-    const alreadyPaid = Boolean(existing?.isFeeCollected);
+    const alreadyPaid = Boolean(existing?.isFeeCollected || existing?.telecallerConsultationPaid);
 
     const updated = await appointmentService.updatePatientFile(id, {
       diagnosisNotes,

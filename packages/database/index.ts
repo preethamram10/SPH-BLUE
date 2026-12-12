@@ -209,7 +209,7 @@ async function cascadeBranchRename(oldName: string, newName: string): Promise<vo
       },
       data: { name: targetNewName },
     });
-  } catch (err) {}
+  } catch (err) { }
 
   // 2. Direct database updates via raw SQL for any database tables
   try {
@@ -222,9 +222,9 @@ async function cascadeBranchRename(oldName: string, newName: string): Promise<vo
       `UPDATE "PackageMember" SET "branch" = '${targetNewName}' WHERE "branch" ILIKE '%${oldName}%' OR "branch" ILIKE '%Chandanagar Nagar%'`,
     ];
     for (const q of rawQueries) {
-      await prisma.$executeRawUnsafe(q).catch(() => {});
+      await prisma.$executeRawUnsafe(q).catch(() => { });
     }
-  } catch (err) {}
+  } catch (err) { }
 
   // 1. Appointments Store (in-memory / cache)
   try {
@@ -948,7 +948,7 @@ export const employeeService = {
         global.__sphDoctorSchedulesStore = schedFiltered;
         saveSchedulesToDisk(schedFiltered);
       }
-    } catch {}
+    } catch { }
 
     return true;
   },
@@ -2180,7 +2180,7 @@ function savePatientsToDisk(data: PatientRecord[]): void {
     if (fs.existsSync(file)) {
       global.__sphPatientsLastMtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
   rebuildPatientIndices(data);
 }
 
@@ -2191,7 +2191,7 @@ function getPatientsStore(): PatientRecord[] {
     if (fs.existsSync(file)) {
       mtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 
   if (
     !global.__sphPatientsStore ||
@@ -2338,8 +2338,8 @@ export const patientService = {
       .find((s) => s && !["old patient", "walk-in", "walk-in direct"].includes(s.toLowerCase()));
     const fallbackOriginal =
       !(patient as any)?.sourceLockedForStaff &&
-      (!rawPatSource || ["walk-in", "walk-in direct", "old patient"].includes(rawPatSource.toLowerCase())) &&
-      firstOptedApptSource
+        (!rawPatSource || ["walk-in", "walk-in direct", "old patient"].includes(rawPatSource.toLowerCase())) &&
+        firstOptedApptSource
         ? firstOptedApptSource
         : rawPatSource || firstOptedApptSource;
     const hasNonOldOriginal = Boolean(fallbackOriginal && String(fallbackOriginal).trim().toLowerCase() !== "old patient");
@@ -2421,7 +2421,7 @@ export const patientService = {
     });
 
     if (existingIdx >= 0) {
-    const existingSrc = store[existingIdx].source || store[existingIdx].marketingSource || "";
+      const existingSrc = store[existingIdx].source || store[existingIdx].marketingSource || "";
       const incomingSrc = data.source || data.marketingSource || "";
       const isExistingDefaultWalkIn =
         !store[existingIdx].sourceLockedForStaff &&
@@ -2435,8 +2435,8 @@ export const patientService = {
         isExistingDefaultWalkIn && isIncomingSpecific
           ? incomingSrc
           : existingSrc &&
-              existingSrc.trim().toLowerCase() !== "old patient" &&
-              (incomingSrc.trim().toLowerCase() === "old patient" || !incomingSrc)
+            existingSrc.trim().toLowerCase() !== "old patient" &&
+            (incomingSrc.trim().toLowerCase() === "old patient" || !incomingSrc)
             ? existingSrc
             : incomingSrc || existingSrc || "Walk-in";
 
@@ -2580,7 +2580,7 @@ export const patientService = {
       latestLogs = p.sourceLogs || [];
       latestLocked = Boolean(
         p.sourceLockedForStaff ||
-          latestLogs.some((l) => l.changedByRole === "RECEPTION" || l.changedByRole === "HR")
+        latestLogs.some((l) => l.changedByRole === "RECEPTION" || l.changedByRole === "HR")
       );
       updatedAny = true;
     }
@@ -2801,11 +2801,11 @@ export const patientService = {
       const othersWithOldPhone =
         previousPhone.length === 10
           ? store.some(
-              (p) =>
-                !p.isDeleted &&
-                String(p.regId || "").trim().toUpperCase() !== cleanReg &&
-                normalizePhone(p.phone || "").slice(-10) === previousPhone
-            )
+            (p) =>
+              !p.isDeleted &&
+              String(p.regId || "").trim().toUpperCase() !== cleanReg &&
+              normalizePhone(p.phone || "").slice(-10) === previousPhone
+          )
           : true;
       let appUserUpdated = false;
       for (const u of appUsers) {
@@ -2869,7 +2869,7 @@ export const patientService = {
         global.__sphAppointmentsStore = appts;
         saveAppointmentsToDisk(appts);
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 2. Update in pay later store
     try {
@@ -2887,7 +2887,7 @@ export const patientService = {
         global.__sphPayLaterStore = payLaterList;
         savePayLaterToDisk(payLaterList);
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 3. Update in medicine requests store
     try {
@@ -2904,7 +2904,7 @@ export const patientService = {
         global.__sphMedicineRequestsStore = medReqs;
         saveMedicineRequestsToDisk(medReqs);
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 4. Update in package members store
     try {
@@ -2922,23 +2922,23 @@ export const patientService = {
         global.__sphPackageMembersStore = pkgList;
         savePackageMembersToDisk(pkgList);
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 5. Update PostgreSQL relational tables (Prisma & raw SQL)
     try {
       await prisma.$executeRawUnsafe(
         `UPDATE "Appointment" SET "patientName" = '${trimmedName}' WHERE "registrationId" = '${cleanReg}' OR "patientName" = '${oldName}';`
-      ).catch(() => {});
+      ).catch(() => { });
       await prisma.$executeRawUnsafe(
         `UPDATE "PatientProfile" SET "name" = '${trimmedName}' WHERE "mrn" = '${cleanReg}' OR "name" = '${oldName}';`
-      ).catch(() => {});
+      ).catch(() => { });
       await prisma.$executeRawUnsafe(
         `UPDATE "Patient" SET "name" = '${trimmedName}' WHERE "registrationId" = '${cleanReg}' OR "name" = '${oldName}';`
-      ).catch(() => {});
+      ).catch(() => { });
       await prisma.$executeRawUnsafe(
         `UPDATE "Invoice" SET "patientName" = '${trimmedName}' WHERE "patientName" = '${oldName}';`
-      ).catch(() => {});
-    } catch (_) {}
+      ).catch(() => { });
+    } catch (_) { }
 
     return store[idx];
   },
@@ -3016,7 +3016,7 @@ export const patientService = {
         saveAppointmentsToDisk(appts);
         deletedAny = true;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 3. Remove associated package members
     try {
@@ -3028,7 +3028,7 @@ export const patientService = {
         savePackageMembersToDisk(pkgs);
         deletedAny = true;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 4. Remove associated pay later records
     try {
@@ -3042,7 +3042,7 @@ export const patientService = {
         savePayLaterToDisk(payLater);
         deletedAny = true;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     // 5. Remove from PostgreSQL via Prisma
     try {
@@ -3052,13 +3052,13 @@ export const patientService = {
       });
       if (dbProfiles.length > 0) {
         const ids = dbProfiles.map((p) => p.id);
-        await prisma.consultation.deleteMany({ where: { patientId: { in: ids } } }).catch(() => {});
-        await prisma.invoice.deleteMany({ where: { patientId: { in: ids } } }).catch(() => {});
-        await prisma.appointment.deleteMany({ where: { patientId: { in: ids } } }).catch(() => {});
+        await prisma.consultation.deleteMany({ where: { patientId: { in: ids } } }).catch(() => { });
+        await prisma.invoice.deleteMany({ where: { patientId: { in: ids } } }).catch(() => { });
+        await prisma.appointment.deleteMany({ where: { patientId: { in: ids } } }).catch(() => { });
         await prisma.patientProfile.deleteMany({ where: { id: { in: ids } } });
         deletedAny = true;
       }
-    } catch (_) {}
+    } catch (_) { }
 
     return deletedAny;
   },
@@ -3102,12 +3102,12 @@ export const patientService = {
       });
       if (dbProfiles.length > 0) {
         const ids = dbProfiles.map((p) => p.id);
-        await prisma.consultation.deleteMany({ where: { patientId: { in: ids } } }).catch(() => {});
-        await prisma.invoice.deleteMany({ where: { patientId: { in: ids } } }).catch(() => {});
-        await prisma.appointment.deleteMany({ where: { patientId: { in: ids } } }).catch(() => {});
+        await prisma.consultation.deleteMany({ where: { patientId: { in: ids } } }).catch(() => { });
+        await prisma.invoice.deleteMany({ where: { patientId: { in: ids } } }).catch(() => { });
+        await prisma.appointment.deleteMany({ where: { patientId: { in: ids } } }).catch(() => { });
         await prisma.patientProfile.deleteMany({ where: { id: { in: ids } } });
       }
-    } catch (_) {}
+    } catch (_) { }
 
     return { deletedCount: Math.max(deletedCount, regIds.length), deletedRegIds: regIds };
   },
@@ -3357,7 +3357,7 @@ function saveAppointmentsToDisk(data: AppointmentRecord[]): void {
     if (fs.existsSync(file)) {
       global.__sphApptsLastMtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
   rebuildAppointmentIndices();
 }
 
@@ -3368,7 +3368,7 @@ function getAppointmentsStore(): AppointmentRecord[] {
     if (fs.existsSync(file)) {
       mtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 
   if (
     !global.__sphAppointmentsStore ||
@@ -3442,27 +3442,36 @@ export function decorateAppointmentWithVisitInfo(
   const candidatePool: AppointmentRecord[] = [];
   const seenIds = new Set<string>();
 
-  if (aReg) {
-    const list = apptRegIdx.get(aReg);
-    if (list) {
-      for (const item of list) {
-        if (item.id !== a.id && !seenIds.has(item.id)) {
-          seenIds.add(item.id);
-          candidatePool.push(item);
+  if (allStore) {
+    for (const item of allStore) {
+      if (item.id !== a.id && !seenIds.has(item.id) && matchPatientProfile(a, item)) {
+        seenIds.add(item.id);
+        candidatePool.push(item);
+      }
+    }
+  } else {
+    if (aReg) {
+      const list = apptRegIdx.get(aReg);
+      if (list) {
+        for (const item of list) {
+          if (item.id !== a.id && !seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            candidatePool.push(item);
+          }
         }
       }
     }
-  }
-  if (aPhone) {
-    const list = apptPhoneIdx.get(aPhone);
-    if (list) {
-      for (const item of list) {
-        if (item.id !== a.id && !seenIds.has(item.id)) {
-          // STRICT PROFILE MATCH: Candidate must belong to THIS patient profile!
-          // (matching registration ID or matching name on the same phone number)
-          if (matchPatientProfile(a, item)) {
-            seenIds.add(item.id);
-            candidatePool.push(item);
+    if (aPhone) {
+      const list = apptPhoneIdx.get(aPhone);
+      if (list) {
+        for (const item of list) {
+          if (item.id !== a.id && !seenIds.has(item.id)) {
+            // STRICT PROFILE MATCH: Candidate must belong to THIS patient profile!
+            // (matching registration ID or matching name on the same phone number)
+            if (matchPatientProfile(a, item)) {
+              seenIds.add(item.id);
+              candidatePool.push(item);
+            }
           }
         }
       }
@@ -3481,9 +3490,18 @@ export function decorateAppointmentWithVisitInfo(
     }
   );
 
+  const selfIsCompleted =
+    a.status === "COMPLETED" ||
+    Boolean(a.isFeeCollected) ||
+    (typeof a.totalPaid === "number" && a.totalPaid > 0);
+  const patHistoricalVisits = Math.max(
+    0,
+    Number(pat?.completedVisitsCount || 0) - (selfIsCompleted ? 1 : 0)
+  );
+
   let completedCount = priorCompleted.length;
-  if (completedCount === 0 && pat?.completedVisitsCount !== undefined) {
-    completedCount = pat.completedVisitsCount;
+  if (completedCount === 0 && patHistoricalVisits > 0) {
+    completedCount = patHistoricalVisits;
   }
 
   // Check any prior active (non-deleted, non-cancelled) appointments
@@ -3519,10 +3537,10 @@ export function decorateAppointmentWithVisitInfo(
   const packageStartDate = activePkg?.startDate
     ? normalizeDateStr(activePkg.startDate)
     : activePkg?.createdAt
-    ? normalizeDateStr(activePkg.createdAt.slice(0, 10))
-    : undefined;
+      ? normalizeDateStr(activePkg.createdAt.slice(0, 10))
+      : undefined;
 
-  const hasHistory = completedCount > 0 || anyPrior.length > 0 || ((pat?.completedVisitsCount || 0) > 0);
+  const hasHistory = completedCount > 0 || anyPrior.length > 0 || patHistoricalVisits > 0;
   const isActualReback = Boolean(a.isReback && hasHistory);
 
   const badgeInfo = computePatientVisitBadge(completedCount, activeFollowUp, {
@@ -3796,9 +3814,9 @@ export const appointmentService = {
     const cleanSlot = timeSlot.trim().toUpperCase();
     return appointments.filter(
       (a) => a.timeSlot.trim().toUpperCase() === cleanSlot &&
-             a.status !== "CANCELLED" &&
-             !a.isDeleted &&
-             a.consultationMode?.trim().toLowerCase() !== "online"
+        a.status !== "CANCELLED" &&
+        !a.isDeleted &&
+        a.consultationMode?.trim().toLowerCase() !== "online"
     ).length;
   },
 
@@ -3833,7 +3851,7 @@ export const appointmentService = {
 
     try {
       await planSpreadService.refundPlan(store[idx].id);
-    } catch {}
+    } catch { }
 
     return store[idx];
   },
@@ -3872,7 +3890,7 @@ export const appointmentService = {
           isInstallment: false,
         });
       }
-    } catch {}
+    } catch { }
 
     return store[idx];
   },
@@ -3903,8 +3921,14 @@ export const appointmentService = {
         | "telecallerPaymentId"
         | "telecallerPaidAt"
         | "consultationFee"
+        | "isFeeCollected"
+        | "paymentMethod"
+        | "totalAmountDue"
+        | "totalPaid"
+        | "paidAt"
+        | "invoiceId"
       >
-    >
+    > & { paymentType?: string; paymentMode?: string }
   ): Promise<AppointmentRecord | null> {
     const store = getAppointmentsStore();
     const appt = store.find((a) => a.id === id || a.token === id);
@@ -3917,6 +3941,14 @@ export const appointmentService = {
     if (data.telecallerPaymentId !== undefined) appt.telecallerPaymentId = data.telecallerPaymentId;
     if (data.telecallerPaidAt !== undefined) appt.telecallerPaidAt = data.telecallerPaidAt;
     if (data.consultationFee !== undefined) appt.consultationFee = data.consultationFee;
+    if (data.isFeeCollected !== undefined) appt.isFeeCollected = data.isFeeCollected;
+    if (data.paymentType !== undefined) (appt as any).paymentType = data.paymentType;
+    if (data.paymentMethod !== undefined) appt.paymentMethod = data.paymentMethod;
+    if (data.paymentMode !== undefined) (appt as any).paymentMode = data.paymentMode;
+    if (data.totalAmountDue !== undefined) appt.totalAmountDue = data.totalAmountDue;
+    if (data.totalPaid !== undefined) appt.totalPaid = data.totalPaid;
+    if (data.paidAt !== undefined) appt.paidAt = data.paidAt;
+    if (data.invoiceId !== undefined) appt.invoiceId = data.invoiceId;
     appt.updatedAt = new Date().toISOString();
     global.__sphAppointmentsStore = store;
     saveAppointmentsToDisk(store);
@@ -4016,12 +4048,12 @@ export const appointmentService = {
       dietPlanFee?: number;
       totalAmountDue?: number;
       paymentMethod?: "CASH" | "COUNTER_UPI" | "ONLINE_UPI" | "CARD" | "SPLIT" | "SEND_TO_APP" | string;
-  splitDetails?: {
-    cash?: number;
-    upi?: number;
-    card?: number;
-    counterUpi?: number;
-  };
+      splitDetails?: {
+        cash?: number;
+        upi?: number;
+        card?: number;
+        counterUpi?: number;
+      };
       medicinesList?: Array<{
         name: string;
         type: string;
@@ -4039,7 +4071,7 @@ export const appointmentService = {
       discountApproved?: number;
       discountNotes?: string;
       discountStatus?: "NONE" | "PENDING" | "APPROVED" | "REJECTED";
-  discountRespondedAt?: string;
+      discountRespondedAt?: string;
       otherCharges?: number;
       discount?: number;
       discountReason?: string;
@@ -5273,8 +5305,8 @@ export const branchTargetService = {
           typeof a.totalPaid === "number" && a.totalPaid > 0
             ? a.totalPaid
             : typeof a.totalAmountDue === "number" && a.totalAmountDue > 0
-            ? a.totalAmountDue
-            : (a.consultationFee || 0) + (a.medicineFee || 0) + (a.dietPlanFee || 0);
+              ? a.totalAmountDue
+              : (a.consultationFee || 0) + (a.medicineFee || 0) + (a.dietPlanFee || 0);
         return sum + fee;
       }, 0);
 
@@ -6226,7 +6258,7 @@ function getStaffAttendanceStore(): StaffAttendanceRecord[] {
     if (fs.existsSync(file)) {
       mtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 
   if (
     !global.__sphStaffAttendanceStore ||
@@ -6501,7 +6533,7 @@ export const staffAttendanceService = {
             shiftMin = m;
           }
         }
-      } catch {}
+      } catch { }
 
       const shiftStart = new Date();
       shiftStart.setHours(shiftHour, shiftMin, 0, 0);
@@ -7399,7 +7431,7 @@ function savePackageMembersToDisk(data: PackageMemberRecord[]): void {
     if (fs.existsSync(file)) {
       global.__sphPackageMembersLastMtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 }
 
 function resolvePackageBranch(branch?: string, regId?: string, phone?: string): string {
@@ -7434,7 +7466,7 @@ function resolvePackageBranch(branch?: string, regId?: string, phone?: string): 
       );
       if (apt && apt.branch) return apt.branch;
     }
-  } catch {}
+  } catch { }
 
   return b || "Kphb Branch";
 }
@@ -7513,7 +7545,7 @@ function getPackageMembersStore(): PackageMemberRecord[] {
     if (fs.existsSync(file)) {
       mtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 
   if (
     !global.__sphPackageMembersStore ||
@@ -7958,7 +7990,7 @@ function getPayLaterStore(): PayLaterRecord[] {
         global.__sphPayLaterStore = parsed;
         return parsed;
       }
-    } catch {}
+    } catch { }
   }
   global.__sphPayLaterStore = [];
   return [];
@@ -8164,7 +8196,7 @@ export const payLaterService = {
           global.__sphPatientsStore = patients;
           savePatientsToDisk(patients);
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     return true;
@@ -8174,10 +8206,10 @@ export const payLaterService = {
     const store = getPayLaterStore();
     const filtered = branch && branch !== "ALL"
       ? store.filter((r) => {
-          const itemBranch = r.branch.toLowerCase().replace(/branch/gi, "").trim();
-          const cleanBranch = branch.toLowerCase().replace(/branch/gi, "").trim();
-          return itemBranch === cleanBranch || cleanBranch.includes(itemBranch);
-        })
+        const itemBranch = r.branch.toLowerCase().replace(/branch/gi, "").trim();
+        const cleanBranch = branch.toLowerCase().replace(/branch/gi, "").trim();
+        return itemBranch === cleanBranch || cleanBranch.includes(itemBranch);
+      })
       : store;
 
     let totalPendingAmount = 0;
@@ -8723,7 +8755,7 @@ export function getISTMonthString(dateInput?: string | Date | number): string {
     const year = parts.find((p) => p.type === "year")?.value;
     const month = parts.find((p) => p.type === "month")?.value;
     if (year && month) return `${year}-${month}`;
-  } catch {}
+  } catch { }
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 }
@@ -8851,7 +8883,7 @@ function saveBranchMonthTotalsToDisk(data: BranchMonthTotalsRecord[]): void {
     if (fs.existsSync(file)) {
       global.__sphBranchMonthTotalsLastMtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 }
 
 function getBranchMonthTotalsStore(): BranchMonthTotalsRecord[] {
@@ -8861,7 +8893,7 @@ function getBranchMonthTotalsStore(): BranchMonthTotalsRecord[] {
     if (fs.existsSync(file)) {
       mtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 
   if (
     !global.__sphBranchMonthTotalsStore ||
@@ -8916,7 +8948,7 @@ function saveBranchMonthPatientsToDisk(data: BranchMonthPatientsRecord[]): void 
     if (fs.existsSync(file)) {
       global.__sphBranchMonthPatientsLastMtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 }
 
 function getBranchMonthPatientsStore(): BranchMonthPatientsRecord[] {
@@ -8926,7 +8958,7 @@ function getBranchMonthPatientsStore(): BranchMonthPatientsRecord[] {
     if (fs.existsSync(file)) {
       mtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 
   if (
     !global.__sphBranchMonthPatientsStore ||
@@ -9059,7 +9091,7 @@ export const revenueQualityService = {
             revenueTotal: amount,
             monthsTotal: monthsToAdd,
           },
-        }).catch(() => {});
+        }).catch(() => { });
 
         await (prisma as any).branchMonthPatients.upsert({
           where: {
@@ -9080,9 +9112,9 @@ export const revenueQualityService = {
             revenue: amount,
             months: monthsToAdd,
           },
-        }).catch(() => {});
+        }).catch(() => { });
       }
-    } catch {}
+    } catch { }
 
     return {
       total: totalsStore[totIdx],
@@ -9378,7 +9410,6 @@ export interface BranchPlanMonthRecord {
   patientMonthsTotal: number;
   updatedAt: string;
 }
-
 export interface MonthSpreadRow {
   index: number;
   monthLabel: string;
@@ -9430,7 +9461,7 @@ export function addMonthsToYearMonth(ym: string, offsetMonths: number): string {
       const d = new Date(year, month - 1 + offsetMonths, 1);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     }
-  } catch {}
+  } catch { }
   return ym;
 }
 
@@ -9476,7 +9507,7 @@ function savePlanSchedulesToDisk(data: PlanScheduleRecord[]): void {
     if (fs.existsSync(file)) {
       global.__sphPlanSchedulesLastMtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 }
 
 function getPlanSchedulesStore(): PlanScheduleRecord[] {
@@ -9486,7 +9517,7 @@ function getPlanSchedulesStore(): PlanScheduleRecord[] {
     if (fs.existsSync(file)) {
       mtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 
   if (
     !global.__sphPlanSchedulesStore ||
@@ -9541,7 +9572,7 @@ function saveBranchPlanMonthsToDisk(data: BranchPlanMonthRecord[]): void {
     if (fs.existsSync(file)) {
       global.__sphBranchPlanMonthsLastMtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 }
 
 function getBranchPlanMonthsStore(): BranchPlanMonthRecord[] {
@@ -9551,7 +9582,7 @@ function getBranchPlanMonthsStore(): BranchPlanMonthRecord[] {
     if (fs.existsSync(file)) {
       mtime = fs.statSync(file).mtimeMs;
     }
-  } catch {}
+  } catch { }
 
   if (
     !global.__sphBranchPlanMonthsStore ||
@@ -9686,7 +9717,7 @@ export const planSpreadService = {
             shares: planRec.shares,
             isRefunded: false,
           },
-        }).catch(() => {});
+        }).catch(() => { });
 
         if ((prisma as any).branchPlanMonth) {
           for (let i = 1; i <= months; i++) {
@@ -9712,11 +9743,11 @@ export const planSpreadService = {
                 plansCount: params.isInstallment ? 0 : 1,
                 patientMonthsTotal: params.isInstallment ? 0 : months,
               },
-            }).catch(() => {});
+            }).catch(() => { });
           }
         }
       }
-    } catch {}
+    } catch { }
 
     return { plan: planRec };
   },
@@ -9763,9 +9794,9 @@ export const planSpreadService = {
         await (prisma as any).planSchedule.update({
           where: { planId },
           data: { isRefunded: true, updatedAt: new Date() },
-        }).catch(() => {});
+        }).catch(() => { });
       }
-    } catch {}
+    } catch { }
 
     return true;
   },
@@ -9821,9 +9852,9 @@ export const planSpreadService = {
         await (prisma as any).planSchedule.update({
           where: { planId },
           data: { isRefunded: false, updatedAt: new Date() },
-        }).catch(() => {});
+        }).catch(() => { });
       }
-    } catch {}
+    } catch { }
 
     return true;
   },
@@ -10620,7 +10651,7 @@ function getRewardsStore(): RewardsStoreData {
         };
         return global.__sphRewardsStore;
       }
-    } catch {}
+    } catch { }
   }
   global.__sphRewardsStore = { pointsPerAppointment: 100, wallets: {} };
   return global.__sphRewardsStore;
@@ -10832,7 +10863,7 @@ function loadFcmTokens(): FcmTokenRecord[] {
         global.__sphFcmTokensStore = parsed;
         return global.__sphFcmTokensStore;
       }
-    } catch {}
+    } catch { }
   }
   global.__sphFcmTokensStore = [];
   return global.__sphFcmTokensStore;
@@ -10975,7 +11006,7 @@ function loadNotifications(): AppNotificationRecord[] {
         (global as any).__sphNotificationsStore = parsed;
         return parsed;
       }
-    } catch {}
+    } catch { }
   }
   (global as any).__sphNotificationsStore = [];
   return (global as any).__sphNotificationsStore;

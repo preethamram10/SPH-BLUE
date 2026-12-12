@@ -691,18 +691,47 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
       if (res.success) {
         clearDraft(`patient_file_${targetId}`);
         clearActiveRoute();
-        const alreadyPaidNow = Boolean(isFeeAlreadyCollected || res.appointment?.isFeeCollected);
+        const alreadyPaidNow = Boolean(
+          isFeeAlreadyCollected ||
+          res.appointment?.isFeeCollected ||
+          patientData?.telecallerConsultationPaid
+        );
         if (alreadyPaidNow) {
-          Alert.alert(
-            "Consultation Completed",
-            `Consultation & prescription completed for ${patientData.patientName}!\nFee (₹${collectedAmountDisplay}) was already collected.`,
-            [
-              {
-                text: "OK",
-                onPress: () => handleBack(),
-              },
-            ]
+          const paidAppt = res.appointment || {};
+          const paidConsult = Number(
+            paidAppt.consultationFee ??
+              (parseFloat(consultationFee) || patientData?.telecallerConsultationFee || 0)
           );
+          const paidTotal = Number(paidAppt.totalPaid ?? paidAppt.totalAmountDue ?? paidConsult);
+          setIsPaymentCompleted(true);
+          setSelectedPaymentAppt({
+            ...paidAppt,
+            id: targetId,
+            patientName: patientData.patientName,
+            phoneNumber: patientData.phone,
+            phone: patientData.phone,
+            registrationId: patientData.registrationId,
+            patientId: patientData.registrationId,
+            doctorName: patientData.doctorName || "Dr. Prashant K Vaidya",
+            branch: patientData.branch,
+            appointmentDate: patientData.appointmentDate || new Date().toISOString().split("T")[0],
+            timeSlot: patientData.timeSlot || "02:30 PM",
+            consultationFee: paidConsult,
+            totalAmountDue: Number(paidAppt.totalAmountDue ?? paidTotal),
+            totalPaid: paidTotal,
+            paymentType: paidAppt.paymentType || "consultation",
+            paymentMethod: paidAppt.paymentMethod || patientData?.paymentMethod || (patientData?.telecallerConsultationPaid ? "Razorpay (Telecaller)" : "UPI"),
+            dietPlan: hasDiet ? dietPlan : "",
+            dietPlanFee: effectiveDietFee,
+            dietFee: effectiveDietFee,
+            prescriptionImages: finalS3Urls,
+            prescriptionText,
+            hasPackage: patientData.hasPackage,
+            activePackage: patientData.activePackage,
+            isFeeCollected: true,
+            status: "COMPLETED",
+          });
+          setIsPaymentModalOpen(true);
         } else if (role === "RECEPTION") {
           // Reception clicked Send to Reception / Save & Collect Fee:
           // Immediately open the fee payment modal right in Patient File
@@ -1590,7 +1619,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                       <TouchableOpacity
                         style={[
                           styles.sendToReceptionCta,
-                          isFeeAlreadyCollected && { backgroundColor: "#16a34a" },
+                          (isFeeAlreadyCollected || Boolean(patientData?.telecallerConsultationPaid)) && { backgroundColor: "#16a34a" },
                           isSubmitting && { opacity: 0.7 },
                         ]}
                         onPress={handleSendToReception}
@@ -1601,8 +1630,8 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                           <ActivityIndicator size="small" color="#ffffff" />
                         ) : (
                           <Text style={styles.sendToReceptionText}>
-                            {isFeeAlreadyCollected
-                              ? "Complete Consultation"
+                            {isFeeAlreadyCollected || Boolean(patientData?.telecallerConsultationPaid)
+                              ? "Complete Visit"
                               : role === "RECEPTION"
                                 ? "Save & Collect Fee"
                                 : "Send to Reception"}

@@ -162,6 +162,14 @@ export async function GET(req: NextRequest) {
         telecallerPaymentId: paymentId,
         telecallerPaidAt: paidAt,
         consultationFee: paidAmount,
+        isFeeCollected: true,
+        paymentType: "consultation",
+        paymentMethod: "Razorpay (Telecaller)",
+        paymentMode: "UPI",
+        totalAmountDue: paidAmount,
+        totalPaid: paidAmount,
+        paidAt,
+        invoiceId: existing.invoiceId || `INV-${Date.now().toString().slice(-6)}`,
       });
 
       return NextResponse.json({
