@@ -462,15 +462,15 @@ export default function BranchManagementPage() {
                     </div>
 
                   {/* Card Bottom Actions: Edit Button */}
-                  <div className="p-4 pt-3 border-t border-slate-100 flex items-center gap-2 bg-slate-50/50">
-                    <button
-                      onClick={() => handleOpenEditModal(branch)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200/80 shadow-2xs hover:border-sky-300 transition"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit Branch</span>
-                    </button>
-                  </div>
+              <div className="p-4 pt-3 border-t border-slate-100 flex items-center gap-2 bg-slate-50/50">
+                <button
+                  onClick={() => handleOpenEditModal(branch)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200/80 shadow-2xs hover:border-sky-300 transition"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit Branch</span>
+                </button>
+              </div>
                 </div>
               ))}
             </div>

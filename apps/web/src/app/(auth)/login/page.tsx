@@ -150,7 +150,14 @@ export default function WebLoginPage() {
       const verifyRes = await fetch("/api/auth/otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: mobileNumber.trim(), otp: otp.trim() }),
+        body: JSON.stringify({
+          phone: mobileNumber.trim(),
+          otp: otp.trim(),
+          role: (validatedData?.role || "").toUpperCase(),
+          platform: "WEB",
+          branchId: validatedData?.branch?.id,
+          branchName: validatedData?.branch?.name,
+        }),
       });
       const verifyData = await verifyRes.json();
       if (!verifyRes.ok || !verifyData.success) {

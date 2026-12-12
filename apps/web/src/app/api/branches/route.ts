@@ -37,7 +37,20 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { name, phone, address, city, timings, photoUrl, photoName } = body;
+    const {
+      name,
+      phone,
+      address,
+      city,
+      timings,
+      photoUrl,
+      photoName,
+      geoLockEnabled,
+      latitude,
+      longitude,
+      allowedRadiusMeters,
+      allowedIps,
+    } = body;
 
     if (!name || !phone || !address) {
       return NextResponse.json(
@@ -54,6 +67,11 @@ export async function POST(req: NextRequest) {
       timings,
       photoUrl,
       photoName,
+      geoLockEnabled,
+      latitude,
+      longitude,
+      allowedRadiusMeters,
+      allowedIps,
     });
 
     return NextResponse.json(
@@ -76,8 +94,23 @@ export async function POST(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   try {
     const body = await req.json();
-    const { id, name, phone, address, city, timings, photoUrl, photoName, doctorsCount, isActive } =
-      body;
+    const {
+      id,
+      name,
+      phone,
+      address,
+      city,
+      timings,
+      photoUrl,
+      photoName,
+      doctorsCount,
+      isActive,
+      geoLockEnabled,
+      latitude,
+      longitude,
+      allowedRadiusMeters,
+      allowedIps,
+    } = body;
 
     if (!id) {
       return NextResponse.json(
@@ -96,6 +129,11 @@ export async function PUT(req: NextRequest) {
       photoName,
       doctorsCount,
       isActive,
+      geoLockEnabled,
+      latitude,
+      longitude,
+      allowedRadiusMeters,
+      allowedIps,
     });
 
     if (!updated) {

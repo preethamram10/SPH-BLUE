@@ -9,12 +9,26 @@ import {
   ActivityIndicator,
   Alert,
   RefreshControl,
+  Switch,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
+import { API_BASE_URL } from "../../../config/api";
 import { apiFetch } from "../../../services/auth";
 import { showToast } from "../../../components/ToastHost";
+
+interface BranchGeoRow {
+  id: string;
+  name: string;
+  city?: string;
+  geoLockEnabled: boolean;
+  latitude: string;
+  longitude: string;
+  allowedRadiusMeters: string;
+  allowedIps: string;
+}
 
 interface StaffOtpRow {
   id: string;
@@ -38,6 +52,7 @@ const ROLE_TABS = ["ALL", "DOCTOR", "STAFF", "TELECALLER", "RECEPTION", "HR"] as
 
 export default function AdminGenerateOtpScreen() {
   const router = useRouter();
+  const [activeTab, setActiveTab] = useState<"otp" | "geo">("otp");
   const [employees, setEmployees] = useState<StaffOtpRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -46,6 +61,11 @@ export default function AdminGenerateOtpScreen() {
   const [generatingId, setGeneratingId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const seenAckRef = React.useRef<Set<string>>(new Set());
+
+  const [branchesGeo, setBranchesGeo] = useState<BranchGeoRow[]>([]);
+  const [loadingGeo, setLoadingGeo] = useState(false);
+  const [savingBranchId, setSavingBranchId] = useState<string | null>(null);
+  const [detectingBranchId, setDetectingBranchId] = useState<string | null>(null);
 
   const handleClearAck = useCallback(async (emp: StaffOtpRow) => {
     setEmployees((prev) => prev.map((r) => (r.id === emp.id ? { ...r, loginAck: null } : r)));
@@ -91,6 +111,124 @@ export default function AdminGenerateOtpScreen() {
       setRefreshing(false);
     }
   }, [handleClearAck]);
+
+  const fetchBranchesGeo = useCallback(async () => {
+    setLoadingGeo(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/branches`);
+      const json = await res.json();
+      const rows = Array.isArray(json?.data)
+        ? json.data
+        : Array.isArray(json?.branches)
+        ? json.branches
+        : [];
+      setBranchesGeo(
+        rows.map((b: any) => ({
+          id: b.id,
+          name: b.name,
+          city: b.city || "",
+          geoLockEnabled: Boolean(b.geoLockEnabled),
+          latitude: b.latitude != null ? String(b.latitude) : "",
+          longitude: b.longitude != null ? String(b.longitude) : "",
+          allowedRadiusMeters: b.allowedRadiusMeters ? String(b.allowedRadiusMeters) : "150",
+          allowedIps: Array.isArray(b.allowedIps) ? b.allowedIps.join(", ") : "",
+        }))
+      );
+    } catch (err: any) {
+      Alert.alert("Error", err?.message || "Failed to load branches");
+    } finally {
+      setLoadingGeo(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "geo" && branchesGeo.length === 0) {
+      fetchBranchesGeo();
+    }
+  }, [activeTab, branchesGeo.length, fetchBranchesGeo]);
+
+  const updateBranchGeoField = (branchId: string, patch: Partial<BranchGeoRow>) => {
+    setBranchesGeo((prev) => prev.map((b) => (b.id === branchId ? { ...b, ...patch } : b)));
+  };
+
+  const handleDetectBranchGps = async (branchId: string) => {
+    setDetectingBranchId(branchId);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Permission Denied", "Location permission is required to detect clinic GPS.");
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      updateBranchGeoField(branchId, {
+        latitude: pos.coords.latitude.toFixed(6),
+        longitude: pos.coords.longitude.toFixed(6),
+      });
+      showToast("Detected current clinic GPS ✓", "success");
+    } catch (err: any) {
+      Alert.alert("GPS Error", err?.message || "Could not get GPS coordinates");
+    } finally {
+      setDetectingBranchId(null);
+    }
+  };
+
+  const handleAddCurrentIp = async (branchId: string) => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/client-ip`);
+      const data = await res.json();
+      const ip = String(data?.ip || "").trim();
+      if (!ip) {
+        Alert.alert("IP Unavailable", "Could not detect current public IP.");
+        return;
+      }
+      setBranchesGeo((prev) =>
+        prev.map((b) => {
+          if (b.id !== branchId) return b;
+          const existing = b.allowedIps
+            .split(/[\n,;]+/)
+            .map((s) => s.trim())
+            .filter(Boolean);
+          if (!existing.includes(ip)) existing.push(ip);
+          return { ...b, allowedIps: existing.join(", ") };
+        })
+      );
+      showToast(`Added IP ${ip} ✓`, "success");
+    } catch {
+      Alert.alert("Error", "Failed to detect current Wi-Fi IP.");
+    }
+  };
+
+  const handleSaveBranchGeo = async (b: BranchGeoRow) => {
+    setSavingBranchId(b.id);
+    try {
+      const parsedIps = b.allowedIps
+        .split(/[\n,;]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const res = await fetch(`${API_BASE_URL}/branches`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: b.id,
+          geoLockEnabled: b.geoLockEnabled,
+          latitude: b.latitude ? Number(b.latitude) : undefined,
+          longitude: b.longitude ? Number(b.longitude) : undefined,
+          allowedRadiusMeters: b.allowedRadiusMeters ? Number(b.allowedRadiusMeters) : 150,
+          allowedIps: parsedIps,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        Alert.alert("Save Failed", data?.error || "Failed to update branch geo settings");
+        return;
+      }
+      showToast(`Saved Geo & Wi-Fi lock for ${b.name} ✓`, "success");
+    } catch (err: any) {
+      Alert.alert("Error", err?.message || "Failed to update branch geo settings");
+    } finally {
+      setSavingBranchId(null);
+    }
+  };
 
   useEffect(() => {
     fetchEmployees(false, false);
@@ -167,15 +305,153 @@ export default function AdminGenerateOtpScreen() {
           <Ionicons name="arrow-back" size={20} color="#0f172a" />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>Generate Staff OTP</Text>
-          <Text style={styles.headerSub}>Single-use login OTP • No SMS sent for active number</Text>
+          <Text style={styles.headerTitle}>Admin Security & Access</Text>
+          <Text style={styles.headerSub}>
+            {activeTab === "otp"
+              ? "Single-use login OTP • No SMS sent for active number"
+              : "Reception GPS Geo-Tagging & Clinic Wi-Fi IP Lock"}
+          </Text>
         </View>
-        <TouchableOpacity onPress={() => fetchEmployees(true)} style={styles.refreshBtn}>
+        <TouchableOpacity
+          onPress={() => (activeTab === "otp" ? fetchEmployees(true) : fetchBranchesGeo())}
+          style={styles.refreshBtn}
+        >
           <Ionicons name="refresh" size={18} color="#0284c7" />
         </TouchableOpacity>
       </View>
 
-      <View style={styles.filterWrap}>
+      <View style={styles.tabBar}>
+        <TouchableOpacity
+          onPress={() => setActiveTab("otp")}
+          style={[styles.tabBtn, activeTab === "otp" && styles.tabBtnActive]}
+        >
+          <Ionicons name="key-outline" size={15} color={activeTab === "otp" ? "#ffffff" : "#475569"} />
+          <Text style={[styles.tabBtnText, activeTab === "otp" && styles.tabBtnTextActive]}>OTP</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setActiveTab("geo")}
+          style={[styles.tabBtn, activeTab === "geo" && styles.tabBtnActiveEmerald]}
+        >
+          <Ionicons name="location-outline" size={15} color={activeTab === "geo" ? "#ffffff" : "#475569"} />
+          <Text style={[styles.tabBtnText, activeTab === "geo" && styles.tabBtnTextActive]}>Geo-Tagging</Text>
+        </TouchableOpacity>
+      </View>
+
+      {activeTab === "geo" ? (
+        loadingGeo ? (
+          <View style={styles.centerBox}>
+            <ActivityIndicator size="large" color="#059669" />
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 40 }}>
+            {branchesGeo.map((b) => (
+              <View key={b.id} style={styles.card}>
+                <View style={styles.geoCardHead}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.empName}>{b.name}</Text>
+                    {!!b.city && <Text style={styles.empMeta}>{b.city}</Text>}
+                  </View>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Text style={[styles.geoLockLabel, b.geoLockEnabled && { color: "#059669" }]}>
+                      {b.geoLockEnabled ? "Locked" : "Off"}
+                    </Text>
+                    <Switch
+                      value={b.geoLockEnabled}
+                      onValueChange={(val) => updateBranchGeoField(b.id, { geoLockEnabled: val })}
+                      trackColor={{ false: "#cbd5e1", true: "#10b981" }}
+                      thumbColor="#ffffff"
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.geoRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.geoFieldLabel}>Latitude</Text>
+                    <TextInput
+                      style={styles.geoInput}
+                      value={b.latitude}
+                      onChangeText={(t) => updateBranchGeoField(b.id, { latitude: t })}
+                      placeholder="17.368895"
+                      keyboardType="numeric"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.geoFieldLabel}>Longitude</Text>
+                    <TextInput
+                      style={styles.geoInput}
+                      value={b.longitude}
+                      onChangeText={(t) => updateBranchGeoField(b.id, { longitude: t })}
+                      placeholder="78.526137"
+                      keyboardType="numeric"
+                    />
+                  </View>
+                  <View style={{ width: 88 }}>
+                    <Text style={styles.geoFieldLabel}>Radius (m)</Text>
+                    <TextInput
+                      style={styles.geoInput}
+                      value={b.allowedRadiusMeters}
+                      onChangeText={(t) => updateBranchGeoField(b.id, { allowedRadiusMeters: t })}
+                      placeholder="150"
+                      keyboardType="numeric"
+                    />
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={styles.geoFieldLabel}>Clinic Wi-Fi Public IPs (Web Reception)</Text>
+                  <TextInput
+                    style={styles.geoInput}
+                    value={b.allowedIps}
+                    onChangeText={(t) => updateBranchGeoField(b.id, { allowedIps: t })}
+                    placeholder="e.g. 49.205.211.9, 103.45.12.1"
+                    autoCapitalize="none"
+                  />
+                </View>
+
+                <View style={styles.geoActionsRow}>
+                  <TouchableOpacity
+                    onPress={() => handleDetectBranchGps(b.id)}
+                    disabled={detectingBranchId === b.id}
+                    style={styles.geoUtilBtn}
+                  >
+                    {detectingBranchId === b.id ? (
+                      <ActivityIndicator size="small" color="#0284c7" />
+                    ) : (
+                      <>
+                        <Ionicons name="navigate" size={14} color="#0284c7" />
+                        <Text style={styles.geoUtilBtnText}>Use GPS</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleAddCurrentIp(b.id)}
+                    style={styles.geoUtilBtn}
+                  >
+                    <Ionicons name="wifi" size={14} color="#0284c7" />
+                    <Text style={styles.geoUtilBtnText}>Add Current IP</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => handleSaveBranchGeo(b)}
+                    disabled={savingBranchId === b.id}
+                    style={styles.geoSaveBtn}
+                  >
+                    {savingBranchId === b.id ? (
+                      <ActivityIndicator size="small" color="#ffffff" />
+                    ) : (
+                      <>
+                        <Ionicons name="checkmark-circle" size={14} color="#ffffff" />
+                        <Text style={styles.geoSaveBtnText}>Save</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </ScrollView>
+        )
+      ) : (
+        <>
+          <View style={styles.filterWrap}>
         <View style={styles.searchBox}>
           <Ionicons name="search" size={16} color="#94a3b8" />
           <TextInput
@@ -279,6 +555,8 @@ export default function AdminGenerateOtpScreen() {
             })
           )}
         </ScrollView>
+      )}
+        </>
       )}
     </SafeAreaView>
   );
@@ -408,4 +686,71 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   ackText: { fontSize: 12, fontWeight: "800", color: "#15803d", flex: 1 },
+  tabBar: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+  },
+  tabBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: "#f1f5f9",
+  },
+  tabBtnActive: { backgroundColor: "#0284c7" },
+  tabBtnActiveEmerald: { backgroundColor: "#059669" },
+  tabBtnText: { fontSize: 12.5, fontWeight: "800", color: "#475569" },
+  tabBtnTextActive: { color: "#ffffff" },
+  geoCardHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  geoLockLabel: { fontSize: 11.5, fontWeight: "800", color: "#64748b" },
+  geoRow: { flexDirection: "row", gap: 8 },
+  geoFieldLabel: { fontSize: 10.5, fontWeight: "800", color: "#64748b", marginBottom: 4 },
+  geoInput: {
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    fontSize: 12.5,
+    fontWeight: "700",
+    color: "#0f172a",
+  },
+  geoActionsRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
+  geoUtilBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#f0f9ff",
+    borderWidth: 1,
+    borderColor: "#bae6fd",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  geoUtilBtnText: { fontSize: 11.5, fontWeight: "800", color: "#0284c7" },
+  geoSaveBtn: {
+    marginLeft: "auto",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#059669",
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  geoSaveBtnText: { fontSize: 12, fontWeight: "800", color: "#ffffff" },
 });

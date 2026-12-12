@@ -8,10 +8,14 @@ import {
   Image,
   RefreshControl,
   ActivityIndicator,
+  Modal,
+  TextInput,
+  Alert,
 } from "react-native";
-import { useRouter } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
 import { API_BASE_URL } from "../../../config/api";
 
 const COLORS = {
@@ -35,10 +39,17 @@ interface Branch {
   timings: string;
   photoUrl: string;
   doctorsCount: number;
+  geoLockEnabled?: boolean;
+  latitude?: number;
+  longitude?: number;
+  allowedRadiusMeters?: number;
+  allowedIps?: string[];
 }
 
 export default function BranchListScreen() {
   const router = useRouter();
+  const segments = useSegments();
+  const isAdminPortal = !(segments as string[]).includes("(hr)");
 
   // No hardcoded data in code - purely fetched from backend API
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -46,6 +57,97 @@ export default function BranchListScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [isHeaderRefreshing, setIsHeaderRefreshing] = useState(false);
   const [lastUpdated, setLastUpdated] = useState<string>("");
+  const [geoModalBranch, setGeoModalBranch] = useState<Branch | null>(null);
+  const [geoLockEnabled, setGeoLockEnabled] = useState(false);
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
+  const [radiusMeters, setRadiusMeters] = useState("150");
+  const [allowedIpsText, setAllowedIpsText] = useState("");
+  const [savingGeo, setSavingGeo] = useState(false);
+  const [detectingGps, setDetectingGps] = useState(false);
+  const [detectingIp, setDetectingIp] = useState(false);
+
+  const openGeoModal = (branch: Branch) => {
+    setGeoModalBranch(branch);
+    setGeoLockEnabled(Boolean(branch.geoLockEnabled));
+    setLatitude(branch.latitude !== undefined ? String(branch.latitude) : "");
+    setLongitude(branch.longitude !== undefined ? String(branch.longitude) : "");
+    setRadiusMeters(branch.allowedRadiusMeters !== undefined ? String(branch.allowedRadiusMeters) : "150");
+    setAllowedIpsText(Array.isArray(branch.allowedIps) ? branch.allowedIps.join(", ") : "");
+  };
+
+  const handleDetectGps = async () => {
+    setDetectingGps(true);
+    try {
+      const enabled = await Location.hasServicesEnabledAsync();
+      if (!enabled) {
+        Alert.alert("Location Off", "Please turn on GPS / Location Services first.");
+        return;
+      }
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert("Permission Required", "Location permission is required to detect clinic GPS.");
+        return;
+      }
+      const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+      setLatitude(String(loc.coords.latitude));
+      setLongitude(String(loc.coords.longitude));
+    } catch (e: any) {
+      Alert.alert("GPS Error", e?.message || "Could not get current location.");
+    } finally {
+      setDetectingGps(false);
+    }
+  };
+
+  const handleDetectIp = async () => {
+    setDetectingIp(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/auth/client-ip`);
+      const data = await res.json();
+      if (data?.ip) {
+        const list = allowedIpsText.split(",").map((s) => s.trim()).filter(Boolean);
+        if (!list.includes(data.ip)) list.push(data.ip);
+        setAllowedIpsText(list.join(", "));
+      } else {
+        Alert.alert("IP Error", "Could not detect current IP.");
+      }
+    } catch {
+      Alert.alert("Network Error", "Could not fetch current IP.");
+    } finally {
+      setDetectingIp(false);
+    }
+  };
+
+  const handleSaveGeo = async () => {
+    if (!geoModalBranch) return;
+    setSavingGeo(true);
+    try {
+      const res = await fetch(`${API_BASE_URL}/branches`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: geoModalBranch.id,
+          geoLockEnabled,
+          ...(latitude.trim() ? { latitude: Number(latitude.trim()) } : {}),
+          ...(longitude.trim() ? { longitude: Number(longitude.trim()) } : {}),
+          allowedRadiusMeters: Number(radiusMeters) || 150,
+          allowedIps: allowedIpsText.split(",").map((s) => s.trim()).filter(Boolean),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setGeoModalBranch(null);
+        fetchBranches(true);
+        Alert.alert("Saved", "Reception Geo-Lock & Wi-Fi IP settings updated.");
+      } else {
+        Alert.alert("Error", json.error || "Failed to update branch settings.");
+      }
+    } catch (e: any) {
+      Alert.alert("Network Error", e?.message || "Failed to save settings.");
+    } finally {
+      setSavingGeo(false);
+    }
+  };
 
   // Fetch branches from Web / Server API
   const fetchBranches = useCallback(async (isManual = false) => {
@@ -203,7 +305,37 @@ export default function BranchListScreen() {
                     <Ionicons name="medkit" size={13} color={COLORS.blue} />
                     <Text style={styles.doctorBadgeText}>{branch.doctorsCount} Doctors Available</Text>
                   </View>
-                  <Text style={styles.viewDetailsText}>Manage Staff →</Text>
+                  {isAdminPortal ? (
+                    <TouchableOpacity
+                      onPress={() => openGeoModal(branch)}
+                      style={{
+                        flexDirection: "row",
+                        alignItems: "center",
+                        gap: 4,
+                        backgroundColor: branch.geoLockEnabled ? "#dcfce7" : "#f1f5f9",
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 8,
+                      }}
+                    >
+                      <Ionicons
+                        name="shield-checkmark"
+                        size={13}
+                        color={branch.geoLockEnabled ? "#15803d" : "#64748b"}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: "800",
+                          color: branch.geoLockEnabled ? "#15803d" : "#475569",
+                        }}
+                      >
+                        {branch.geoLockEnabled ? `Geo ON (${branch.allowedRadiusMeters || 150}m)` : "Geo / Wi-Fi IP"}
+                      </Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <Text style={styles.viewDetailsText}>Manage Staff →</Text>
+                  )}
                 </View>
               </View>
             </View>
@@ -220,6 +352,111 @@ export default function BranchListScreen() {
         <Ionicons name="add" size={26} color={COLORS.white} />
         <Text style={styles.fabText}>Add Branch</Text>
       </TouchableOpacity>
+
+      {/* Geo-Lock & Wi-Fi IP Config Modal */}
+      <Modal visible={!!geoModalBranch} transparent animationType="fade" onRequestClose={() => setGeoModalBranch(null)}>
+        <View style={{ flex: 1, backgroundColor: "rgba(15,23,42,0.5)", justifyContent: "center", padding: 16 }}>
+          <View style={{ backgroundColor: "#fff", borderRadius: 16, padding: 16, gap: 10 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={{ fontSize: 15, fontWeight: "800", color: "#0f172a" }}>
+                Geo-Tag &amp; Wi-Fi IP ({geoModalBranch?.name})
+              </Text>
+              <TouchableOpacity onPress={() => setGeoModalBranch(null)}>
+                <Ionicons name="close" size={20} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              onPress={() => setGeoLockEnabled(!geoLockEnabled)}
+              style={{
+                flexDirection: "row",
+                justifyContent: "space-between",
+                alignItems: "center",
+                backgroundColor: geoLockEnabled ? "#dcfce7" : "#f1f5f9",
+                padding: 10,
+                borderRadius: 10,
+              }}
+            >
+              <Text style={{ fontSize: 12.5, fontWeight: "800", color: geoLockEnabled ? "#15803d" : "#475569" }}>
+                Reception Location &amp; Wi-Fi Lock
+              </Text>
+              <Text style={{ fontSize: 12, fontWeight: "900", color: geoLockEnabled ? "#15803d" : "#64748b" }}>
+                {geoLockEnabled ? "ON" : "OFF"}
+              </Text>
+            </TouchableOpacity>
+
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: "#475569", marginBottom: 4 }}>Latitude</Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, padding: 8, fontSize: 12.5 }}
+                  value={latitude}
+                  onChangeText={setLatitude}
+                  placeholder="17.368895"
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: "#475569", marginBottom: 4 }}>Longitude</Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, padding: 8, fontSize: 12.5 }}
+                  value={longitude}
+                  onChangeText={setLongitude}
+                  placeholder="78.526136"
+                />
+              </View>
+            </View>
+
+            <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: "#475569", marginBottom: 4 }}>Radius (meters)</Text>
+                <TextInput
+                  style={{ borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, padding: 8, fontSize: 12.5 }}
+                  value={radiusMeters}
+                  onChangeText={setRadiusMeters}
+                  keyboardType="numeric"
+                  placeholder="150"
+                />
+              </View>
+              <TouchableOpacity
+                onPress={handleDetectGps}
+                disabled={detectingGps}
+                style={{ backgroundColor: "#e0f2fe", borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10 }}
+              >
+                <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0284c7" }}>
+                  {detectingGps ? "Detecting..." : "Use Current GPS"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <View>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: "#475569" }}>Clinic Wi-Fi Public IPs</Text>
+                <TouchableOpacity onPress={handleDetectIp} disabled={detectingIp}>
+                  <Text style={{ fontSize: 11, fontWeight: "800", color: "#0284c7" }}>
+                    {detectingIp ? "Fetching..." : "+ Add Current IP"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              <TextInput
+                style={{ borderWidth: 1, borderColor: "#cbd5e1", borderRadius: 8, padding: 8, fontSize: 12.5 }}
+                value={allowedIpsText}
+                onChangeText={setAllowedIpsText}
+                placeholder="e.g. 49.205.211.9"
+              />
+            </View>
+
+            <TouchableOpacity
+              onPress={handleSaveGeo}
+              disabled={savingGeo}
+              style={{ backgroundColor: "#0284c7", borderRadius: 10, paddingVertical: 12, alignItems: "center", marginTop: 4 }}
+            >
+              <Text style={{ color: "#fff", fontSize: 13, fontWeight: "800" }}>
+                {savingGeo ? "Saving..." : "Save Settings"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }

@@ -8,10 +8,12 @@ import {
   loginActivityService,
 } from "@spiritualhomeo/database";
 import { signSessionToken, attachSessionCookie } from "@/lib/auth";
+import { extractClientIp, verifyReceptionGeoOrIp } from "@/lib/receptionGeo";
 
 export async function POST(request: Request) {
   try {
-    const { identifier, password, requestedRole } = await request.json();
+    const body = await request.json();
+    const { identifier, password, requestedRole, platform, lat, lng, mocked } = body;
 
     if (!identifier) {
       return NextResponse.json(
@@ -94,6 +96,26 @@ export async function POST(request: Request) {
         name: matchedEmployee?.branchName || "Clinic Branch",
         phone: matchedEmployee?.phone || clean10,
       };
+
+      const geoResult = await verifyReceptionGeoOrIp({
+        phone: clean10,
+        branchId: branch.id,
+        branchName: branch.name,
+        platform: platform === "STAFF_APP" ? "STAFF_APP" : "WEB",
+        lat: typeof lat === "number" ? lat : undefined,
+        lng: typeof lng === "number" ? lng : undefined,
+        mocked: Boolean(mocked),
+        clientIp: extractClientIp(request),
+      });
+      if (!geoResult.allowed) {
+        return NextResponse.json(
+          {
+            error: geoResult.error || "Location or Wi-Fi not authorized for Reception login.",
+            code: geoResult.code,
+          },
+          { status: 403 }
+        );
+      }
 
       const token = signSessionToken({
         userId: `reception-branch-${branch.id}`,

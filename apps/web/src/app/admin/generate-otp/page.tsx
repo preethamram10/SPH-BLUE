@@ -2,7 +2,19 @@
 
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import AdminSidebar from "@/components/AdminSidebar";
-import { Shield, Search, RefreshCw, KeyRound, Copy, Check, Phone, Building2, Clock } from "lucide-react";
+import BranchGeoLockFields from "@/components/BranchGeoLockFields";
+import { Shield, Search, RefreshCw, KeyRound, Copy, Check, Phone, Building2, Clock, MapPin, Save } from "lucide-react";
+
+interface BranchGeoRow {
+  id: string;
+  name: string;
+  phone: string;
+  geoLockEnabled: boolean;
+  latitude: string;
+  longitude: string;
+  allowedRadiusMeters: string;
+  allowedIpsText: string;
+}
 
 interface StaffOtpRow {
   id: string;
@@ -26,7 +38,12 @@ interface StaffOtpRow {
 const ROLE_TABS = ["ALL", "DOCTOR", "STAFF", "TELECALLER", "RECEPTION", "HR"] as const;
 
 export default function AdminGenerateOtpPage() {
+  const [activeTab, setActiveTab] = useState<"otp" | "geo">("otp");
   const [employees, setEmployees] = useState<StaffOtpRow[]>([]);
+  const [branchesGeo, setBranchesGeo] = useState<BranchGeoRow[]>([]);
+  const [loadingGeo, setLoadingGeo] = useState(false);
+  const [savingBranchId, setSavingBranchId] = useState<string | null>(null);
+  const [savedBranchId, setSavedBranchId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<(typeof ROLE_TABS)[number]>("ALL");
@@ -58,11 +75,72 @@ export default function AdminGenerateOtpPage() {
     }
   }, []);
 
+  const fetchBranchesGeo = useCallback(async () => {
+    setLoadingGeo(true);
+    try {
+      const res = await fetch("/api/branches", { cache: "no-store" });
+      const data = await res.json();
+      const list = data?.data || data?.branches || [];
+      if (Array.isArray(list)) {
+        setBranchesGeo(
+          list.map((b: any) => ({
+            id: b.id,
+            name: b.name,
+            phone: b.phone || "",
+            geoLockEnabled: Boolean(b.geoLockEnabled),
+            latitude: b.latitude !== undefined ? String(b.latitude) : "",
+            longitude: b.longitude !== undefined ? String(b.longitude) : "",
+            allowedRadiusMeters: b.allowedRadiusMeters !== undefined ? String(b.allowedRadiusMeters) : "150",
+            allowedIpsText: Array.isArray(b.allowedIps) ? b.allowedIps.join(", ") : "",
+          }))
+        );
+      }
+    } catch (err) {
+      console.error("Failed to fetch branches for geo:", err);
+    } finally {
+      setLoadingGeo(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchEmployees(false);
+    fetchBranchesGeo();
     const poll = setInterval(() => fetchEmployees(true), 4000);
     return () => clearInterval(poll);
-  }, [fetchEmployees]);
+  }, [fetchEmployees, fetchBranchesGeo]);
+
+  const updateBranchGeoField = (id: string, patch: Partial<BranchGeoRow>) => {
+    setBranchesGeo((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
+  };
+
+  const handleSaveBranchGeo = async (b: BranchGeoRow) => {
+    setSavingBranchId(b.id);
+    try {
+      const res = await fetch("/api/branches", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: b.id,
+          geoLockEnabled: b.geoLockEnabled,
+          ...(b.latitude.trim() ? { latitude: Number(b.latitude.trim()) } : {}),
+          ...(b.longitude.trim() ? { longitude: Number(b.longitude.trim()) } : {}),
+          allowedRadiusMeters: Number(b.allowedRadiusMeters) || 150,
+          allowedIps: b.allowedIpsText.split(",").map((s) => s.trim()).filter(Boolean),
+        }),
+      });
+      if (res.ok) {
+        setSavedBranchId(b.id);
+        setTimeout(() => setSavedBranchId((cur) => (cur === b.id ? null : cur)), 2500);
+      } else {
+        const err = await res.json();
+        alert(err?.error || "Failed to save geo settings");
+      }
+    } catch {
+      alert("Network error while saving geo settings");
+    } finally {
+      setSavingBranchId(null);
+    }
+  };
 
   const handleClearAck = async (emp: StaffOtpRow) => {
     setAckPopup(null);
@@ -158,19 +236,94 @@ export default function AdminGenerateOtpPage() {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => fetchEmployees(false)}
-              disabled={loading}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-700 flex items-center gap-1.5 cursor-pointer"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-sky-600" : ""}`} />
-              <span>Refresh List</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("otp")}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                    activeTab === "otp"
+                      ? "bg-[#0284c7] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>OTP</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("geo")}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
+                    activeTab === "geo"
+                      ? "bg-[#0284c7] text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-900"
+                  }`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Geo-Tagging</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => (activeTab === "otp" ? fetchEmployees(false) : fetchBranchesGeo())}
+                disabled={loading || loadingGeo}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-extrabold text-slate-700 flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${(loading || loadingGeo) ? "animate-spin text-sky-600" : ""}`} />
+                <span>Refresh</span>
+              </button>
+            </div>
           </div>
         </header>
 
         <div className="p-7 space-y-5">
+          {activeTab === "geo" ? (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              {branchesGeo.map((b) => (
+                <div key={b.id} className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-black text-slate-900">{b.name}</h3>
+                      <p className="text-[11px] text-slate-500 font-semibold">{b.phone}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveBranchGeo(b)}
+                      disabled={savingBranchId === b.id}
+                      className="px-3.5 py-1.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                    >
+                      {savedBranchId === b.id ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Saved</span>
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-3.5 h-3.5" />
+                          <span>{savingBranchId === b.id ? "Saving..." : "Save Settings"}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <BranchGeoLockFields
+                    geoLockEnabled={b.geoLockEnabled}
+                    onToggleGeoLock={(val) => updateBranchGeoField(b.id, { geoLockEnabled: val })}
+                    latitude={b.latitude}
+                    onChangeLatitude={(val) => updateBranchGeoField(b.id, { latitude: val })}
+                    longitude={b.longitude}
+                    onChangeLongitude={(val) => updateBranchGeoField(b.id, { longitude: val })}
+                    allowedRadiusMeters={b.allowedRadiusMeters}
+                    onChangeRadius={(val) => updateBranchGeoField(b.id, { allowedRadiusMeters: val })}
+                    allowedIpsText={b.allowedIpsText}
+                    onChangeAllowedIpsText={(val) => updateBranchGeoField(b.id, { allowedIpsText: val })}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
+          <>
           {/* Filters */}
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap gap-1.5">
@@ -314,6 +467,8 @@ export default function AdminGenerateOtpPage() {
               </div>
             )}
           </div>
+          </>
+          )}
         </div>
       </main>
 

@@ -527,6 +527,18 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
       };
     });
 
+    const seenSourcePatients: Record<string, Set<string>> = {};
+    const seenSourceBranchPatients: Record<string, Record<string, Set<string>>> = {};
+
+    const getPatientKey = (t: TransactionRecord) => {
+      const reg = String(t.patientId || "").trim().toUpperCase();
+      if (reg && reg !== "SPH-PAT" && reg !== "SPH-GEN") return `REG:${reg}`;
+      const ph = String(t.phone || "").replace(/\D/g, "").slice(-10);
+      const nm = String(t.patientName || "").trim().toLowerCase();
+      if (ph && ph !== "n/a") return `PH:${ph}:${nm}`;
+      return `TXN:${t.id}`;
+    };
+
     const last3Keys = last6Months.slice(-3).map((m) => m.key);
     const last6Keys = last6Months.map((m) => m.key);
 
@@ -567,9 +579,21 @@ export const ReportsAnalyticsDashboard: React.FC<ReportsDashboardProps> = ({
         };
       }
 
+      const pKey = getPatientKey(t);
+      if (!seenSourcePatients[src]) seenSourcePatients[src] = new Set();
+      if (!seenSourceBranchPatients[src]) seenSourceBranchPatients[src] = {};
+      if (!seenSourceBranchPatients[src][bKey]) seenSourceBranchPatients[src][bKey] = new Set();
+
+      if (!seenSourcePatients[src].has(pKey)) {
+        seenSourcePatients[src].add(pKey);
+        counts[src].totalPatients += 1;
+      }
+      if (!seenSourceBranchPatients[src][bKey].has(pKey)) {
+        seenSourceBranchPatients[src][bKey].add(pKey);
+        counts[src].patientBranches[bKey] = (counts[src].patientBranches[bKey] || 0) + 1;
+      }
+
       counts[src].totalRevenue += amt;
-      counts[src].totalPatients += 1;
-      counts[src].patientBranches[bKey] = (counts[src].patientBranches[bKey] || 0) + 1;
       counts[src].revenueBranches[bKey] = (counts[src].revenueBranches[bKey] || 0) + amt;
     });
 

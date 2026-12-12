@@ -18,6 +18,7 @@ import {
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
+import * as Location from "expo-location";
 import {
   saveAuthToken,
   saveActiveBranch,
@@ -232,10 +233,55 @@ export default function StaffLoginScreen() {
 
     setLoading(true);
     try {
+      const targetRole = (validatedData?.role || "").toUpperCase();
+      let lat: number | undefined;
+      let lng: number | undefined;
+      let mocked = false;
+
+      if (targetRole === "RECEPTION" && validatedData?.branch?.geoLockEnabled) {
+        const servicesEnabled = await Location.hasServicesEnabledAsync();
+        if (!servicesEnabled) {
+          Alert.alert(
+            "Location Turned Off",
+            "Please turn on GPS / Location Services to log in as Reception."
+          );
+          setLoading(false);
+          return;
+        }
+        const { status } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") {
+          Alert.alert(
+            "Location Permission Required",
+            "Location permission is required for Reception login."
+          );
+          setLoading(false);
+          return;
+        }
+        let loc: Location.LocationObject;
+        try {
+          loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+        } catch {
+          loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        }
+        lat = loc.coords.latitude;
+        lng = loc.coords.longitude;
+        mocked = Boolean((loc as any).mocked);
+      }
+
       const verifyRes = await fetch(`${API_BASE_URL}/auth/otp/verify`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: mobileNumber.trim(), otp: otp.trim() }),
+        body: JSON.stringify({
+          phone: mobileNumber.trim(),
+          otp: otp.trim(),
+          role: targetRole,
+          platform: "STAFF_APP",
+          branchId: validatedData?.branch?.id,
+          branchName: validatedData?.branch?.name,
+          lat,
+          lng,
+          mocked,
+        }),
       });
       const verifyData = await verifyRes.json();
       if (!verifyRes.ok || !verifyData.success) {

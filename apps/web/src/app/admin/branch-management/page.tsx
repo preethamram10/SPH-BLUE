@@ -20,6 +20,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
+import BranchGeoLockFields from "@/components/BranchGeoLockFields";
 
 interface Branch {
   id: string;
@@ -32,6 +33,11 @@ interface Branch {
   photoName?: string;
   doctorsCount: number;
   isActive?: boolean;
+  geoLockEnabled?: boolean;
+  latitude?: number;
+  longitude?: number;
+  allowedRadiusMeters?: number;
+  allowedIps?: string[];
 }
 
 export default function BranchManagementPage() {
@@ -67,6 +73,11 @@ export default function BranchManagementPage() {
   const [editPhotoName, setEditPhotoName] = useState("");
   const [editPhotoUrl, setEditPhotoUrl] = useState("");
   const [editIsActive, setEditIsActive] = useState(true);
+  const [editGeoLockEnabled, setEditGeoLockEnabled] = useState(false);
+  const [editLatitude, setEditLatitude] = useState("");
+  const [editLongitude, setEditLongitude] = useState("");
+  const [editRadiusMeters, setEditRadiusMeters] = useState("150");
+  const [editAllowedIpsText, setEditAllowedIpsText] = useState("");
   const [editSubmitting, setEditSubmitting] = useState(false);
 
   // Modal State for Delete Confirmation Popup
@@ -225,6 +236,11 @@ export default function BranchManagementPage() {
     setEditPhotoName(branch.photoName || "");
     setEditPhotoUrl(branch.photoUrl || "");
     setEditIsActive(branch.isActive !== false);
+    setEditGeoLockEnabled(Boolean(branch.geoLockEnabled));
+    setEditLatitude(branch.latitude !== undefined ? String(branch.latitude) : "");
+    setEditLongitude(branch.longitude !== undefined ? String(branch.longitude) : "");
+    setEditRadiusMeters(branch.allowedRadiusMeters !== undefined ? String(branch.allowedRadiusMeters) : "150");
+    setEditAllowedIpsText(Array.isArray(branch.allowedIps) ? branch.allowedIps.join(", ") : "");
 
     const { open, close, days } = parseTimingsToFields(branch.timings);
     setEditOpenTime(open);
@@ -256,6 +272,14 @@ export default function BranchManagementPage() {
           photoUrl: editPhotoUrl,
           photoName: editPhotoName,
           isActive: editIsActive,
+          geoLockEnabled: editGeoLockEnabled,
+          ...(editLatitude.trim() ? { latitude: Number(editLatitude.trim()) } : {}),
+          ...(editLongitude.trim() ? { longitude: Number(editLongitude.trim()) } : {}),
+          allowedRadiusMeters: Number(editRadiusMeters) || 150,
+          allowedIps: editAllowedIpsText
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
         }),
       });
 
@@ -462,15 +486,24 @@ export default function BranchManagementPage() {
                     </div>
 
                   {/* Card Bottom Actions: Edit Button */}
-                  <div className="p-4 pt-3 border-t border-slate-100 flex items-center gap-2 bg-slate-50/50">
-                    <button
-                      onClick={() => handleOpenEditModal(branch)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200/80 shadow-2xs hover:border-sky-300 transition"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit Branch</span>
-                    </button>
-                  </div>
+              <div className="p-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-2 bg-slate-50/50">
+                <span
+                  className={`text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                    branch.geoLockEnabled
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-slate-100 text-slate-500 border-slate-200"
+                  }`}
+                >
+                  {branch.geoLockEnabled ? `Geo-Lock ON (${branch.allowedRadiusMeters || 150}m)` : "Geo-Lock OFF"}
+                </span>
+                <button
+                  onClick={() => handleOpenEditModal(branch)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-lg bg-white hover:bg-sky-50 text-sky-700 border border-sky-200/80 shadow-2xs hover:border-sky-300 transition"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>Edit Branch</span>
+                </button>
+              </div>
                 </div>
               ))}
             </div>
@@ -841,6 +874,19 @@ export default function BranchManagementPage() {
                   className="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-sky-500/30 focus:border-sky-500"
                 />
               </div>
+
+              <BranchGeoLockFields
+                geoLockEnabled={editGeoLockEnabled}
+                onToggleGeoLock={setEditGeoLockEnabled}
+                latitude={editLatitude}
+                onChangeLatitude={setEditLatitude}
+                longitude={editLongitude}
+                onChangeLongitude={setEditLongitude}
+                allowedRadiusMeters={editRadiusMeters}
+                onChangeRadius={setEditRadiusMeters}
+                allowedIpsText={editAllowedIpsText}
+                onChangeAllowedIpsText={setEditAllowedIpsText}
+              />
 
               {/* Action Buttons */}
               <div className="flex items-center justify-end space-x-3 pt-3 border-t border-slate-100">

@@ -100,6 +100,11 @@ export interface BranchRecord {
   photoName?: string;
   doctorsCount: number;
   isActive: boolean;
+  geoLockEnabled?: boolean;
+  latitude?: number;
+  longitude?: number;
+  allowedRadiusMeters?: number;
+  allowedIps?: string[];
   createdAt: string;
   updatedAt?: string;
 }
@@ -175,6 +180,11 @@ const DEFAULT_BRANCHES_STORE: BranchRecord[] = [
     photoUrl: "",
     doctorsCount: 2,
     isActive: true,
+    latitude: 17.368895081001,
+    longitude: 78.5261365386328,
+    allowedRadiusMeters: 150,
+    geoLockEnabled: false,
+    allowedIps: [],
     createdAt: new Date().toISOString(),
   },
   {
@@ -471,9 +481,26 @@ export const branchService = {
       // Database not connected
     }
 
+    const diskBranches = getMemoryStore();
+    const diskGeoByKey = new Map<string, Partial<BranchRecord>>();
+    diskBranches.forEach((db) => {
+      diskGeoByKey.set(normalizeBranchName(db.name), {
+        geoLockEnabled: db.geoLockEnabled,
+        latitude: db.latitude,
+        longitude: db.longitude,
+        allowedRadiusMeters: db.allowedRadiusMeters,
+        allowedIps: db.allowedIps,
+      });
+    });
+
     if (branches.length === 0) {
-      branches = getMemoryStore();
+      branches = diskBranches;
       if (branches.length === 0) branches = DEFAULT_BRANCHES_STORE;
+    } else {
+      branches = branches.map((b) => {
+        const geo = diskGeoByKey.get(normalizeBranchName(b.name));
+        return geo ? { ...b, ...geo } : b;
+      });
     }
 
     // Deduplicate branches by normalized name (keeps the latest canonical one)
@@ -483,6 +510,11 @@ export const branchService = {
         b.name = "Chandanagar Branch";
       }
       const key = normalizeBranchName(b.name);
+      if (key === "dilshuknagar" || key === "dilsukhnagar") {
+        if (b.latitude === undefined) b.latitude = 17.368895081001;
+        if (b.longitude === undefined) b.longitude = 78.5261365386328;
+        if (b.allowedRadiusMeters === undefined) b.allowedRadiusMeters = 150;
+      }
       if (!seen.has(key)) {
         seen.set(key, b);
       } else {
@@ -503,6 +535,11 @@ export const branchService = {
     timings?: string;
     photoUrl?: string;
     photoName?: string;
+    geoLockEnabled?: boolean;
+    latitude?: number;
+    longitude?: number;
+    allowedRadiusMeters?: number;
+    allowedIps?: string[];
   }): Promise<BranchRecord> {
     const store = getMemoryStore();
     const cleanInputName = normalizeBranchName(input.name);
@@ -527,6 +564,11 @@ export const branchService = {
       photoName: input.photoName || "branch_photo.jpg",
       doctorsCount: Math.floor(Math.random() * 3) + 1,
       isActive: true,
+      geoLockEnabled: Boolean(input.geoLockEnabled),
+      ...(input.latitude !== undefined && { latitude: Number(input.latitude) }),
+      ...(input.longitude !== undefined && { longitude: Number(input.longitude) }),
+      allowedRadiusMeters: input.allowedRadiusMeters ? Number(input.allowedRadiusMeters) : 150,
+      allowedIps: Array.isArray(input.allowedIps) ? input.allowedIps : [],
       createdAt: new Date().toISOString(),
     };
 
@@ -580,6 +622,11 @@ export const branchService = {
       photoName?: string;
       doctorsCount?: number;
       isActive?: boolean;
+      geoLockEnabled?: boolean;
+      latitude?: number;
+      longitude?: number;
+      allowedRadiusMeters?: number;
+      allowedIps?: string[];
     }>
   ): Promise<BranchRecord | null> {
     try {
@@ -622,6 +669,11 @@ export const branchService = {
         ...(input.photoName !== undefined && { photoName: input.photoName }),
         ...(input.doctorsCount !== undefined && { doctorsCount: input.doctorsCount }),
         ...(input.isActive !== undefined && { isActive: input.isActive }),
+        ...(input.geoLockEnabled !== undefined && { geoLockEnabled: Boolean(input.geoLockEnabled) }),
+        ...(input.latitude !== undefined && { latitude: Number(input.latitude) }),
+        ...(input.longitude !== undefined && { longitude: Number(input.longitude) }),
+        ...(input.allowedRadiusMeters !== undefined && { allowedRadiusMeters: Number(input.allowedRadiusMeters) || 150 }),
+        ...(input.allowedIps !== undefined && { allowedIps: Array.isArray(input.allowedIps) ? input.allowedIps : [] }),
         updatedAt: new Date().toISOString(),
       };
 
