@@ -3485,7 +3485,7 @@ export function decorateAppointmentWithVisitInfo(
 
   const pat =
     (aReg && regIndex.get(aReg)) ||
-    patients.find((p) => matchPatientProfile(a, p));
+    (aPhone ? phoneIndex.get(aPhone)?.find((p) => matchPatientProfile(a, p)) : undefined);
 
   // HIGH-PERFORMANCE CANDIDATE LOOKUP:
   // Instead of scanning all 20,000 appointments twice (O(N)), look up sibling appointments in O(1)
@@ -3674,11 +3674,10 @@ export const appointmentService = {
       return list;
     }
 
-    const allStore = getAppointmentsStore();
     const patients = getPatientsStore();
     const pkgStore = getPackageMembersStore();
 
-    return list.map((a) => decorateAppointmentWithVisitInfo(a, allStore, patients, pkgStore));
+    return list.map((a) => decorateAppointmentWithVisitInfo(a, undefined, patients, pkgStore));
   },
 
   async getAppointmentsByPhone(phone: string, decorate = false): Promise<AppointmentRecord[]> {

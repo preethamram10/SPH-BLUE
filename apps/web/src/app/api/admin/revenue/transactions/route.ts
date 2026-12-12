@@ -232,12 +232,21 @@ export async function GET(req: Request) {
 
     const firstVisitIdByProfile = new Map<string, string>();
     const firstMedOrPkgIdByProfile = new Map<string, string>();
+    const firstApptSrcByProfile = new Map<string, string>();
     const apptChronIndexById = new Map<string, number>();
     const hasHistoricalByProfile = new Set<string>();
     const telecallerProfileKeys = new Set<string>();
     chronologicalAppts.forEach((ap, idx) => {
       apptChronIndexById.set(String(ap.id), idx);
       const key = getProfileKey(ap);
+      const apSrc = String(ap.marketingSource || "").trim();
+      if (
+        apSrc &&
+        !["old patient", "walk-in", "walk-in direct"].includes(apSrc.toLowerCase()) &&
+        !firstApptSrcByProfile.has(key)
+      ) {
+        firstApptSrcByProfile.set(key, apSrc);
+      }
       const apMethodUpper = String(ap.paymentMethod || (ap as any).paymentMode || "").toUpperCase();
       if (
         Boolean((ap as any).telecallerConsultationPaid) ||
@@ -272,6 +281,19 @@ export async function GET(req: Request) {
         firstMedOrPkgIdByProfile.set(key, String(ap.id));
       }
     });
+
+    const patByRegId = new Map<string, any>();
+    const patByPhone = new Map<string, any[]>();
+    for (const p of patients) {
+      const reg = String((p as any).regId || (p as any).registrationId || "").trim().toUpperCase();
+      if (reg && reg !== "SPH-GEN") patByRegId.set(reg, p);
+      const ph = String(p.phone || "").replace(/\D/g, "").slice(-10);
+      if (ph) {
+        const arr = patByPhone.get(ph);
+        if (arr) arr.push(p);
+        else patByPhone.set(ph, [p]);
+      }
+    }
 
     // Filter appointments that have been completed or paid (including ₹0 paid / free / 100% discounted visits)
     // Exclude uploaded files & old historical placeholders
@@ -452,17 +474,18 @@ export async function GET(req: Request) {
             return "Old Patient";
           }
 
-          const matchedPat = patients.find((p) => matchPatientProfile(a, p));
+          const aRegKey = String(a.registrationId || "").trim().toUpperCase();
+          const aPhKey = String(a.phone || "").replace(/\D/g, "").slice(-10);
+          const matchedPat =
+            (aRegKey && aRegKey !== "SPH-GEN" && patByRegId.get(aRegKey)) ||
+            (aPhKey ? patByPhone.get(aPhKey)?.find((p) => matchPatientProfile(a, p)) : undefined);
           const patSrc = String(matchedPat?.source || matchedPat?.marketingSource || "").trim();
           // If staff/admin/HR explicitly updated & locked the patient's source, always prefer that updated source
           if ((matchedPat as any)?.sourceLockedForStaff && patSrc) {
             return patSrc;
           }
 
-          const firstApptSrc = chronologicalAppts
-            .filter((ap) => getProfileKey(ap) === pKey)
-            .map((ap) => String(ap.marketingSource || "").trim())
-            .find((s) => s && !["old patient", "walk-in", "walk-in direct"].includes(s.toLowerCase()));
+          const firstApptSrc = firstApptSrcByProfile.get(pKey);
           if (rawApptSrc && rawApptSrc.toLowerCase() !== "old patient") {
             return rawApptSrc;
           }
