@@ -474,7 +474,7 @@ export default function ReceptionDashboard() {
 
     const otherList = appointments.filter((a) => {
       const st = (a.status || "").toUpperCase();
-      return st === "IN_CONSULTATION" || st === "COLLECT_FEE" || st === "COMPLETED" || !!a.isFeeCollected;
+      return st === "IN_CONSULTATION" || st === "COLLECT_FEE" || st === "COMPLETED";
     });
     const nextList = [...currentList, ...otherList];
 
@@ -503,7 +503,7 @@ export default function ReceptionDashboard() {
 
     const otherList = appointments.filter((a) => {
       const st = (a.status || "").toUpperCase();
-      return st === "IN_CONSULTATION" || st === "COLLECT_FEE" || st === "COMPLETED" || !!a.isFeeCollected;
+      return st === "IN_CONSULTATION" || st === "COLLECT_FEE" || st === "COMPLETED";
     });
     const nextList = [...currentList, ...otherList];
 

@@ -857,7 +857,7 @@ export default function ReceptionDashboardPage() {
   );
   const activeCount = inConsultationCount;
   const completedCount = useMemo(
-    () => appointments.filter((a) => a.status === "COMPLETED" || !!a.isFeeCollected).length,
+    () => appointments.filter((a) => a.status === "COMPLETED").length,
     [appointments]
   );
 
@@ -878,7 +878,7 @@ export default function ReceptionDashboardPage() {
       );
     }
     if (activeFilter === "COMPLETED") {
-      return appointments.filter((a) => a.status === "COMPLETED" || !!a.isFeeCollected);
+      return appointments.filter((a) => a.status === "COMPLETED");
     }
     return appointments;
   }, [appointments, activeFilter]);
@@ -1343,7 +1343,7 @@ export default function ReceptionDashboardPage() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredAppointments.map((appt, index) => {
                       const status = (appt.status || "WAITING").toUpperCase();
-                      const isCompleted = status === "COMPLETED" || !!appt.isFeeCollected;
+                      const isCompleted = status === "COMPLETED";
                       const isWaiting = !isCompleted && (status === "WAITING" || status === "SCHEDULED" || status === "CONFIRMED");
                       const isOnlineAppt = String(appt.consultationMode || "").toLowerCase().includes("online");
                       const isActive = !isCompleted && status === "IN_CONSULTATION";

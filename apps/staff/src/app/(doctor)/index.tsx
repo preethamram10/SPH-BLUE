@@ -341,7 +341,7 @@ export default function DoctorDashboard() {
     if (activeFilter === "UPCOMING") return st === "WAITING" || st === "SCHEDULED";
     if (activeFilter === "ACTIVE") return st === "IN_CONSULTATION";
     if (activeFilter === "SENT_TO_RECEPTION") return (st === "COLLECT_FEE" || !!a.isSentToReception) && st !== "COMPLETED" && !a.isFeeCollected;
-    if (activeFilter === "COMPLETED") return st === "COMPLETED" || !!a.isFeeCollected;
+    if (activeFilter === "COMPLETED") return st === "COMPLETED";
     return true;
   });
 
@@ -368,7 +368,7 @@ export default function DoctorDashboard() {
   }).length;
   const completedCount = appointments.filter((a) => {
     const st = (a.status || "").toUpperCase();
-    return st === "COMPLETED" || !!a.isFeeCollected;
+    return st === "COMPLETED";
   }).length;
 
   return (
@@ -596,7 +596,7 @@ export default function DoctorDashboard() {
         ) : (
           filtered.map((appt, index) => {
             const status = (appt.status || "WAITING").toUpperCase();
-            const isCompleted = status === "COMPLETED" || !!appt.isFeeCollected;
+            const isCompleted = status === "COMPLETED";
             const isActive = !isCompleted && status === "IN_CONSULTATION";
             const isSentToReception = !isCompleted && (status === "COLLECT_FEE" || !!appt.isSentToReception);
 

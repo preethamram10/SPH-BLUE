@@ -300,7 +300,7 @@ export default function DoctorDashboardPage() {
       return appointments.filter((a) => !a.isFeeCollected && a.status !== "COMPLETED" && (a.status === "COLLECT_FEE" || !!a.isSentToReception));
     }
     if (activeFilter === "COMPLETED") {
-      return appointments.filter((a) => a.status === "COMPLETED" || !!a.isFeeCollected);
+      return appointments.filter((a) => a.status === "COMPLETED");
     }
     return appointments;
   }, [appointments, activeFilter]);
@@ -308,7 +308,7 @@ export default function DoctorDashboardPage() {
   const upcomingCount = appointments.filter((a) => !a.status || a.status === "WAITING" || a.status === "SCHEDULED").length;
   const activeCount = appointments.filter((a) => a.status === "IN_CONSULTATION").length;
   const sentCount = appointments.filter((a) => !a.isFeeCollected && a.status !== "COMPLETED" && (a.status === "COLLECT_FEE" || !!a.isSentToReception)).length;
-  const completedCount = appointments.filter((a) => a.status === "COMPLETED" || !!a.isFeeCollected).length;
+  const completedCount = appointments.filter((a) => a.status === "COMPLETED").length;
 
   return (
     <div className="flex h-screen bg-[#f8fafc] text-slate-800 overflow-hidden font-sans">
@@ -606,7 +606,7 @@ export default function DoctorDashboardPage() {
                   <tbody className="divide-y divide-slate-100">
                     {filteredAppointments.map((appt, index) => {
                       const status = (appt.status || "WAITING").toUpperCase();
-                      const isCompleted = status === "COMPLETED" || !!appt.isFeeCollected;
+                      const isCompleted = status === "COMPLETED";
                       const isWaiting = !isCompleted && (status === "WAITING" || status === "SCHEDULED");
                       const isActive = !isCompleted && status === "IN_CONSULTATION";
                       const isSentToReception = !isCompleted && (status === "COLLECT_FEE" || !!appt.isSentToReception);
