@@ -11201,6 +11201,229 @@ export const notificationService = {
   },
 };
 
+export interface WebsiteEnquiryRecord {
+  id: string;
+  patientName: string;
+  phone: string;
+  branch: string;
+  doctorId?: string;
+  doctorName?: string;
+  appointmentDate: string;
+  timeSlot?: string;
+  consultationMode?: string;
+  diseases?: string;
+  notes?: string;
+  source: string;
+  status: "ENQUIRY" | "BOOKED" | "CANCELLED";
+  existingRegId?: string;
+  bookedAppointmentId?: string;
+  bookedRegistrationId?: string;
+  bookedBy?: string;
+  bookedByRole?: string;
+  bookedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sphWebsiteEnquiriesStore: WebsiteEnquiryRecord[] | undefined;
+  // eslint-disable-next-line no-var
+  var __sphWebsiteEnquiriesMtime: number | undefined;
+}
+
+function getWebsiteEnquiriesCachePath(): string {
+  const webCache = path.resolve(process.cwd(), "apps/web/node_modules/.cache");
+  if (fs.existsSync(path.join(webCache, "website_enquiries_store.json"))) {
+    return path.join(webCache, "website_enquiries_store.json");
+  }
+  const rootCache = path.resolve(process.cwd(), "node_modules/.cache");
+  if (fs.existsSync(path.join(rootCache, "website_enquiries_store.json"))) {
+    return path.join(rootCache, "website_enquiries_store.json");
+  }
+  if (fs.existsSync(webCache)) {
+    return path.join(webCache, "website_enquiries_store.json");
+  }
+  if (fs.existsSync(rootCache)) {
+    return path.join(rootCache, "website_enquiries_store.json");
+  }
+  return path.resolve(process.cwd(), ".website_enquiries_store.json");
+}
+
+function getWebsiteEnquiriesStore(): WebsiteEnquiryRecord[] {
+  const file = getWebsiteEnquiriesCachePath();
+  let mtime = 0;
+  try {
+    if (fs.existsSync(file)) mtime = fs.statSync(file).mtimeMs;
+  } catch { }
+
+  if (
+    !global.__sphWebsiteEnquiriesStore ||
+    !global.__sphWebsiteEnquiriesMtime ||
+    (mtime > 0 && mtime > global.__sphWebsiteEnquiriesMtime)
+  ) {
+    try {
+      if (fs.existsSync(file)) {
+        const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+        global.__sphWebsiteEnquiriesStore = Array.isArray(parsed) ? parsed : [];
+      } else {
+        global.__sphWebsiteEnquiriesStore = [];
+      }
+    } catch {
+      global.__sphWebsiteEnquiriesStore = [];
+    }
+    global.__sphWebsiteEnquiriesMtime = mtime;
+  }
+  return global.__sphWebsiteEnquiriesStore;
+}
+
+function saveWebsiteEnquiriesToDisk(list: WebsiteEnquiryRecord[]): void {
+  const file = getWebsiteEnquiriesCachePath();
+  safeAtomicWrite(file, list);
+  global.__sphWebsiteEnquiriesStore = list;
+  try {
+    if (fs.existsSync(file)) {
+      global.__sphWebsiteEnquiriesMtime = fs.statSync(file).mtimeMs;
+    }
+  } catch { }
+}
+
+export const websiteEnquiryService = {
+  async getAll(filter?: {
+    branch?: string;
+    status?: string;
+    period?: "this_month" | "last_month" | "all";
+    search?: string;
+  }): Promise<WebsiteEnquiryRecord[]> {
+    let list = [...getWebsiteEnquiriesStore()];
+
+    if (filter?.branch && !/^(all|all branches)$/i.test(filter.branch.trim())) {
+      list = list.filter((e) => matchBranch(e.branch, filter.branch!));
+    }
+
+    if (filter?.status && filter.status.toUpperCase() !== "ALL") {
+      const targetStatus = filter.status.toUpperCase();
+      list = list.filter((e) => (e.status || "ENQUIRY").toUpperCase() === targetStatus);
+    }
+
+    if (filter?.period && filter.period !== "all") {
+      const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+      const curY = istNow.getUTCFullYear();
+      const curM = istNow.getUTCMonth() + 1;
+      const prevY = curM === 1 ? curY - 1 : curY;
+      const prevM = curM === 1 ? 12 : curM - 1;
+      const thisMonthPrefix = `${curY}-${String(curM).padStart(2, "0")}`;
+      const lastMonthPrefix = `${prevY}-${String(prevM).padStart(2, "0")}`;
+      const targetPrefix = filter.period === "this_month" ? thisMonthPrefix : lastMonthPrefix;
+
+      list = list.filter((e) => {
+        const ref = (e.createdAt || e.appointmentDate || "").slice(0, 7);
+        return ref === targetPrefix;
+      });
+    }
+
+    if (filter?.search && filter.search.trim()) {
+      const q = filter.search.trim().toLowerCase();
+      list = list.filter(
+        (e) =>
+          (e.patientName || "").toLowerCase().includes(q) ||
+          (e.phone || "").toLowerCase().includes(q) ||
+          (e.branch || "").toLowerCase().includes(q) ||
+          (e.doctorName || "").toLowerCase().includes(q) ||
+          (e.diseases || "").toLowerCase().includes(q) ||
+          (e.bookedRegistrationId || "").toLowerCase().includes(q)
+      );
+    }
+
+    list.sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
+    return list;
+  },
+
+  async getById(id: string): Promise<WebsiteEnquiryRecord | null> {
+    return getWebsiteEnquiriesStore().find((e) => e.id === id) || null;
+  },
+
+  async create(input: {
+    patientName: string;
+    phone: string;
+    branch: string;
+    doctorId?: string;
+    doctorName?: string;
+    appointmentDate: string;
+    timeSlot?: string;
+    consultationMode?: string;
+    diseases?: string;
+    notes?: string;
+    source?: string;
+  }): Promise<WebsiteEnquiryRecord> {
+    const store = getWebsiteEnquiriesStore();
+    const cleanPhone = normalizePhone(input.phone || "").slice(-10) || String(input.phone || "").trim();
+    const now = new Date().toISOString();
+    const record: WebsiteEnquiryRecord = {
+      id: `web_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+      patientName: String(input.patientName || "").trim(),
+      phone: cleanPhone,
+      branch: String(input.branch || "").trim() || "KPHB Branch",
+      doctorId: input.doctorId ? String(input.doctorId).trim() : undefined,
+      doctorName: input.doctorName ? String(input.doctorName).trim() : undefined,
+      appointmentDate: String(input.appointmentDate || "").trim(),
+      timeSlot: input.timeSlot ? String(input.timeSlot).trim() : undefined,
+      consultationMode: input.consultationMode || "In-Clinic",
+      diseases: input.diseases ? String(input.diseases).trim() : undefined,
+      notes: input.notes ? String(input.notes).trim() : undefined,
+      source: String(input.source || "Website").trim() || "Website",
+      status: "ENQUIRY",
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.unshift(record);
+    saveWebsiteEnquiriesToDisk(store);
+    return record;
+  },
+
+  async markBooked(
+    id: string,
+    payload: {
+      bookedAppointmentId: string;
+      bookedRegistrationId?: string;
+      bookedBy?: string;
+      bookedByRole?: string;
+      source?: string;
+    }
+  ): Promise<WebsiteEnquiryRecord | null> {
+    const store = getWebsiteEnquiriesStore();
+    const idx = store.findIndex((e) => e.id === id);
+    if (idx === -1) return null;
+    const now = new Date().toISOString();
+    store[idx] = {
+      ...store[idx],
+      status: "BOOKED",
+      bookedAppointmentId: payload.bookedAppointmentId,
+      bookedRegistrationId: payload.bookedRegistrationId || store[idx].bookedRegistrationId,
+      bookedBy: payload.bookedBy || store[idx].bookedBy,
+      bookedByRole: payload.bookedByRole || store[idx].bookedByRole,
+      source: payload.source || store[idx].source || "Website",
+      bookedAt: now,
+      updatedAt: now,
+    };
+    saveWebsiteEnquiriesToDisk(store);
+    return store[idx];
+  },
+
+  async updateStatus(id: string, status: "ENQUIRY" | "BOOKED" | "CANCELLED"): Promise<WebsiteEnquiryRecord | null> {
+    const store = getWebsiteEnquiriesStore();
+    const idx = store.findIndex((e) => e.id === id);
+    if (idx === -1) return null;
+    store[idx] = {
+      ...store[idx],
+      status,
+      updatedAt: new Date().toISOString(),
+    };
+    saveWebsiteEnquiriesToDisk(store);
+    return store[idx];
+  },
+};
+
 
 
 
