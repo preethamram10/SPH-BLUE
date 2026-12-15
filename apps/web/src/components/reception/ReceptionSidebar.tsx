@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   Calendar,
+  Globe,
   Users,
   CalendarCheck,
   Sparkles,
@@ -96,6 +97,12 @@ export default function ReceptionSidebar({ activePage }: ReceptionSidebarProps) 
       name: "Appointments",
       href: "/reception/appointments",
       icon: Calendar,
+    },
+    {
+      id: "web-appointments",
+      name: "Web Appointments",
+      href: "/reception/web-appointments",
+      icon: Globe,
     },
     {
       id: "all-patients",

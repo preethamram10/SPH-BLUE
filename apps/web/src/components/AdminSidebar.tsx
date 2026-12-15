@@ -97,6 +97,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
       title: "OVERVIEW & CLINIC",
       items: [
         { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+        { label: "Website Bookings", href: "/admin/website-bookings", icon: Globe },
         { label: "Branch Management", href: "/admin/branch-management", icon: Building2 },
         { label: "Staff Management", href: "/admin/employee-management", icon: Users },
         { label: "Doctor Timings", href: "/admin/doctor-timings", icon: Clock },

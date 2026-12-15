@@ -251,6 +251,7 @@ export default function HRDashboard() {
           <View style={styles.quickStrip}>
             {[
               { label: "Book Appt", route: "/(hr)/appointments", icon: "calendar" },
+              { label: "Web Bookings", route: "/(hr)/website-bookings", icon: "globe" },
               { label: "Doc No-Show", route: "/(hr)/doctor-no-show", icon: "person-remove" },
               { label: "Follow-Ups", route: "/(hr)/all-follow-ups", icon: "calendar" },
               { label: "Staff Mgmt", route: "/(hr)/employee-management", icon: "people" },
@@ -694,6 +695,18 @@ export default function HRDashboard() {
                   <Ionicons name="person-remove-outline" size={18} color="#7c3aed" />
                 </View>
                 <Text style={styles.drawerMenuText}>Doctor No-Show</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(hr)/website-bookings")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="globe-outline" size={18} color="#0284c7" />
+                </View>
+                <Text style={styles.drawerMenuText}>Website Bookings</Text>
                 <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
               </TouchableOpacity>
 

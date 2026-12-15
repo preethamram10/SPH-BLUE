@@ -26,6 +26,7 @@ export default function ReceptionLayout() {
         <Stack.Screen name="patient-file/index" />
         <Stack.Screen name="shared-media/index" />
         <Stack.Screen name="package-members/index" />
+        <Stack.Screen name="web-appointments/index" />
       </Stack>
       <ReceptionGeoGuard />
     </>

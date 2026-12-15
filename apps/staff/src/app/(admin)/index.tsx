@@ -675,6 +675,19 @@ export default function AdminDashboard() {
                 <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
               </TouchableOpacity>
 
+              {/* Website Bookings */}
+              <TouchableOpacity
+                style={styles.drawerMenuItem}
+                onPress={() => handleNavigate("/(admin)/website-bookings")}
+                activeOpacity={0.75}
+              >
+                <View style={styles.drawerIconBox}>
+                  <Ionicons name="globe-outline" size={18} color="#0284c7" />
+                </View>
+                <Text style={styles.drawerMenuText}>Website Bookings</Text>
+                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+
               {/* Telecaller Accounts */}
               <TouchableOpacity
                 style={styles.drawerMenuItem}

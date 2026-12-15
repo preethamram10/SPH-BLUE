@@ -1109,6 +1109,7 @@ export default function ReceptionDashboard() {
   const navMenuItems = [
     { id: "dashboard", title: "Dashboard", icon: "grid-outline", route: "/(reception)" },
     { id: "appointments", title: "Appointments", icon: "calendar-outline", route: "/(reception)/appointments" },
+    { id: "web-appointments", title: "Web Appointments", icon: "globe-outline", route: "/(reception)/web-appointments" },
     { id: "all-patients", title: "All Patients List", icon: "people-outline", route: "/(reception)/all-patients" },
     { id: "package-members", title: "Package Members", icon: "ribbon-outline", route: "/(reception)/package-members" },
     { id: "old-entry", title: "Old Entry (Rx)", icon: "folder-open-outline", route: "/(reception)/old-entry" },
