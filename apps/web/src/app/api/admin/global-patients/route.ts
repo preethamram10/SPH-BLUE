@@ -6,6 +6,8 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const query = (searchParams.get("search") || "").trim().toLowerCase();
     const branchFilter = (searchParams.get("branch") || "").trim();
+    const doctorFilter = (searchParams.get("doctor") || "").trim();
+    const sortBy = (searchParams.get("sort") || "newest").trim().toLowerCase();
     const exportAll = searchParams.get("export") === "true";
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
     const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("pageSize") || "25", 10)));
@@ -146,8 +148,15 @@ export async function GET(req: NextRequest) {
 
     let allPatients = Array.from(patientMap.values());
 
-    // Sort by lastVisitDate descending
-    allPatients.sort((a, b) => String(b.lastVisitDate || "").localeCompare(String(a.lastVisitDate || "")));
+    // Collect distinct doctor names before doctor filter so dropdown stays complete
+    const doctorSet = new Set<string>();
+    allPatients.forEach((p) => {
+      const doc = String(p.lastDoctor || "").trim();
+      if (doc && doc.toLowerCase() !== "n/a" && doc.toLowerCase() !== "unassigned") {
+        doctorSet.add(doc);
+      }
+    });
+    const doctorsList = ["All Doctors", ...Array.from(doctorSet).sort((a, b) => a.localeCompare(b))];
 
     // Apply filtering if provided in query
     if (branchFilter && branchFilter !== "All Branches") {
@@ -174,6 +183,14 @@ export async function GET(req: NextRequest) {
       });
     }
 
+    if (doctorFilter && doctorFilter !== "All Doctors") {
+      const normDocFilter = doctorFilter.toLowerCase().replace(/^dr\.?\s*/i, "").trim();
+      allPatients = allPatients.filter((p) => {
+        const doc = String(p.lastDoctor || "").toLowerCase().replace(/^dr\.?\s*/i, "").trim();
+        return doc === normDocFilter || doc.includes(normDocFilter) || normDocFilter.includes(doc);
+      });
+    }
+
     if (query) {
       allPatients = allPatients.filter(
         (p) =>
@@ -183,6 +200,25 @@ export async function GET(req: NextRequest) {
           String(p.condition).toLowerCase().includes(query) ||
           String(p.lastDoctor).toLowerCase().includes(query)
       );
+    }
+
+    // Apply requested sort order
+    const toSortableDate = (raw?: string) => {
+      const s = String(raw || "").trim().split("T")[0].replace(/\//g, "-");
+      const parts = s.split("-");
+      if (parts.length === 3 && parts[2].length === 4) {
+        return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+      }
+      return s;
+    };
+    if (sortBy === "az") {
+      allPatients.sort((a, b) => String(a.name || "").trim().localeCompare(String(b.name || "").trim()));
+    } else if (sortBy === "za") {
+      allPatients.sort((a, b) => String(b.name || "").trim().localeCompare(String(a.name || "").trim()));
+    } else if (sortBy === "oldest") {
+      allPatients.sort((a, b) => toSortableDate(a.lastVisitDate).localeCompare(toSortableDate(b.lastVisitDate)));
+    } else {
+      allPatients.sort((a, b) => toSortableDate(b.lastVisitDate).localeCompare(toSortableDate(a.lastVisitDate)));
     }
 
     const branchesList = ["All Branches", ...Array.from(new Set(rawBranches.map((b) => b.name).filter(Boolean)))];
@@ -202,6 +238,7 @@ export async function GET(req: NextRequest) {
       currentPage: page,
       pageSize,
       branches: branchesList,
+      doctors: doctorsList,
     });
   } catch (error: any) {
     return NextResponse.json(

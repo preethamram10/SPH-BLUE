@@ -149,3 +149,80 @@ export async function POST(req: NextRequest) {
   }
 }
 
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const packageId = String(body?.packageId || body?.id || "").trim();
+    const totalAmount = Number(body?.totalAmount);
+    const pendingAmount = Number(body?.pendingAmount);
+
+    if (!packageId || !Number.isFinite(totalAmount) || !Number.isFinite(pendingAmount) || totalAmount < 0 || pendingAmount < 0) {
+      return NextResponse.json(
+        { success: false, error: "Valid packageId, totalAmount, and pendingAmount are required" },
+        { status: 400 }
+      );
+    }
+
+    const updated = await packageService.updatePackageAmounts(packageId, {
+      totalAmount,
+      pendingAmount,
+    });
+
+    if (!updated) {
+      return NextResponse.json(
+        { success: false, error: "Package member record not found" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      member: updated,
+      message: "Package amounts updated successfully.",
+    });
+  } catch (error: any) {
+    console.error("PATCH /api/package-members error:", error);
+    return NextResponse.json(
+      { success: false, error: error.message || "Failed to update package amounts" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    let packageId = String(searchParams.get("packageId") || searchParams.get("id") || "").trim();
+    if (!packageId) {
+      const body = await req.json().catch(() => ({}));
+      packageId = String(body?.packageId || body?.id || "").trim();
+    }
+
+    if (!packageId) {
+      return NextResponse.json(
+        { success: false, error: "packageId is required" },
+        { status: 400 }
+      );
+    }
+
+    const result = await packageService.deletePackage(packageId);
+    if (!result.deleted) {
+      return NextResponse.json(
+        { success: false, error: "Package member record not found" },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: "Package deleted successfully. Patient returned to normal visit flow.",
+    });
+  } catch (error: any) {
+    console.error("DELETE /api/package-members error:", error);
+    return NextResponse.json(
+      { success: false, error: error.message || "Failed to delete package" },
+      { status: 500 }
+    );
+  }
+}
+

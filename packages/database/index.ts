@@ -8104,6 +8104,115 @@ export const packageService = {
 
     return pkg;
   },
+
+  async updatePackageAmounts(
+    packageId: string,
+    payload: { totalAmount: number; pendingAmount: number }
+  ): Promise<PackageMemberRecord | null> {
+    const store = getPackageMembersStore();
+    const idx = store.findIndex((p) => p.id === packageId);
+    if (idx === -1) return null;
+
+    const pkg = store[idx];
+    const totalAmount = Math.max(0, Number(payload.totalAmount) || 0);
+    const pendingAmount = Math.max(0, Number(payload.pendingAmount) || 0);
+    const nowIso = new Date().toISOString();
+
+    pkg.totalAmount = totalAmount;
+    pkg.pendingAmount = pendingAmount;
+    pkg.status = pendingAmount > 0 ? "ACTIVE" : (pkg.endDate && pkg.endDate >= getISTDateString() ? "ACTIVE" : "COMPLETED");
+    pkg.updatedAt = nowIso;
+
+    savePackageMembersToDisk(store);
+
+    // Reflect updated total & pending on linked appointments immediately
+    const appts = getAppointmentsStore();
+    let apptChanged = false;
+    const nextAppts = appts.map((a) => {
+      const isMatch =
+        a.packageId === pkg.id ||
+        (a.hasPackage && matchPatientProfile(a, pkg));
+      if (!isMatch) return a;
+      apptChanged = true;
+      return {
+        ...a,
+        packageTotalAmount: totalAmount,
+        packagePendingAmount: pendingAmount,
+        updatedAt: nowIso,
+      };
+    });
+    if (apptChanged) {
+      global.__sphAppointmentsStore = nextAppts;
+      saveAppointmentsToDisk(nextAppts);
+    }
+
+    return pkg;
+  },
+
+  async deletePackage(packageId: string): Promise<{ deleted: boolean; member?: PackageMemberRecord }> {
+    const store = getPackageMembersStore();
+    const idx = store.findIndex((p) => p.id === packageId);
+    if (idx === -1) return { deleted: false };
+
+    const [removed] = store.splice(idx, 1);
+    savePackageMembersToDisk(store);
+
+    const nowIso = new Date().toISOString();
+
+    // Check if patient has any other remaining active package
+    const remainingPkg = store.find(
+      (p) => p.status === "ACTIVE" && matchPatientProfile(removed, p)
+    );
+
+    // Update patient profile(s) so patient returns to normal Revisit / In-Duration flow
+    const patients = getPatientsStore();
+    let patChanged = false;
+    const nextPatients = patients.map((pat) => {
+      if (!matchPatientProfile(removed, pat)) return pat;
+      patChanged = true;
+      const copy: any = { ...pat, updatedAt: nowIso };
+      if (remainingPkg) {
+        copy.hasPackage = true;
+        copy.activePackageId = remainingPkg.id;
+        copy.activePackageName = remainingPkg.packageName;
+      } else {
+        copy.hasPackage = false;
+        delete copy.activePackageId;
+        delete copy.activePackageName;
+      }
+      return copy;
+    });
+    if (patChanged) {
+      global.__sphPatientsStore = nextPatients;
+      savePatientsToDisk(nextPatients);
+    }
+
+    // Clear package metadata on matching appointments so syncPackagesFromAppointmentsAndPatients won't recreate it
+    const appts = getAppointmentsStore();
+    let apptChanged = false;
+    const nextAppts = appts.map((a) => {
+      const isMatch =
+        a.packageId === removed.id ||
+        ((a.hasPackage || a.packageName || a.packageTotalAmount) && matchPatientProfile(a, removed));
+      if (!isMatch) return a;
+      apptChanged = true;
+      const copy: any = { ...a, hasPackage: false, updatedAt: nowIso };
+      delete copy.packageId;
+      delete copy.packageName;
+      delete copy.packageTotalAmount;
+      delete copy.packagePaidAmount;
+      delete copy.packagePendingAmount;
+      delete copy.packageDurationMonths;
+      delete copy.packageEndDate;
+      return copy;
+    });
+    if (apptChanged) {
+      global.__sphAppointmentsStore = nextAppts;
+      saveAppointmentsToDisk(nextAppts);
+    }
+
+    return { deleted: true, member: removed };
+  },
 };
 
 // ============================================================================

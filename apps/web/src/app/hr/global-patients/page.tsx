@@ -59,6 +59,9 @@ function GlobalPatientsContent() {
   ]);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("All Branches");
+  const [doctors, setDoctors] = useState<string[]>(["All Doctors"]);
+  const [selectedDoctor, setSelectedDoctor] = useState("All Doctors");
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "az" | "za">("newest");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -82,6 +85,8 @@ function GlobalPatientsContent() {
         params.set("pageSize", String(pageSize));
         if (searchTerm.trim()) params.set("search", searchTerm.trim());
         if (selectedBranch && selectedBranch !== "All Branches") params.set("branch", selectedBranch);
+        if (selectedDoctor && selectedDoctor !== "All Doctors") params.set("doctor", selectedDoctor);
+        params.set("sort", sortBy);
 
         const res = await fetch(`/api/admin/global-patients?${params.toString()}`, {
           cache: "no-store",
@@ -96,6 +101,9 @@ function GlobalPatientsContent() {
             if (Array.isArray(data.branches) && data.branches.length > 0) {
               setBranches(data.branches);
             }
+            if (Array.isArray(data.doctors) && data.doctors.length > 0) {
+              setDoctors(data.doctors);
+            }
           }
         }
       } catch (err) {
@@ -105,14 +113,14 @@ function GlobalPatientsContent() {
         setRefreshing(false);
       }
     },
-    [currentPage, pageSize, searchTerm, selectedBranch]
+    [currentPage, pageSize, searchTerm, selectedBranch, selectedDoctor, sortBy]
   );
 
   useEffect(() => {
     fetchGlobalPatients();
   }, [fetchGlobalPatients]);
 
-  // Reset to page 1 on search or branch change
+  // Reset to page 1 on search, branch, doctor, or sort change
   const handleSearchChange = (val: string) => {
     setSearchTerm(val);
     setCurrentPage(1);
@@ -120,6 +128,16 @@ function GlobalPatientsContent() {
 
   const handleBranchChange = (branch: string) => {
     setSelectedBranch(branch);
+    setCurrentPage(1);
+  };
+
+  const handleDoctorChange = (doc: string) => {
+    setSelectedDoctor(doc);
+    setCurrentPage(1);
+  };
+
+  const handleSortChange = (nextSort: "newest" | "oldest" | "az" | "za") => {
+    setSortBy(nextSort);
     setCurrentPage(1);
   };
 
@@ -136,6 +154,8 @@ function GlobalPatientsContent() {
       params.set("export", "true");
       if (searchTerm.trim()) params.set("search", searchTerm.trim());
       if (selectedBranch && selectedBranch !== "All Branches") params.set("branch", selectedBranch);
+      if (selectedDoctor && selectedDoctor !== "All Doctors") params.set("doctor", selectedDoctor);
+      params.set("sort", sortBy);
 
       const res = await fetch(`/api/admin/global-patients?${params.toString()}`, {
         cache: "no-store",
@@ -248,6 +268,31 @@ function GlobalPatientsContent() {
                     {b}
                   </option>
                 ))}
+              </select>
+
+              {/* Doctor Selector */}
+              <select
+                value={selectedDoctor}
+                onChange={(e) => handleDoctorChange(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+              >
+                {doctors.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+
+              {/* Sort Selector */}
+              <select
+                value={sortBy}
+                onChange={(e) => handleSortChange(e.target.value as any)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:ring-1 focus:ring-sky-500 cursor-pointer"
+              >
+                <option value="newest">Newest to Oldest</option>
+                <option value="oldest">Oldest to Newest</option>
+                <option value="az">Name: A to Z</option>
+                <option value="za">Name: Z to A</option>
               </select>
 
               {/* Refresh Button */}

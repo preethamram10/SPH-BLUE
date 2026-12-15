@@ -17,6 +17,8 @@ import {
   Plus,
   CreditCard,
   AlertCircle,
+  Pencil,
+  Trash2,
 } from "lucide-react";
 
 export default function PackageMembersPage() {
@@ -53,6 +55,16 @@ export default function PackageMembersPage() {
   const [paymentNotes, setPaymentNotes] = useState("");
   const [isSubmittingPayment, setIsSubmittingPayment] = useState(false);
 
+  // Edit & Delete Package Modal States (Admin Web Only)
+  const [editModalMember, setEditModalMember] = useState<any | null>(null);
+  const [editTotalAmount, setEditTotalAmount] = useState("");
+  const [editPendingAmount, setEditPendingAmount] = useState("");
+  const [confirmEditSave, setConfirmEditSave] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  const [deleteModalMember, setDeleteModalMember] = useState<any | null>(null);
+  const [isDeletingPkg, setIsDeletingPkg] = useState(false);
+
   const fetchMembers = () => {
     setIsLoading(true);
     fetch("/api/package-members")
@@ -64,6 +76,61 @@ export default function PackageMembersPage() {
       })
       .catch((err) => console.error("Error loading admin package members:", err))
       .finally(() => setIsLoading(false));
+  };
+
+  const handleConfirmSaveEdit = async () => {
+    if (!editModalMember) return;
+    const totalNum = Number(editTotalAmount);
+    const pendingNum = Number(editPendingAmount);
+    if (!Number.isFinite(totalNum) || totalNum < 0 || !Number.isFinite(pendingNum) || pendingNum < 0) {
+      alert("Please enter valid non-negative Total and Pending amounts.");
+      return;
+    }
+    setIsSavingEdit(true);
+    try {
+      const res = await fetch("/api/package-members", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          packageId: editModalMember.id,
+          totalAmount: totalNum,
+          pendingAmount: pendingNum,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        alert(data?.error || "Failed to update package amounts.");
+        return;
+      }
+      setEditModalMember(null);
+      setConfirmEditSave(false);
+      fetchMembers();
+    } catch {
+      alert("Network error while updating package.");
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
+
+  const handleConfirmDeletePackage = async () => {
+    if (!deleteModalMember) return;
+    setIsDeletingPkg(true);
+    try {
+      const res = await fetch(`/api/package-members?packageId=${encodeURIComponent(deleteModalMember.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        alert(data?.error || "Failed to delete package.");
+        return;
+      }
+      setDeleteModalMember(null);
+      fetchMembers();
+    } catch {
+      alert("Network error while deleting package.");
+    } finally {
+      setIsDeletingPkg(false);
+    }
   };
 
   useEffect(() => {
@@ -475,6 +542,29 @@ export default function PackageMembersPage() {
                                 <span>Pay Due</span>
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditModalMember(m);
+                                setEditTotalAmount(String(m.totalAmount ?? 0));
+                                setEditPendingAmount(String(m.pendingAmount ?? 0));
+                                setConfirmEditSave(false);
+                              }}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700 text-[11px] font-bold transition-colors cursor-pointer"
+                              title="Edit Total & Pending Amount"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteModalMember(m)}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold transition-colors cursor-pointer"
+                              title="Delete Package"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Delete</span>
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -947,6 +1037,165 @@ export default function PackageMembersPage() {
                     Close
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Edit Package Amounts Modal (Admin Only) */}
+        {editModalMember && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-4">
+              <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">Edit Package Amounts</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {editModalMember.patientName} ({editModalMember.registrationId || editModalMember.phone}) • {editModalMember.packageName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditModalMember(null);
+                    setConfirmEditSave(false);
+                  }}
+                  className="text-slate-400 hover:text-slate-700 text-sm font-bold cursor-pointer"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                    Total Amount (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editTotalAmount}
+                    onChange={(e) => {
+                      setEditTotalAmount(e.target.value);
+                      setConfirmEditSave(false);
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold text-slate-500 mb-1">
+                    Paid Amount (₹) — Locked (Cannot Edit)
+                  </label>
+                  <input
+                    type="number"
+                    value={editModalMember.paidAmount ?? 0}
+                    disabled
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 text-xs font-bold text-slate-500 cursor-not-allowed"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-extrabold text-slate-700 mb-1">
+                    Pending Amount (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={editPendingAmount}
+                    onChange={(e) => {
+                      setEditPendingAmount(e.target.value);
+                      setConfirmEditSave(false);
+                    }}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-900"
+                  />
+                </div>
+              </div>
+
+              {confirmEditSave ? (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2.5">
+                  <p className="text-xs font-bold text-amber-900">
+                    Are you sure you want to save these changes? (Total: ₹{Number(editTotalAmount || 0).toLocaleString()}, Pending: ₹{Number(editPendingAmount || 0).toLocaleString()})
+                  </p>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={isSavingEdit}
+                      onClick={() => setConfirmEditSave(false)}
+                      className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSavingEdit}
+                      onClick={handleConfirmSaveEdit}
+                      className="px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                    >
+                      {isSavingEdit ? "Saving..." : "Yes, Save Changes"}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditModalMember(null);
+                      setConfirmEditSave(false);
+                    }}
+                    className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmEditSave(true)}
+                    className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    Save Changes
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Delete Package Confirmation Modal (Admin Only) */}
+        {deleteModalMember && (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-md p-5 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">Delete Package Membership?</h3>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Are you sure you want to delete <strong>{deleteModalMember.patientName}</strong>&apos;s package (<strong>{deleteModalMember.packageName}</strong>)?
+                  </p>
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    This will remove the package immediately from Patient File and Payment, and the patient will follow normal Revisit / In-Duration &amp; Follow-up rules.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={isDeletingPkg}
+                  onClick={() => setDeleteModalMember(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeletingPkg}
+                  onClick={handleConfirmDeletePackage}
+                  className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                >
+                  {isDeletingPkg ? "Deleting..." : "Confirm Delete"}
+                </button>
               </div>
             </div>
           </div>
