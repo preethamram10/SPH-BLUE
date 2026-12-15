@@ -9170,6 +9170,7 @@ export const revenueQualityService = {
     paidAt?: string | Date;
     planId?: string;
     isInitialPlan?: boolean;
+    skipDiskWrite?: boolean;
   }): Promise<{ total: BranchMonthTotalsRecord; patient: BranchMonthPatientsRecord }> {
     const month = getISTMonthString(params.paidAt);
     const branchId = normalizeBranchName(params.branch || "kphb");
@@ -9250,13 +9251,15 @@ export const revenueQualityService = {
 
     // Save stores to disk
     global.__sphBranchMonthTotalsStore = totalsStore;
-    saveBranchMonthTotalsToDisk(totalsStore);
-
     global.__sphBranchMonthPatientsStore = patientsStore;
-    saveBranchMonthPatientsToDisk(patientsStore);
+    if (!params.skipDiskWrite) {
+      saveBranchMonthTotalsToDisk(totalsStore);
+      saveBranchMonthPatientsToDisk(patientsStore);
+    }
 
     // Sync to Prisma tables when available
-    try {
+    if (!params.skipDiskWrite) {
+      try {
       if (prisma && (prisma as any).branchMonthTotals) {
         await (prisma as any).branchMonthTotals.upsert({
           where: {
@@ -9299,6 +9302,7 @@ export const revenueQualityService = {
         }).catch(() => { });
       }
     } catch { }
+    }
 
     return {
       total: totalsStore[totIdx],
@@ -9308,20 +9312,26 @@ export const revenueQualityService = {
 
   /**
    * Fast read API: reads ONLY branch_month_totals and branch_month_patients.
-   * Under 100ms even with large dataset.
+   * Auto-syncs whenever appointments, packages, or pay-later stores change.
    */
   async getBranchMetrics(params: {
     branch?: string;
     fromMonth?: string;
     toMonth?: string;
   }): Promise<BranchMetricsResult> {
+    const appts = getAppointmentsStore();
+    const pkgs = getPackageMembersStore();
+    const payLater = getPayLaterStore();
+    const sig = `${appts.length}:${global.__sphApptsLastMtime || 0}|${pkgs.length}:${global.__sphPackageMembersLastMtime || 0}|${payLater.length}`;
+
     let totalsStore = getBranchMonthTotalsStore();
     let patientsStore = getBranchMonthPatientsStore();
 
-    // Auto-backfill if store is empty
-    if (totalsStore.length === 0 && patientsStore.length === 0) {
+    // Auto-sync whenever appointments, packages, or pay-later stores change (or if empty)
+    if ((totalsStore.length === 0 && patientsStore.length === 0) || (global as any).__sphBranchMetricsSig !== sig) {
       try {
-        await this.backfillFromExistingData();
+        await this.backfillFromExistingData({ reset: true });
+        (global as any).__sphBranchMetricsSig = sig;
         totalsStore = getBranchMonthTotalsStore();
         patientsStore = getBranchMonthPatientsStore();
       } catch (err) {
@@ -9432,13 +9442,26 @@ export const revenueQualityService = {
 
     const processedApptIds = new Set<string>();
 
-    // 1. Process appointments
+    // 1. Process appointments (exclude deleted, cancelled, and historical/uploaded placeholders)
     for (const a of appts) {
-      if (a.isDeleted) continue;
+      if (a.isDeleted || a.status === "CANCELLED" || (a as any).isHistorical) continue;
+      const srcLower = String(a.marketingSource || "").toLowerCase();
+      const notesLower = String(((a as any).diagnosisNotes || "") + " " + (a.notes || "")).toLowerCase();
+      if (
+        srcLower.includes("historical") ||
+        srcLower.includes("old record") ||
+        srcLower.includes("old entry") ||
+        srcLower.includes("uploaded") ||
+        notesLower.includes("historical prescription") ||
+        notesLower.includes("historical entry") ||
+        notesLower.includes("uploaded prescription")
+      ) {
+        continue;
+      }
       const isPaid = a.isFeeCollected || a.status === "COMPLETED" || (Number(a.totalPaid) || 0) > 0;
       if (!isPaid) continue;
 
-      const dateStr = a.paidAt || a.updatedAt || a.appointmentDate || a.createdAt;
+      const dateStr = a.paidAt || a.appointmentDate || a.createdAt;
       const branch = (a as any).branchName || a.branch || "KPHB Branch";
       const patientId = a.registrationId || a.phone;
       if (!patientId) continue;
@@ -9457,6 +9480,7 @@ export const revenueQualityService = {
         paidAt: dateStr,
         planId: a.id,
         isInitialPlan: true,
+        skipDiskWrite: true,
       });
     }
 
@@ -9481,6 +9505,7 @@ export const revenueQualityService = {
             paidAt: pay.paidAt || p.createdAt,
             planId: p.id,
             isInitialPlan: isFirst,
+            skipDiskWrite: true,
           });
           isFirst = false;
         }
@@ -9496,6 +9521,7 @@ export const revenueQualityService = {
           paidAt: p.createdAt || p.startDate,
           planId: p.id,
           isInitialPlan: true,
+          skipDiskWrite: true,
         });
       }
     }
@@ -9512,12 +9538,15 @@ export const revenueQualityService = {
           paidAt: r.clearedAt || r.updatedAt,
           planId: r.id,
           isInitialPlan: false,
+          skipDiskWrite: true,
         });
       }
     }
 
     const totals = getBranchMonthTotalsStore();
     const patients = getBranchMonthPatientsStore();
+    saveBranchMonthTotalsToDisk(totals);
+    saveBranchMonthPatientsToDisk(patients);
 
     return {
       totalRows: totals.length,

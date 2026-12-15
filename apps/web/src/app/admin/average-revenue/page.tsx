@@ -85,16 +85,6 @@ export default function AdminAverageRevenuePage() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={handleReconcile}
-                disabled={isBackfilling}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs transition-all disabled:opacity-50 cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                <span>Reconcile Ledger</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={handleBackfill}
                 disabled={isBackfilling}
                 className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-sky-600 hover:bg-sky-700 text-white shadow-2xs transition-all disabled:opacity-50 cursor-pointer"
