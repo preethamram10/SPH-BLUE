@@ -50,13 +50,7 @@ export interface PatientDirectoryItem {
 function GlobalPatientsContent() {
   const [patients, setPatients] = useState<PatientDirectoryItem[]>([]);
   const [mobileModalPatient, setMobileModalPatient] = useState<PatientDirectoryItem | null>(null);
-  const [branches, setBranches] = useState<string[]>([
-    "All Branches",
-    "KPHB Branch",
-    "Chandanagar Branch",
-    "Nallagandla Branch",
-    "Dilshuknagar Branch",
-  ]);
+  const [branches, setBranches] = useState<string[]>(["All Branches"]);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedBranch, setSelectedBranch] = useState("All Branches");
   const [doctors, setDoctors] = useState<string[]>(["All Doctors"]);
