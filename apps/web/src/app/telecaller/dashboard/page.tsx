@@ -1334,7 +1334,7 @@ function TelecallerDashboardContent() {
           appointmentId: bookingItem.appointmentId,
           patientName: bookingItem.patientName,
           phoneNumber: bookingItem.phone,
-          branch: bookMode === "Online" ? "Online Consultation" : bookBranch,
+          branch: bookBranch || "KPHB Branch",
           doctorId: bookDoctorId,
           doctorName: bookDoctorName,
           appointmentDate: dtFormatted,
@@ -1388,7 +1388,7 @@ function TelecallerDashboardContent() {
       alert("Please select a patient source.");
       return;
     }
-    if (bookMode === "In-Clinic" && !deskBranch) {
+    if (!deskBranch) {
       alert("Please select a hospital branch.");
       return;
     }
@@ -1411,7 +1411,7 @@ function TelecallerDashboardContent() {
         }
       }
 
-      const targetBranch = bookMode === "Online" ? "Online Consultation" : deskBranch;
+      const targetBranch = deskBranch || "KPHB Branch";
       const finalRegId =
         deskRegId && deskRegId !== "SPH-GEN"
           ? deskRegId
@@ -2563,7 +2563,7 @@ function TelecallerDashboardContent() {
                 </div>
 
                 {/* EXTRA BRANCH DROPDOWN AS REQUESTED */}
-                {bookMode === "In-Clinic" && (
+                {(bookMode === "In-Clinic" || bookMode === "Online") && (
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1.5">
                       Target Clinic Branch <span className="text-rose-500">*</span>
@@ -3376,29 +3376,27 @@ function TelecallerDashboardContent() {
               </div>
 
               {/* Branch Selector */}
-              {bookMode === "In-Clinic" && (
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
-                    Select Target Clinic Branch <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={bookBranch}
-                    onChange={(e) => {
-                      setBookBranch(e.target.value);
-                      setBookTimeSlot("");
-                    }}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
-                  >
-                    {branches
-                      .filter((b) => b !== "All Branches")
-                      .map((b) => (
-                        <option key={b} value={b}>
-                          📍 {b}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              )}
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 uppercase mb-1">
+                  Select Target Clinic Branch <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={bookBranch}
+                  onChange={(e) => {
+                    setBookBranch(e.target.value);
+                    setBookTimeSlot("");
+                  }}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 cursor-pointer"
+                >
+                  {branches
+                    .filter((b) => b !== "All Branches")
+                    .map((b) => (
+                      <option key={b} value={b}>
+                        📍 {b}
+                      </option>
+                    ))}
+                </select>
+              </div>
 
               {/* Doctor & Date */}
               <div className="grid grid-cols-2 gap-3">

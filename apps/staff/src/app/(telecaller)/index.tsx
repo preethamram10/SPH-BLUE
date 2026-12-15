@@ -1255,7 +1255,7 @@ export default function TelecallerPortalScreen() {
       Alert.alert("Validation", "Please select a Consultation Mode.");
       return;
     }
-    if (bookMode === "In-Clinic" && !bookBranch.trim()) {
+    if (!bookBranch.trim()) {
       Alert.alert("Validation", "Please select a Hospital Branch.");
       return;
     }
@@ -1283,7 +1283,7 @@ export default function TelecallerPortalScreen() {
         availableDoctors.find((d) => d.name === bookDoctor) ||
         availableDoctors[0];
 
-      const targetBranch = bookMode === "Online" ? "Online Consultation" : bookBranch;
+      const targetBranch = bookBranch || "KPHB Branch";
       const finalRegId =
         bookRegId && bookRegId !== "SPH-GEN"
           ? bookRegId
@@ -2756,7 +2756,7 @@ export default function TelecallerPortalScreen() {
             </View>
 
             {/* Hospital Branch Dropdown */}
-            {bookMode === "In-Clinic" && (
+            {(bookMode === "In-Clinic" || bookMode === "Online") && (
               <View style={{ marginBottom: 12 }}>
                 <Text style={styles.inputLabel}>
                   Hospital Branch: <Text style={{ color: "#ef4444" }}>*</Text>

@@ -745,7 +745,7 @@ export default function ReceptionFollowUpsScreen() {
           registrationId: bookingItem.mrn,
           patientName: bookingItem.patientName,
           phoneNumber: bookingItem.phone,
-          branch: bookMode === "Online" ? "Online Consultation" : bookBranch,
+          branch: bookBranch || "KPHB Branch",
           doctorId: bookDoctorId,
           doctorName: bookDoctorName,
           appointmentDate: bookDate,

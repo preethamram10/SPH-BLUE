@@ -298,6 +298,22 @@ export const DoctorDrawerSidebar: React.FC<DoctorDrawerSidebarProps> = ({
               </Text>
             </TouchableOpacity>
 
+            {!isHeadDoctor && (
+              <TouchableOpacity
+                style={styles.menuItem}
+                onPress={() => handleNavigate("/(staff)")}
+                activeOpacity={0.7}
+              >
+                <Ionicons
+                  name="time-outline"
+                  size={16}
+                  color="#64748b"
+                  style={{ marginRight: 8 }}
+                />
+                <Text style={styles.menuText}>Attendance &amp; Leave</Text>
+              </TouchableOpacity>
+            )}
+
             {isHeadDoctor && (
               <TouchableOpacity
                 style={[

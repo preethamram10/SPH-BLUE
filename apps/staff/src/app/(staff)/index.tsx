@@ -32,7 +32,7 @@ function getExpoLocationModule(): any | null {
     return null;
   }
 }
-import { clearAllAuthData, getActiveStaff } from "../../services/auth";
+import { clearAllAuthData, getActiveDoctor, getActiveStaff } from "../../services/auth";
 import { API_BASE_URL } from "../../config/api";
 import { showToast } from "../../components/ToastHost";
 import { StaffBottomNav, StaffTabType } from "../../components/staff/StaffBottomNav";
@@ -521,8 +521,8 @@ export default function MobileStaffDashboard() {
 
   // Initialize Session, Payroll Rules & Clock
   useEffect(() => {
-    // Load active staff profile if available
-    getActiveStaff().then((staff) => {
+    // Load active staff profile (or employee doctor profile when opened from Doctor drawer)
+    getActiveStaff().then(async (staff) => {
       if (staff) {
         if (staff.id) {
           setStaffId(staff.id);
@@ -531,7 +531,18 @@ export default function MobileStaffDashboard() {
         if (staff.name) setStaffName(staff.name);
         if (staff.branch) setBranchName(staff.branch);
       } else {
-        fetchStaffPayCuts("EMP-003");
+        const doc = await getActiveDoctor();
+        if (doc) {
+          const docId = doc.id || doc.doctorId || doc.name;
+          if (docId) {
+            setStaffId(String(docId));
+            fetchStaffPayCuts(String(docId));
+          }
+          if (doc.name || doc.doctorName) setStaffName(doc.name || doc.doctorName);
+          if (doc.branch || doc.branchName) setBranchName(doc.branch || doc.branchName);
+        } else {
+          fetchStaffPayCuts("EMP-003");
+        }
       }
     });
 

@@ -221,16 +221,26 @@ export async function GET(req: Request) {
       const nm = String(a.patientName || "").trim().toLowerCase();
       return `PH:${ph}:${nm}`;
     };
+    const toSortableDate = (raw?: string) => {
+      const s = String(raw || "").trim().slice(0, 10);
+      if (/^\d{2}[/-]\d{2}[/-]\d{4}$/.test(s)) {
+        const [dd, mm, yyyy] = s.split(/[/-]/);
+        return `${yyyy}-${mm}-${dd}`;
+      }
+      return s;
+    };
+
     const chronologicalAppts = [...appointments]
       .filter((a) => !a.isDeleted && a.status !== "CANCELLED")
       .sort((x, y) => {
-        const dx = String(x.appointmentDate || x.createdAt || "").slice(0, 10);
-        const dy = String(y.appointmentDate || y.createdAt || "").slice(0, 10);
+        const dx = toSortableDate(x.appointmentDate || x.createdAt || "");
+        const dy = toSortableDate(y.appointmentDate || y.createdAt || "");
         if (dx !== dy) return dx.localeCompare(dy);
         return String(x.createdAt || "").localeCompare(String(y.createdAt || ""));
       });
 
     const firstVisitIdByProfile = new Map<string, string>();
+    const paidVisitIdsByProfile = new Map<string, string[]>();
     const firstMedOrPkgIdByProfile = new Map<string, string>();
     const firstApptSrcByProfile = new Map<string, string>();
     const apptChronIndexById = new Map<string, number>();
@@ -270,8 +280,13 @@ export async function GET(req: Request) {
         hasHistoricalByProfile.add(key);
       }
       const isPaidAppt = Boolean(ap.isFeeCollected || ap.status === "COMPLETED" || ap.paidAt);
-      if (isPaidAppt && !isHistoricalOrUploadPlaceholder(ap) && !firstVisitIdByProfile.has(key)) {
-        firstVisitIdByProfile.set(key, String(ap.id));
+      if (isPaidAppt && !isHistoricalOrUploadPlaceholder(ap)) {
+        if (!firstVisitIdByProfile.has(key)) {
+          firstVisitIdByProfile.set(key, String(ap.id));
+        }
+        const list = paidVisitIdsByProfile.get(key) || [];
+        list.push(String(ap.id));
+        paidVisitIdsByProfile.set(key, list);
       }
       const medFee = Number((ap as any).medicineFee || 0);
       const pkgPaid = Number((ap as any).packageInstallmentPaid || 0);
@@ -459,18 +474,20 @@ export async function GET(req: Request) {
         source: (() => {
           const pKey = getProfileKey(a);
           const isOldEntryProfile = hasHistoricalByProfile.has(pKey);
-          const firstVisitId = firstVisitIdByProfile.get(pKey);
-          const isFirstVisit = firstVisitId ? String(a.id) === firstVisitId : true;
+          const paidVisits = paidVisitIdsByProfile.get(pKey) || [];
+          const visitPos = paidVisits.indexOf(String(a.id));
+          const isFirstVisit = visitPos <= 0;
+          const isSecondVisit = visitPos === 1;
           const firstMedId = firstMedOrPkgIdByProfile.get(pKey);
           const currentIdx = apptChronIndexById.get(String(a.id)) ?? 0;
           const firstMedIdx = firstMedId ? (apptChronIndexById.get(firstMedId) ?? Infinity) : Infinity;
-          // Visit 1 keeps original source; Visit 2+ keeps original source ONLY if no prior Medicine/Package
-          // visit exists AND this visit is Medicine Only (not Consultation + Medicine / Package).
+          // Visit 1 keeps original source; Visit 2 keeps original source if Visit 1 was Consultation Only
+          // (no prior Medicine/Package visit exists), regardless of whether Visit 2 is Medicine, Consult+Med, or Package.
+          // Visit 3+ or any visit after a prior Medicine/Package becomes "Old Patient".
           const hadPriorMedOrPkg = Boolean(firstMedId && firstMedIdx < currentIdx);
-          const isSecondVisitMedOnly = !isFirstVisit && split === "Medicine";
           const rawApptSrc = String(a.marketingSource || (a as any).source || (a as any).patientSource || "").trim();
 
-          if (isOldEntryProfile || hadPriorMedOrPkg || (!isFirstVisit && !isSecondVisitMedOnly)) {
+          if (isOldEntryProfile || hadPriorMedOrPkg || (!isFirstVisit && !isSecondVisit)) {
             return "Old Patient";
           }
 

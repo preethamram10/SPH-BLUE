@@ -102,6 +102,16 @@ export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
       href: "/doctor/patient-list",
       icon: Users,
     },
+    ...(!isHeadDoctor
+      ? [
+        {
+          id: "my-duty",
+          name: "Attendance & Leave",
+          href: "/doctor/my-duty",
+          icon: Calendar,
+        },
+      ]
+      : []),
     ...(isHeadDoctor
       ? [
         {
