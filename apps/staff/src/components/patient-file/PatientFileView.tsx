@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { formatDateDDMMYYYYSlash } from "../../utils/dateFormat";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
@@ -1731,7 +1732,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                     return items.map((h, i) => (
                       <View key={h.id || i} style={styles.historyItemCard}>
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                          <Text style={styles.historyItemDate}>{h.date} {h.timeSlot ? `• ${h.timeSlot}` : ""}</Text>
+                          <Text style={styles.historyItemDate}>{formatDateDDMMYYYYSlash(h.date)} {h.timeSlot ? `• ${h.timeSlot}` : ""}</Text>
                           <View style={styles.badgePrescriptionCount}>
                             <Text style={styles.badgePrescriptionText}>
                               {h.prescriptionImages?.length > 0 ? `${h.prescriptionImages.length} Images` : "Text Rx"}
@@ -1791,7 +1792,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
                           <View style={{ flex: 1 }}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                              <Text style={styles.historyItemDate}>{h.date}</Text>
+                              <Text style={styles.historyItemDate}>{formatDateDDMMYYYYSlash(h.date)}</Text>
                               {h.invoiceId ? (
                                 <View style={styles.invoicePill}>
                                   <Text style={styles.invoicePillText}>{h.invoiceId}</Text>

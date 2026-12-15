@@ -7,6 +7,7 @@ import { FeeCheckoutAndInvoiceModal } from "@/components/payment/FeeCheckoutAndI
 import { DietPlanManager } from "./DietPlanManager";
 import { ZoomableImageViewer } from "@/components/ui/ZoomableImageViewer";
 import { ImageCropModal } from "@/components/ui/ImageCropModal";
+import { formatDateDDMMYYYYSlash } from "@/utils/dateFormat";
 import {
   ArrowLeft,
   Calendar,
@@ -1769,7 +1770,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                             <div className="flex items-center justify-between">
                               <div>
                                 <div className="font-extrabold text-slate-800 text-xs">
-                                  {h.date} {h.timeSlot ? `• ${h.timeSlot}` : ""}
+                                  {formatDateDDMMYYYYSlash(h.date)} {h.timeSlot ? `• ${h.timeSlot}` : ""}
                                 </div>
                                 <div className="text-[11px] text-slate-500 font-medium">
                                   {h.doctorName || "Doctor"} • {h.branch}
@@ -1835,7 +1836,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                               <div>
                                 <div className="flex items-center gap-1.5 font-extrabold text-slate-800 text-xs">
                                   <span>🧾</span>
-                                  <span>{h.date}</span>
+                                  <span>{formatDateDDMMYYYYSlash(h.date)}</span>
                                   {h.timeSlot && <span className="text-[10px] text-slate-400 font-semibold">• {h.timeSlot}</span>}
                                   {h.invoiceId && (
                                     <span className="text-[10px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded border border-slate-200">
@@ -1911,7 +1912,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                           <div className="flex items-center justify-between">
                             <div>
                               <div className="flex items-center gap-1.5 font-bold text-slate-800 text-xs">
-                                <span>{h.date}</span>
+                                <span>{formatDateDDMMYYYYSlash(h.date)}</span>
                                 {h.timeSlot && <span className="text-[10px] text-slate-400 font-semibold">• {h.timeSlot}</span>}
                                 {h.isCurrent && (
                                   <span className="text-[9px] font-extrabold bg-sky-100 text-sky-700 px-1 py-0.2 rounded border border-sky-200">

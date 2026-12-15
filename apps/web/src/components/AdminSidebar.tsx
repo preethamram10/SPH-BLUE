@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -44,7 +44,19 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
   const activePath = currentPath || pathname;
 
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const navScrollRef = useRef<HTMLDivElement | null>(null);
+  const effectiveCollapsed = isCollapsed && !isHovered;
+
+  useLayoutEffect(() => {
+    try {
+      const savedScroll = Number(sessionStorage.getItem("admin_sidebar_scroll") || 0);
+      if (navScrollRef.current && savedScroll > 0) {
+        navScrollRef.current.scrollTop = savedScroll;
+      }
+    } catch {}
+  }, [activePath]);
 
   useEffect(() => {
     try {
@@ -151,18 +163,22 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
 
   return (
     <aside
+      onMouseEnter={() => {
+        if (isCollapsed) setIsHovered(true);
+      }}
+      onMouseLeave={() => setIsHovered(false)}
       className={`${
-        isCollapsed ? "w-16" : "w-56"
+        effectiveCollapsed ? "w-16" : "w-56"
       } bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 shadow-xs h-full z-20 select-none transition-all duration-300 ease-in-out`}
     >
       <div className="flex flex-col h-full overflow-hidden">
         {/* Logo Branding + Collapse Toggle */}
         <div
           className={`p-3 border-b border-slate-100 flex items-center ${
-            isCollapsed ? "flex-col justify-center gap-2" : "justify-between"
+            effectiveCollapsed ? "flex-col justify-center gap-2" : "justify-between"
           } shrink-0`}
         >
-          {!isCollapsed ? (
+          {!effectiveCollapsed ? (
             <div className="flex items-center gap-2 overflow-hidden min-w-0">
               <img
                 src="/assets/SH logo.png"
@@ -202,10 +218,18 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
         </div>
 
         {/* Scrollable Navigation */}
-        <div className={`flex-1 overflow-y-auto ${isCollapsed ? "px-1.5 py-2 space-y-2" : "px-2.5 py-2.5 space-y-3"}`}>
+        <div
+          ref={navScrollRef}
+          onScroll={(e) => {
+            try {
+              sessionStorage.setItem("admin_sidebar_scroll", String(e.currentTarget.scrollTop));
+            } catch {}
+          }}
+          className={`flex-1 overflow-y-auto ${effectiveCollapsed ? "px-1.5 py-2 space-y-2" : "px-2.5 py-2.5 space-y-3"}`}
+        >
           {menuSections.map((sec, sIdx) => (
             <div key={sIdx} className="space-y-0.5">
-              {!isCollapsed ? (
+              {!effectiveCollapsed ? (
                 <p className="px-2 text-[8.5px] font-extrabold text-slate-400 tracking-wider uppercase mb-1">
                   {sec.title}
                 </p>
@@ -220,9 +244,9 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
                   <Link
                     key={iIdx}
                     href={item.href}
-                    title={isCollapsed ? item.label : undefined}
+                    title={effectiveCollapsed ? item.label : undefined}
                     className={`w-full flex items-center ${
-                      isCollapsed ? "justify-center px-1.5 py-2" : "gap-2.5 px-2.5 py-1.5"
+                      effectiveCollapsed ? "justify-center px-1.5 py-2" : "gap-2.5 px-2.5 py-1.5"
                     } rounded-xl text-[11px] font-semibold transition-all ${
                       isActive
                         ? "bg-[#0284c7] text-white shadow-xs font-bold"
@@ -230,7 +254,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
                     }`}
                   >
                     <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-white" : "text-slate-400"}`} />
-                    {!isCollapsed && <span className="truncate">{item.label}</span>}
+                    {!effectiveCollapsed && <span className="truncate">{item.label}</span>}
                   </Link>
                 );
               })}
@@ -241,13 +265,13 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
           <div className="pt-2">
             <button
               onClick={handleLogout}
-              title={isCollapsed ? "Sign Out" : undefined}
+              title={effectiveCollapsed ? "Sign Out" : undefined}
               className={`w-full flex items-center ${
-                isCollapsed ? "justify-center px-1.5 py-2" : "gap-2.5 px-2.5 py-1.5"
+                effectiveCollapsed ? "justify-center px-1.5 py-2" : "gap-2.5 px-2.5 py-1.5"
               } rounded-xl text-[11px] font-semibold text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-all cursor-pointer`}
             >
               <LogOut className="w-4 h-4 shrink-0 text-rose-500" />
-              {!isCollapsed && <span className="truncate">Sign Out</span>}
+              {!effectiveCollapsed && <span className="truncate">Sign Out</span>}
             </button>
           </div>
         </div>

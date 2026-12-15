@@ -28,6 +28,7 @@ import Link from "next/link";
 import PatientSourceCell from "@/components/patient-history/PatientSourceCell";
 import ChangeMobileModal from "@/components/patient-history/ChangeMobileModal";
 import { SourceLogItem, PhoneLogItem, formatSourceRoleLabel } from "@/utils/sourceLog";
+import { formatDateDDMMYYYYSlash } from "@/utils/dateFormat";
 
 export interface PatientDirectoryItem {
   id: string;
@@ -182,7 +183,7 @@ function GlobalPatientsContent() {
         `"${p.registeredBranch}"`,
         `"${p.lastDoctor}"`,
         p.totalVisits,
-        `"${p.lastVisitDate}"`,
+        `"${formatDateDDMMYYYYSlash(p.lastVisitDate)}"`,
         `"${p.condition.replace(/"/g, '""')}"`,
         `"${p.email || ""}"`,
       ]);
@@ -313,11 +314,11 @@ function GlobalPatientsContent() {
         </header>
 
         {/* Content Area - Full Width */}
-        <div className="p-5 md:p-6 w-full space-y-4">
+        <div className="p-3 md:p-4 w-full space-y-4">
           {/* Master Table Card - Expanded Full Width */}
           <div className="bg-white rounded-xl border border-slate-200/90 shadow-2xs overflow-hidden w-full">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
+              <table className="w-full min-w-[1250px] text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-extrabold text-slate-500 uppercase tracking-wider">
                     <th className="py-3 px-3 text-center w-12">S.No</th>
@@ -450,7 +451,7 @@ function GlobalPatientsContent() {
                           <td className="py-3 px-4 font-semibold text-slate-600">
                             <div className="flex items-center gap-1 text-[11px]">
                               <Calendar className="w-3 h-3 text-slate-400" />
-                              <span>{item.lastVisitDate}</span>
+                              <span>{formatDateDDMMYYYYSlash(item.lastVisitDate)}</span>
                             </div>
                           </td>
 
@@ -620,7 +621,7 @@ function GlobalPatientsContent() {
                     Total Visits: <strong className="text-slate-900">{selectedPatient.totalVisits} Encounters</strong>
                   </span>
                   <span>
-                    Last Recorded Visit: <strong className="text-slate-900">{selectedPatient.lastVisitDate}</strong>
+                    Last Recorded Visit: <strong className="text-slate-900">{formatDateDDMMYYYYSlash(selectedPatient.lastVisitDate)}</strong>
                   </span>
                 </div>
               </div>

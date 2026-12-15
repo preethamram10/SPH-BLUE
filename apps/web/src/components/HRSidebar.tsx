@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -44,7 +44,19 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
   const activePath = currentPath || pathname;
 
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const navScrollRef = useRef<HTMLDivElement | null>(null);
+  const effectiveCollapsed = isCollapsed && !isHovered;
+
+  useLayoutEffect(() => {
+    try {
+      const savedScroll = Number(sessionStorage.getItem("hr_sidebar_scroll") || 0);
+      if (navScrollRef.current && savedScroll > 0) {
+        navScrollRef.current.scrollTop = savedScroll;
+      }
+    } catch {}
+  }, [activePath]);
 
   useEffect(() => {
     try {
@@ -151,18 +163,22 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
 
   return (
     <aside
+      onMouseEnter={() => {
+        if (isCollapsed) setIsHovered(true);
+      }}
+      onMouseLeave={() => setIsHovered(false)}
       className={`${
-        isCollapsed ? "w-16" : "w-56"
+        effectiveCollapsed ? "w-16" : "w-56"
       } bg-white border-r border-slate-200 flex flex-col justify-between shrink-0 shadow-xs h-full z-20 select-none transition-all duration-300 ease-in-out`}
     >
       <div className="flex flex-col h-full overflow-hidden">
         {/* Logo Branding + Collapse Toggle */}
         <div
           className={`p-3 border-b border-slate-100 flex items-center ${
-            isCollapsed ? "flex-col justify-center gap-2" : "justify-between"
+            effectiveCollapsed ? "flex-col justify-center gap-2" : "justify-between"
           } shrink-0`}
         >
-          {!isCollapsed ? (
+          {!effectiveCollapsed ? (
             <div className="flex items-center gap-2 overflow-hidden min-w-0">
               <img
                 src="/assets/SH logo.png"
@@ -200,10 +216,18 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
         </div>
 
         {/* Scrollable Navigation */}
-        <div className="flex-1 overflow-y-auto px-2 py-3 space-y-4 scrollbar-thin">
+        <div
+          ref={navScrollRef}
+          onScroll={(e) => {
+            try {
+              sessionStorage.setItem("hr_sidebar_scroll", String(e.currentTarget.scrollTop));
+            } catch {}
+          }}
+          className="flex-1 overflow-y-auto px-2 py-3 space-y-4 scrollbar-thin"
+        >
           {menuSections.map((sec, idx) => (
             <div key={idx} className="space-y-1">
-              {!isCollapsed ? (
+              {!effectiveCollapsed ? (
                 <p className="px-2.5 text-[9.5px] font-extrabold text-slate-400 tracking-wider">
                   {sec.title}
                 </p>
@@ -217,19 +241,19 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
                   <Link
                     key={item.href}
                     href={item.href}
-                    title={isCollapsed ? item.label : undefined}
+                    title={effectiveCollapsed ? item.label : undefined}
                     className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-bold transition-all ${
                       isActive
                         ? "bg-[#0284c7] text-white shadow-xs font-extrabold"
                         : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                    } ${isCollapsed ? "justify-center px-0" : ""}`}
+                    } ${effectiveCollapsed ? "justify-center px-0" : ""}`}
                   >
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
                         isActive ? "text-white" : "text-slate-400"
                       }`}
                     />
-                    {!isCollapsed && <span className="truncate">{item.label}</span>}
+                    {!effectiveCollapsed && <span className="truncate">{item.label}</span>}
                   </Link>
                 );
               })}
@@ -241,12 +265,12 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
             <button
               onClick={handleLogout}
               className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer ${
-                isCollapsed ? "justify-center px-0" : ""
+                effectiveCollapsed ? "justify-center px-0" : ""
               }`}
-              title={isCollapsed ? "Sign Out" : undefined}
+              title={effectiveCollapsed ? "Sign Out" : undefined}
             >
               <LogOut className="w-4 h-4 shrink-0 text-rose-500" />
-              {!isCollapsed && <span>Sign Out</span>}
+              {!effectiveCollapsed && <span>Sign Out</span>}
             </button>
           </div>
         </div>
