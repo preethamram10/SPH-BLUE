@@ -34,6 +34,10 @@ export default function WebLoginPage() {
   // Check persistent session: if already logged in, redirect directly to role dashboard
   useEffect(() => {
     try {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("reason") === "inactive") {
+        setErrorMessage("Logged out due to 1 hour of inactivity. Please sign in again.");
+      }
       const role = localStorage.getItem("user_role")?.toUpperCase();
       if (role === "RECEPTION") {
         window.location.href = "/reception/dashboard";

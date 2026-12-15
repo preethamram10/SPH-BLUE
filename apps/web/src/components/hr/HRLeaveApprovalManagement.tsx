@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Check, X, AlertTriangle, ShieldCheck, Search, RotateCcw } from "lucide-react";
 import { LeaveRequest } from "../staff/StaffLeaveRequestSection";
+import { formatDateDDMMYYYYSlash } from "@/utils/dateFormat";
 
 function toLeaveYMD(dStr: string): string {
   const s = String(dStr || "").trim();
@@ -206,9 +207,9 @@ export const HRLeaveApprovalManagement: React.FC<HRLeaveManagementProps> = ({
                   <td className="py-3.5 px-4 font-medium text-slate-800">{req.leaveType}</td>
                   <td className="py-3.5 px-4 text-xs">
                     <div>
-                      {req.fromDate} to {req.toDate}
+                      {formatDateDDMMYYYYSlash(req.fromDate)} to {formatDateDDMMYYYYSlash(req.toDate)}
                     </div>
-                    <span className="text-[11px] text-slate-400">Joins: {req.joiningDate}</span>
+                    <span className="text-[11px] text-slate-400">Joins: {formatDateDDMMYYYYSlash(req.joiningDate)}</span>
                   </td>
                   <td className="py-3.5 px-4 max-w-xs text-xs truncate" title={req.reason}>
                     {req.reason}

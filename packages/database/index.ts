@@ -6109,6 +6109,15 @@ export interface StaffAttendanceRecord {
   workingHours?: string;
   status: "Present" | "Late" | "Half Day" | "Absent" | "On Leave" | "In Clinic";
   lateMinutes?: number;
+  shift1LateMinutes?: number;
+  shift2LateMinutes?: number;
+  lateApproved?: boolean;
+  skipPayCut?: boolean;
+  lateApprovedBy?: string;
+  lateApprovedAt?: string;
+  lateApprovalReason?: string;
+  originalStatus?: "Present" | "Late" | "Half Day" | "Absent" | "On Leave" | "In Clinic";
+  originalLateMinutes?: number;
   role?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -6507,10 +6516,12 @@ export const staffAttendanceService = {
       existing?.shiftType === "MULTI_STRICT" ||
       payload.shift === "shift2";
 
+    const isPunchIn = String(payload.type || "").trim().toLowerCase().includes("in");
+
     // Determine target shift (Shift 1 vs Shift 2)
     let targetShift: "shift1" | "shift2" = payload.shift || "shift1";
     if (isMultiShift && !payload.shift) {
-      if (payload.type === "in") {
+      if (isPunchIn) {
         if (existing?.shift1PunchInTime && existing?.shift1PunchOutTime) {
           targetShift = "shift2";
         } else {
@@ -6559,7 +6570,7 @@ export const staffAttendanceService = {
     if (emp?.shift2End) existing.shift2End = formatToIST12Hour(emp.shift2End);
     existing.updatedAt = new Date().toISOString();
 
-    if (payload.type === "in") {
+    if (isPunchIn) {
       // Calculate late status
       const now = new Date();
       let shiftHour = 9;
@@ -6596,6 +6607,7 @@ export const staffAttendanceService = {
         existing.shift2PunchInLocation = payload.location;
         existing.shift2PunchInPhoto = payload.photo;
         existing.shift2PunchInCoords = payload.coords || undefined;
+        existing.shift2LateMinutes = isLate ? diffMinutes : 0;
         // Shift 2 duty is actively on-duty, clear overall punchOutTime
         existing.punchOutTime = undefined;
       } else {
@@ -6603,6 +6615,7 @@ export const staffAttendanceService = {
         existing.shift1PunchInLocation = payload.location;
         existing.shift1PunchInPhoto = payload.photo;
         existing.shift1PunchInCoords = payload.coords || undefined;
+        existing.shift1LateMinutes = isLate ? diffMinutes : 0;
       }
 
       if (!existing.punchInTime) {
@@ -6612,8 +6625,11 @@ export const staffAttendanceService = {
         existing.punchInCoords = payload.coords || undefined;
       }
 
-      existing.status = isLate ? "Late" : "Present";
-      existing.lateMinutes = diffMinutes;
+      const wasAlreadyLate = existing.status === "Late" || (existing.lateMinutes || 0) > 0;
+      if (!existing.lateApproved) {
+        existing.status = isLate || wasAlreadyLate ? "Late" : "Present";
+      }
+      existing.lateMinutes = Math.max(existing.lateMinutes || 0, isLate ? diffMinutes : 0);
     } else {
       // Punch Out
       if (targetShift === "shift2") {
@@ -6630,12 +6646,10 @@ export const staffAttendanceService = {
         existing.shift1PunchOutLocation = payload.location;
         existing.shift1PunchOutPhoto = payload.photo;
         existing.shift1PunchOutCoords = payload.coords || undefined;
-        if (!isMultiShift) {
-          existing.punchOutTime = nowTime;
-          existing.punchOutLocation = payload.location;
-          existing.punchOutPhoto = payload.photo;
-          existing.punchOutCoords = payload.coords || undefined;
-        }
+        existing.punchOutTime = nowTime;
+        existing.punchOutLocation = payload.location;
+        existing.punchOutPhoto = payload.photo;
+        existing.punchOutCoords = payload.coords || undefined;
       }
     }
 
@@ -6914,6 +6928,125 @@ export const staffAttendanceService = {
       },
       logs,
     };
+  },
+
+  async getLatePunchRecords(filter?: {
+    days?: number;
+    branch?: string;
+    approvalFilter?: "ALL" | "PENDING" | "APPROVED";
+  }): Promise<Array<StaffAttendanceRecord & { lateShiftLabel?: string }>> {
+    const days = Math.max(1, filter?.days ?? 7);
+    const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+    const cutoff = new Date(nowIst.getTime() - (days - 1) * 86400000);
+    const cutoffYmd = cutoff.toISOString().slice(0, 10);
+
+    const all = await this.getAllRecords(filter?.branch);
+    const parseTimeMins = (t?: string): number => {
+      if (!t) return -1;
+      const m = String(t).trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i);
+      if (!m) return -1;
+      let h = parseInt(m[1], 10);
+      const min = parseInt(m[2], 10);
+      const ap = m[3]?.toUpperCase();
+      if (ap === "PM" && h < 12) h += 12;
+      if (ap === "AM" && h === 12) h = 0;
+      return h * 60 + min;
+    };
+
+    const lateList = all
+      .filter((r) => {
+        if (!r.date || r.date < cutoffYmd) return false;
+        const s1Start = parseTimeMins(r.shift1Start || r.reportTime);
+        const s1In = parseTimeMins(r.shift1PunchInTime || r.punchInTime);
+        const s1Late = s1Start >= 0 && s1In > s1Start + 15 ? s1In - s1Start : 0;
+
+        const s2Start = parseTimeMins(r.shift2Start);
+        const s2In = parseTimeMins(r.shift2PunchInTime);
+        const s2Late = s2Start >= 0 && s2In > s2Start + 15 ? s2In - s2Start : 0;
+
+        const isLateRecord =
+          r.status === "Late" ||
+          r.originalStatus === "Late" ||
+          Boolean(r.lateApproved) ||
+          (r.lateMinutes || 0) > 0 ||
+          (r.shift1LateMinutes || 0) > 0 ||
+          (r.shift2LateMinutes || 0) > 0 ||
+          s1Late > 0 ||
+          s2Late > 0;
+
+        if (!isLateRecord) return false;
+        if (filter?.approvalFilter === "PENDING") return !r.lateApproved;
+        if (filter?.approvalFilter === "APPROVED") return Boolean(r.lateApproved);
+        return true;
+      })
+      .map((r) => {
+        const s1Start = parseTimeMins(r.shift1Start || r.reportTime);
+        const s1In = parseTimeMins(r.shift1PunchInTime || r.punchInTime);
+        const s1Late = Math.max(r.shift1LateMinutes || 0, s1Start >= 0 && s1In > s1Start + 15 ? s1In - s1Start : 0);
+
+        const s2Start = parseTimeMins(r.shift2Start);
+        const s2In = parseTimeMins(r.shift2PunchInTime);
+        const s2Late = Math.max(r.shift2LateMinutes || 0, s2Start >= 0 && s2In > s2Start + 15 ? s2In - s2Start : 0);
+
+        const parts: string[] = [];
+        if (s1Late > 0) parts.push(`Shift 1 (${s1Late}m late)`);
+        if (s2Late > 0) parts.push(`Shift 2 (${s2Late}m late)`);
+        if (parts.length === 0 && (r.lateMinutes || r.originalLateMinutes)) {
+          parts.push(`Late (${r.lateMinutes || r.originalLateMinutes}m)`);
+        }
+
+        return {
+          ...r,
+          id: r.id || `${r.staffId}__${r.date}`,
+          lateMinutes: Math.max(r.lateMinutes || 0, r.originalLateMinutes || 0, s1Late, s2Late),
+          lateShiftLabel: parts.join(" • ") || "Late Punch-In",
+        };
+      });
+
+    lateList.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    return lateList;
+  },
+
+  async approveLatePunch(
+    id: string,
+    payload: { approve: boolean; approvedBy: string; reason?: string }
+  ): Promise<StaffAttendanceRecord | null> {
+    const store = getStaffAttendanceStore();
+    const idx = store.findIndex((r) => r.id === id || `${r.staffId}__${r.date}` === id);
+    if (idx === -1) return null;
+
+    const current = store[idx];
+    const nowIso = new Date().toISOString();
+
+    if (payload.approve) {
+      store[idx] = {
+        ...current,
+        originalStatus: current.originalStatus || current.status,
+        originalLateMinutes: current.originalLateMinutes ?? current.lateMinutes,
+        status: "Present",
+        lateApproved: true,
+        skipPayCut: true,
+        lateApprovedBy: payload.approvedBy,
+        lateApprovedAt: nowIso,
+        lateApprovalReason: payload.reason || "Allowed regular time (Field Work / Approved)",
+        updatedAt: nowIso,
+      };
+    } else {
+      store[idx] = {
+        ...current,
+        status: current.originalStatus || "Late",
+        lateMinutes: current.originalLateMinutes ?? current.lateMinutes,
+        lateApproved: false,
+        skipPayCut: false,
+        lateApprovedBy: undefined,
+        lateApprovedAt: undefined,
+        lateApprovalReason: undefined,
+        updatedAt: nowIso,
+      };
+    }
+
+    saveStaffAttendanceToDisk(store);
+    return store[idx];
   },
 };
 

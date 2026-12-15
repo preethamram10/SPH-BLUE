@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import AdminSidebar from "@/components/AdminSidebar";
+import { formatDateDDMMYYYYSlash } from "@/utils/dateFormat";
 import {
   Crown,
   Search,
@@ -426,8 +427,8 @@ export default function PackageMembersPage() {
                           </div>
                         </td>
                         <td className="py-3.5 px-4">
-                          <div className="text-slate-600 text-[11px] font-medium">Start: {m.startDate}</div>
-                          <div className="text-slate-400 text-[10px]">Till: {m.endDate}</div>
+                          <div className="text-slate-600 text-[11px] font-medium">Start: {formatDateDDMMYYYYSlash(m.startDate)}</div>
+                          <div className="text-slate-400 text-[10px]">Till: {formatDateDDMMYYYYSlash(m.endDate)}</div>
                         </td>
                         <td className="py-3.5 px-4 text-right font-black text-slate-800">
                           ₹{(m.totalAmount || 0).toLocaleString()}

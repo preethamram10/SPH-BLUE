@@ -162,7 +162,9 @@ export default function AdminPayrollPage() {
 
       // Filter attendance records for this staff member
       const staffAtt = attendanceRecords.filter((a) => a.staffId === emp.id || a.staffName === emp.name);
-      const lateRecords = staffAtt.filter((a) => a.status === "Late" || (a.lateMinutes && a.lateMinutes > 0));
+      const lateRecords = staffAtt.filter(
+        (a: any) => !a.lateApproved && !a.skipPayCut && (a.status === "Late" || (a.lateMinutes && a.lateMinutes > 0))
+      );
       const lateDaysCount = lateRecords.length;
       const totalLateMinutes = lateRecords.reduce((acc, a) => acc + (a.lateMinutes || 0), 0);
 

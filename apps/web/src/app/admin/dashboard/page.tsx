@@ -85,8 +85,14 @@ export default function AdminDashboardPage() {
   };
   const [selectedDate, setSelectedDate] = useState<string>(getTodayYMD);
   const formatDDMMYYYY = (ymd: string) => {
-    const parts = (ymd || "").split("-");
-    return parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : ymd;
+    const parts = (ymd || "").split("T")[0].replace(/\//g, "-").split("-");
+    if (parts.length === 3 && parts[0].length === 4) {
+      return `${parts[2].padStart(2, "0")}/${parts[1].padStart(2, "0")}/${parts[0]}`;
+    }
+    if (parts.length === 3 && parts[2].length === 4) {
+      return `${parts[0].padStart(2, "0")}/${parts[1].padStart(2, "0")}/${parts[2]}`;
+    }
+    return ymd;
   };
 
   // Filters for Attendance Table

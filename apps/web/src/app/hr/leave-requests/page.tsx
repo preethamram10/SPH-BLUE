@@ -3,10 +3,12 @@
 import React, { useState, useEffect } from "react";
 import HRSidebar from "@/components/HRSidebar";
 import { HRLeaveApprovalManagement } from "@/components/hr/HRLeaveApprovalManagement";
+import { LatePunchApprovalSection } from "@/components/hr/LatePunchApprovalSection";
 import { LeaveRequest } from "@/components/staff/StaffLeaveRequestSection";
-import { CalendarX } from "lucide-react";
+import { CalendarX, Clock } from "lucide-react";
 
 export default function LeaveRequestsPage() {
+  const [activeTab, setActiveTab] = useState<"leaves" | "late">("leaves");
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -52,14 +54,41 @@ export default function LeaveRequestsPage() {
                 <h1 className="text-base font-extrabold text-slate-900">Staff Leave Requests</h1>
               </div>
               <p className="text-[11.5px] text-slate-500 mt-0.5">
-                Review, accept, or reject staff leave submissions across clinic branches
+                {activeTab === "leaves"
+                  ? "Review, accept, or reject staff leave submissions across clinic branches"
+                  : "Approve late Shift 1 / Shift 2 punch-ins (Field Work) to allow regular time & skip pay cut"}
               </p>
+            </div>
+
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setActiveTab("leaves")}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                  activeTab === "leaves" ? "bg-sky-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <CalendarX className="w-3.5 h-3.5" />
+                <span>Leave Requests</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("late")}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                  activeTab === "late" ? "bg-amber-500 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5" />
+                <span>Late Punch Approvals</span>
+              </button>
             </div>
           </div>
         </header>
 
         <div className="p-7 max-w-7xl space-y-6">
-          {loading ? (
+          {activeTab === "late" ? (
+            <LatePunchApprovalSection roleLabel="HR" />
+          ) : loading ? (
             <div className="p-12 text-center text-slate-400">Loading leave requests...</div>
           ) : (
             <HRLeaveApprovalManagement

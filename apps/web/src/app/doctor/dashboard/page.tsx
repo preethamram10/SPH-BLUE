@@ -47,10 +47,10 @@ const formatDateDDMMYYYY = (dateStr?: string): string => {
   const parts = clean.split("-");
   if (parts.length === 3) {
     if (parts[0].length === 4) {
-      return `${parts[2].padStart(2, "0")}-${parts[1].padStart(2, "0")}-${parts[0]}`;
+      return `${parts[2].padStart(2, "0")}/${parts[1].padStart(2, "0")}/${parts[0]}`;
     }
     if (parts[2].length === 4) {
-      return `${parts[0].padStart(2, "0")}-${parts[1].padStart(2, "0")}-${parts[2]}`;
+      return `${parts[0].padStart(2, "0")}/${parts[1].padStart(2, "0")}/${parts[2]}`;
     }
   }
   return clean;

@@ -48,7 +48,10 @@ export async function POST(req: Request) {
       try {
         const geoRes = await fetch(
           `https://nominatim.openstreetmap.org/reverse?format=json&lat=${coords.lat}&lon=${coords.lng}&addressdetails=1`,
-          { headers: { "User-Agent": "SpiritualHomeopathyWeb/1.0" } }
+          {
+            headers: { "User-Agent": "SpiritualHomeopathyWeb/1.0" },
+            signal: AbortSignal.timeout(2500),
+          }
         );
         if (geoRes.ok) {
           const geoData = await geoRes.json();
