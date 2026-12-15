@@ -8,7 +8,7 @@ export interface LeaveRequest {
   staffId: string;
   staffName: string;
   branch: string;
-  leaveType: "Casual" | "Sick" | "Privilege" | "Emergency" | "Half Day";
+  leaveType: "Casual" | "Sick" | "Privilege" | "Emergency" | "Half Day" | "1 Hour" | "2 Hours" | "3 Hours" | "4 Hours" | "5 Hours" | string;
   fromDate: string;
   toDate: string;
   joiningDate: string;
@@ -137,7 +137,10 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
               <tbody className="divide-y divide-slate-100 text-slate-700">
                 {leavesList.map((lv, idx) => (
                   <tr key={lv.id || idx} className="hover:bg-slate-50/70 transition">
-                    <td className="py-3.5 px-4 font-medium text-slate-900">{lv.leaveType} Leave</td>
+                    <td className="py-3.5 px-4 font-medium text-slate-900">
+                      {lv.leaveType}
+                      {["Casual", "Sick", "Privilege", "Emergency"].includes(lv.leaveType) ? " Leave" : ""}
+                    </td>
                     <td className="py-3.5 px-4">{lv.fromDate}</td>
                     <td className="py-3.5 px-4">{lv.toDate}</td>
                     <td className="py-3.5 px-4">{lv.joiningDate}</td>
@@ -205,6 +208,11 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
                   <option value="Privilege">Privilege Leave</option>
                   <option value="Emergency">Emergency Leave</option>
                   <option value="Half Day">Half Day</option>
+                  <option value="1 Hour">1 Hour</option>
+                  <option value="2 Hours">2 Hours</option>
+                  <option value="3 Hours">3 Hours</option>
+                  <option value="4 Hours">4 Hours</option>
+                  <option value="5 Hours">5 Hours</option>
                 </select>
               </div>
 
@@ -215,7 +223,14 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
                     type="date"
                     required
                     value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setFromDate(val);
+                      if (["Half Day", "1 Hour", "2 Hours", "3 Hours", "4 Hours", "5 Hours"].includes(leaveType)) {
+                        if (!toDate || toDate === fromDate) setToDate(val);
+                        if (!joiningDate || joiningDate === fromDate) setJoiningDate(val);
+                      }
+                    }}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                   />
                 </div>

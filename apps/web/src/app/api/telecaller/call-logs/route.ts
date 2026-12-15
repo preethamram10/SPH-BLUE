@@ -60,6 +60,8 @@ export async function POST(req: NextRequest) {
       branch,
       dateTime,
       callOutcome,
+      followUpDate,
+      followUpTime,
       notes,
       agentName,
       telecallerId,
@@ -86,6 +88,8 @@ export async function POST(req: NextRequest) {
       branch: branch || "KPHB Branch",
       dateTime: dateTime || new Date().toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }),
       callOutcome: callOutcome || "Interested",
+      followUpDate: followUpDate ? String(followUpDate).trim() : undefined,
+      followUpTime: followUpTime ? String(followUpTime).trim() : undefined,
       notes: notes ? String(notes).trim() : "No conversation notes logged.",
       agentName: agentName ? String(agentName).trim() : "Telecaller Desk",
       telecallerId: telecallerId || "TC01",
@@ -100,6 +104,49 @@ export async function POST(req: NextRequest) {
     console.error("POST telecaller call log error:", error);
     return NextResponse.json(
       { success: false, error: error.message || "Failed to save call log" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const { id, callOutcome, followUpDate, followUpTime, notes, updatedBy } = body;
+
+    if (!id || !callOutcome) {
+      return NextResponse.json(
+        { success: false, error: "Call log ID and Call Outcome are required." },
+        { status: 400 }
+      );
+    }
+
+    const updated = await telecallerCallLogService.updateLog(String(id), {
+      callOutcome: String(callOutcome).trim(),
+      followUpDate: followUpDate !== undefined ? String(followUpDate).trim() : undefined,
+      followUpTime: followUpTime !== undefined ? String(followUpTime).trim() : undefined,
+      notes: notes !== undefined ? String(notes).trim() : undefined,
+      updatedBy: updatedBy ? String(updatedBy).trim() : undefined,
+    });
+
+    if (!updated) {
+      return NextResponse.json(
+        { success: false, error: "Call log not found." },
+        { status: 404 }
+      );
+    }
+
+    const stats = await telecallerCallLogService.getStats();
+    return NextResponse.json({
+      success: true,
+      message: "Call update saved successfully",
+      log: updated,
+      stats,
+    });
+  } catch (error: any) {
+    console.error("PATCH telecaller call log error:", error);
+    return NextResponse.json(
+      { success: false, error: error.message || "Failed to update call log" },
       { status: 500 }
     );
   }

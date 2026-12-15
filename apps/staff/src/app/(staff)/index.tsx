@@ -2231,13 +2231,30 @@ export default function MobileStaffDashboard() {
               {/* Leave Type Selector */}
               <Text style={styles.fieldLabel}>LEAVE TYPE</Text>
               <View style={styles.typePillsRow}>
-                {["Casual Leave", "Sick Leave", "Emergency Leave", "Privilege Leave"].map((type) => {
+                {[
+                  "Casual Leave",
+                  "Sick Leave",
+                  "Emergency Leave",
+                  "Privilege Leave",
+                  "Half Day",
+                  "1 Hour",
+                  "2 Hours",
+                  "3 Hours",
+                  "4 Hours",
+                  "5 Hours",
+                ].map((type) => {
                   const sel = leaveType === type;
                   return (
                     <TouchableOpacity
                       key={type}
                       style={[styles.typePill, sel && styles.typePillActive]}
-                      onPress={() => setLeaveType(type)}
+                      onPress={() => {
+                        setLeaveType(type);
+                        if (["Half Day", "1 Hour", "2 Hours", "3 Hours", "4 Hours", "5 Hours"].includes(type) && fromDate) {
+                          if (!toDate) setToDate(fromDate);
+                          if (!returnDate) setReturnDate(fromDate);
+                        }
+                      }}
                       activeOpacity={0.8}
                     >
                       <Text style={[styles.typePillText, sel && styles.typePillTextActive]}>
@@ -2298,7 +2315,10 @@ export default function MobileStaffDashboard() {
                   <Text style={styles.durationText}>
                     Total Leave Duration:{" "}
                     <Text style={{ fontWeight: "800", color: "#0284c7" }}>
-                      {leaveDurationDays} {leaveDurationDays === 1 ? "Day" : "Days"}
+                      {["1 Hour", "2 Hours", "3 Hours", "4 Hours", "5 Hours", "Half Day"].includes(leaveType) &&
+                      leaveDurationDays === 1
+                        ? leaveType
+                        : `${leaveDurationDays} ${leaveDurationDays === 1 ? "Day" : "Days"}`}
                     </Text>
                   </Text>
                 </View>

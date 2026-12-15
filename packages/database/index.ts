@@ -7059,7 +7059,7 @@ export interface StaffLeaveRecord {
   staffId: string;
   staffName: string;
   branch: string;
-  leaveType: "Casual" | "Sick" | "Privilege" | "Emergency" | "Half Day";
+  leaveType: "Casual" | "Sick" | "Privilege" | "Emergency" | "Half Day" | "1 Hour" | "2 Hours" | "3 Hours" | "4 Hours" | "5 Hours" | string;
   fromDate: string;
   toDate: string;
   joiningDate: string;
@@ -8544,6 +8544,15 @@ export const payLaterService = {
 // Telecaller Management & Call Log Service
 // ---------------------------------------------------------------------------
 
+export interface TelecallerCallLogHistoryEntry {
+  updatedAt: string;
+  updatedBy: string;
+  callOutcome: string;
+  followUpDate?: string;
+  followUpTime?: string;
+  notes: string;
+}
+
 export interface TelecallerCallLogRecord {
   id: string;
   telecallerId?: string;
@@ -8552,10 +8561,15 @@ export interface TelecallerCallLogRecord {
   phone: string;
   branch: string;
   callOutcome: "Interested" | "Not Interested" | "Callback Requested" | "No Response" | string;
+  followUpDate?: string;
+  followUpTime?: string;
   notes: string;
   dateTime: string;
   duration?: string;
   createdAt: string;
+  updatedAt?: string;
+  updatedBy?: string;
+  updateHistory?: TelecallerCallLogHistoryEntry[];
 }
 
 export const INITIAL_CALL_LOGS: TelecallerCallLogRecord[] = [
@@ -8730,24 +8744,107 @@ export const telecallerCallLogService = {
   async createLog(input: Partial<TelecallerCallLogRecord>): Promise<TelecallerCallLogRecord> {
     const store = getCallLogsStore();
     const cleanPhone = (input.phone || "").replace(/\D/g, "").slice(-10);
+    const nowIso = new Date().toISOString();
+    const agentName = input.agentName ? input.agentName.trim() : "Telecaller";
+    const callOutcome = input.callOutcome || "Interested";
+    const notes = input.notes ? input.notes.trim() : "";
+    const followUpDate = input.followUpDate ? String(input.followUpDate).trim() : undefined;
+    const followUpTime = input.followUpTime ? String(input.followUpTime).trim() : undefined;
     const newRecord: TelecallerCallLogRecord = {
       id: input.id || `LOG-${Date.now().toString().slice(-6)}`,
       telecallerId: input.telecallerId || "TC01",
-      agentName: input.agentName ? input.agentName.trim() : "Telecaller",
+      agentName,
       patientName: input.patientName ? input.patientName.trim() : "Patient",
       phone: cleanPhone,
       branch: input.branch ? input.branch.trim() : "KPHB Branch",
-      callOutcome: input.callOutcome || "Interested",
-      notes: input.notes ? input.notes.trim() : "",
+      callOutcome,
+      followUpDate,
+      followUpTime,
+      notes,
       dateTime: input.dateTime || new Date().toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" }),
       duration: input.duration || "",
-      createdAt: new Date().toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      updatedBy: agentName,
+      updateHistory: [
+        {
+          updatedAt: nowIso,
+          updatedBy: agentName,
+          callOutcome,
+          followUpDate,
+          followUpTime,
+          notes: notes || "Initial call logged.",
+        },
+      ],
     };
 
     store.unshift(newRecord);
     global.__sphCallLogsStore = store;
     saveCallLogsToDisk(store);
     return newRecord;
+  },
+
+  async updateLog(
+    id: string,
+    updates: {
+      callOutcome?: string;
+      followUpDate?: string;
+      followUpTime?: string;
+      notes?: string;
+      updatedBy?: string;
+    }
+  ): Promise<TelecallerCallLogRecord | null> {
+    const store = getCallLogsStore();
+    const idx = store.findIndex((l) => l.id === id);
+    if (idx === -1) return null;
+
+    const existing = store[idx];
+    const nowIso = new Date().toISOString();
+    const updatedBy = (updates.updatedBy || existing.agentName || "Telecaller").trim();
+    const nextOutcome = (updates.callOutcome ?? existing.callOutcome ?? "Interested").trim();
+    const nextFollowUpDate =
+      updates.followUpDate !== undefined ? String(updates.followUpDate).trim() : existing.followUpDate;
+    const nextFollowUpTime =
+      updates.followUpTime !== undefined ? String(updates.followUpTime).trim() : existing.followUpTime;
+    const nextNotes = updates.notes !== undefined ? String(updates.notes).trim() : existing.notes;
+
+    const prevHistory: TelecallerCallLogHistoryEntry[] = Array.isArray(existing.updateHistory) && existing.updateHistory.length > 0
+      ? [...existing.updateHistory]
+      : [
+          {
+            updatedAt: existing.createdAt || nowIso,
+            updatedBy: existing.agentName || "Telecaller",
+            callOutcome: existing.callOutcome,
+            followUpDate: existing.followUpDate,
+            followUpTime: existing.followUpTime,
+            notes: existing.notes || "Initial call logged.",
+          },
+        ];
+
+    prevHistory.unshift({
+      updatedAt: nowIso,
+      updatedBy,
+      callOutcome: nextOutcome,
+      followUpDate: nextFollowUpDate,
+      followUpTime: nextFollowUpTime,
+      notes: nextNotes || "Status updated.",
+    });
+
+    const updated: TelecallerCallLogRecord = {
+      ...existing,
+      callOutcome: nextOutcome,
+      followUpDate: nextFollowUpDate,
+      followUpTime: nextFollowUpTime,
+      notes: nextNotes,
+      updatedAt: nowIso,
+      updatedBy,
+      updateHistory: prevHistory,
+    };
+
+    store[idx] = updated;
+    global.__sphCallLogsStore = store;
+    saveCallLogsToDisk(store);
+    return updated;
   },
 
   async deleteLog(id: string): Promise<boolean> {

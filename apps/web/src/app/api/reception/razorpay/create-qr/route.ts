@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
     }
 
     const primaryQrId = qrResponseData?.qrId || paymentLinkId || `RZP-QR-${Date.now()}`;
-    const qrTargetData = upiIntentUri || shortUrl;
+    const qrTargetData = shortUrl || upiIntentUri;
     const fallbackQrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=8&data=${encodeURIComponent(
       qrTargetData
     )}`;
@@ -115,10 +115,11 @@ export async function POST(req: NextRequest) {
       success: true,
       qrId: primaryQrId,
       paymentLinkId,
+      isDynamicRazorpayQr: Boolean(qrResponseData?.qrId),
       amount: parsedAmount,
       amountInPaise,
       qrImageUrl: finalQrImageUrl,
-      upiIntentUri,
+      upiIntentUri: shortUrl || upiIntentUri,
       shortUrl,
       merchantName: RAZORPAY_CONFIG.merchantName,
       vpa: RAZORPAY_CONFIG.vpa,

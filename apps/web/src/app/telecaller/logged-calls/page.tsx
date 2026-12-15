@@ -2,7 +2,9 @@
 
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import TelecallerSidebar from "@/components/telecaller/TelecallerSidebar";
+import { CallLogHistoryModal, CallLogUpdateModal } from "@/components/telecaller/CallLogModals";
 import {
   ClipboardList,
   Search,
@@ -19,6 +21,8 @@ import {
   CalendarPlus,
   MessageCircle,
   Phone,
+  Info,
+  Edit3,
 } from "lucide-react";
 
 const PAGE_SIZE = 26;
@@ -91,9 +95,12 @@ function addDaysYMD(ymd: string, days: number): string {
 }
 
 export default function TelecallerLoggedCallsPage() {
+  const router = useRouter();
   const [logs, setLogs] = useState<any[]>([]);
   const [branches, setBranches] = useState<string[]>(["All Branches"]);
   const [loading, setLoading] = useState(true);
+  const [historyLog, setHistoryLog] = useState<any | null>(null);
+  const [updatingLog, setUpdatingLog] = useState<any | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -716,7 +723,41 @@ export default function TelecallerLoggedCallsPage() {
                             </div>
                           </td>
                           <td className="py-3 px-4">
-                            <div className="flex items-center justify-center gap-1.5">
+                            <div className="flex items-center justify-center gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => setHistoryLog(log)}
+                                className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-sky-100 text-slate-700 hover:text-[#0284c7] border border-slate-200 flex items-center justify-center transition cursor-pointer"
+                                title="View Update History"
+                              >
+                                <Info className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setUpdatingLog(log)}
+                                className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                                title="Update Call Status"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Update</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const qp = new URLSearchParams({
+                                    tab: "book_appointment",
+                                    name: log.patientName || "",
+                                    phone: cleanPhone || "",
+                                    branch: log.branch || "",
+                                  });
+                                  router.push(`/telecaller/dashboard?${qp.toString()}`);
+                                }}
+                                className="px-2.5 py-1 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-bold flex items-center gap-1 transition cursor-pointer"
+                                title="Book Appointment"
+                              >
+                                <CalendarPlus className="w-3 h-3" />
+                                <span>Book</span>
+                              </button>
                               {cleanPhone ? (
                                 <>
                                   <a
@@ -808,6 +849,16 @@ export default function TelecallerLoggedCallsPage() {
           </div>
         </div>
       </main>
+
+      <CallLogHistoryModal log={historyLog} onClose={() => setHistoryLog(null)} />
+      <CallLogUpdateModal
+        log={updatingLog}
+        updatedByName={typeof window !== "undefined" ? localStorage.getItem("telecaller_name") || "Telecaller" : "Telecaller"}
+        onClose={() => setUpdatingLog(null)}
+        onUpdated={(updated) => {
+          setLogs((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        }}
+      />
     </div>
   );
 }

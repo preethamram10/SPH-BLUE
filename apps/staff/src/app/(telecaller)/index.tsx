@@ -414,7 +414,14 @@ export default function TelecallerPortalScreen() {
 
   // Calendar Modal State
   const [calendarModalOpen, setCalendarModalOpen] = useState(false);
-  const [calendarTarget, setCalendarTarget] = useState<"book" | "reschedule" | "call_log" | "log_start" | "log_end" | "dashboard_date">("book");
+  const [calendarTarget, setCalendarTarget] = useState<"book" | "reschedule" | "call_log" | "edit_call_log" | "log_start" | "log_end" | "dashboard_date">("book");
+  const [historyCallLog, setHistoryCallLog] = useState<any | null>(null);
+  const [updatingCallLog, setUpdatingCallLog] = useState<any | null>(null);
+  const [editLogOutcome, setEditLogOutcome] = useState("Interested");
+  const [editLogCustomOutcome, setEditLogCustomOutcome] = useState("");
+  const [editLogFollowUpDate, setEditLogFollowUpDate] = useState("");
+  const [editLogNotes, setEditLogNotes] = useState("");
+  const [savingLogUpdate, setSavingLogUpdate] = useState(false);
   const [calYear, setCalYear] = useState(() => new Date().getFullYear());
   const [calMonth, setCalMonth] = useState(() => new Date().getMonth());
 
@@ -473,6 +480,8 @@ export default function TelecallerPortalScreen() {
       setBookDate(formatted);
     } else if (calendarTarget === "call_log") {
       setLogCallbackDate(formatted);
+    } else if (calendarTarget === "edit_call_log") {
+      setEditLogFollowUpDate(formatted);
     } else if (calendarTarget === "log_start") {
       setLogStartDate(formatted);
     } else if (calendarTarget === "log_end") {
@@ -1204,6 +1213,8 @@ export default function TelecallerPortalScreen() {
           phone: cleanPhone,
           branch: hospitalBranch,
           dateTime: new Date().toISOString(),
+          followUpDate: isNotInterested ? undefined : logCallbackDate,
+          followUpTime: isNotInterested ? undefined : logCallbackTime,
           callbackDate: isNotInterested ? undefined : logCallbackDate,
           callbackTime: isNotInterested ? undefined : logCallbackTime,
           callOutcome: finalOutcome,
@@ -1238,6 +1249,70 @@ export default function TelecallerPortalScreen() {
     } finally {
       setSubmittingLog(false);
     }
+  };
+
+  const openUpdateCallLogModal = (log: any) => {
+    const std = ["Interested", "Callback", "Not Interested", "No Response", "Switched Off / Busy"];
+    const raw = String(log?.callOutcome || "Interested").trim();
+    const matched = std.find(
+      (s) => s.toLowerCase() === raw.toLowerCase() || (s === "Callback" && raw.toLowerCase().includes("callback"))
+    );
+    if (matched) {
+      setEditLogOutcome(matched);
+      setEditLogCustomOutcome("");
+    } else {
+      setEditLogOutcome("Other");
+      setEditLogCustomOutcome(raw === "Other" ? "" : raw);
+    }
+    setEditLogFollowUpDate(log?.followUpDate || "");
+    setEditLogNotes(log?.notes || "");
+    setUpdatingCallLog(log);
+  };
+
+  const handleSaveCallLogUpdate = async () => {
+    if (!updatingCallLog) return;
+    const finalOutcome = editLogOutcome === "Other" ? editLogCustomOutcome.trim() : editLogOutcome;
+    if (!finalOutcome) {
+      Alert.alert("Required", "Please select or enter a Call Outcome.");
+      return;
+    }
+    try {
+      setSavingLogUpdate(true);
+      const res = await authFetch(`${API_BASE_URL}/telecaller/call-logs`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: updatingCallLog.id,
+          callOutcome: finalOutcome,
+          followUpDate: editLogOutcome === "Not Interested" ? "" : editLogFollowUpDate,
+          notes: editLogNotes.trim(),
+          updatedBy: telecallerProfile?.name || "Telecaller",
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        Alert.alert("Update Failed", data.error || "Could not update call log.");
+        return;
+      }
+      setRecentLogs((prev) => prev.map((l) => (l.id === data.log.id ? data.log : l)));
+      setUpdatingCallLog(null);
+      Alert.alert("Updated", "Call status & history updated successfully.");
+    } catch (e: any) {
+      Alert.alert("Error", e.message || "Network error updating call log.");
+    } finally {
+      setSavingLogUpdate(false);
+    }
+  };
+
+  const handleBookFromCallLog = (log: any) => {
+    const clean10 = String(log?.phone || "").replace(/\D/g, "").slice(-10);
+    setBookFollowUpId(null);
+    setBookPatientName(log?.patientName || "");
+    setBookMobileNumber(clean10);
+    if (log?.branch && log.branch !== "All Branches") {
+      setBookBranch(log.branch);
+    }
+    setActiveTab("book_appointment");
   };
 
   // Submit Direct Appointment Booking (Section 3)
@@ -2152,6 +2227,92 @@ export default function TelecallerPortalScreen() {
               )}
             </TouchableOpacity>
           </View>
+
+          {/* Matching / Recent Logged Call Updates below Log Call Update */}
+          {(() => {
+            const cleanTyped = mobileNumber.replace(/\D/g, "");
+            const qName = patientName.trim().toLowerCase();
+            const matched = recentLogs.filter((l) => {
+              if (cleanTyped.length >= 4) return String(l.phone || "").includes(cleanTyped);
+              if (qName.length >= 2) return String(l.patientName || "").toLowerCase().includes(qName);
+              return true;
+            });
+            const list = matched.slice(0, 10);
+            return (
+              <View style={[styles.formCard, { marginTop: 12 }]}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13.5, fontWeight: "800", color: "#0f172a" }}>
+                      {cleanTyped.length >= 4 || qName.length >= 2
+                        ? `Matching Logged Calls (${matched.length})`
+                        : `Recent Logged Call Updates (${recentLogs.length})`}
+                    </Text>
+                    <Text style={{ fontSize: 11, color: "#64748b", marginTop: 2 }}>
+                      Update an existing patient&apos;s call instead of creating a new entry.
+                    </Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setActiveTab("logged_calls")}>
+                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#0284c7" }}>View All</Text>
+                  </TouchableOpacity>
+                </View>
+                {list.length === 0 ? (
+                  <Text style={{ fontSize: 11.5, color: "#94a3b8", textAlign: "center", paddingVertical: 12 }}>
+                    No matching logged calls found. Submitting above will create a new entry.
+                  </Text>
+                ) : (
+                  list.map((log: any) => (
+                    <View
+                      key={log.id}
+                      style={{
+                        paddingVertical: 10,
+                        borderTopWidth: 1,
+                        borderTopColor: "#f1f5f9",
+                        gap: 6,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 13, fontWeight: "800", color: "#0f172a" }}>{log.patientName}</Text>
+                          <Text style={{ fontSize: 11, color: "#64748b" }}>📞 {log.phone} • {log.branch}</Text>
+                        </View>
+                        <View style={{ backgroundColor: "#f0f9ff", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 99, borderWidth: 1, borderColor: "#bae6fd" }}>
+                          <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#0369a1" }}>{log.callOutcome}</Text>
+                        </View>
+                      </View>
+                      {!!log.notes && (
+                        <Text style={{ fontSize: 11.5, color: "#475569" }} numberOfLines={2}>
+                          {log.notes}
+                        </Text>
+                      )}
+                      <View style={{ flexDirection: "row", gap: 6, marginTop: 2 }}>
+                        <TouchableOpacity
+                          style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: "#f1f5f9", borderWidth: 1, borderColor: "#cbd5e1", flexDirection: "row", alignItems: "center", gap: 4 }}
+                          onPress={() => setHistoryCallLog(log)}
+                        >
+                          <Ionicons name="information-circle-outline" size={14} color="#0284c7" />
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: "#334155" }}>Info</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{ flex: 1, paddingVertical: 6, borderRadius: 8, backgroundColor: "#fffbeb", borderWidth: 1, borderColor: "#fde68a", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}
+                          onPress={() => openUpdateCallLogModal(log)}
+                        >
+                          <Ionicons name="create-outline" size={13} color="#b45309" />
+                          <Text style={{ fontSize: 11, fontWeight: "800", color: "#92400e" }}>Update</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={{ flex: 1, paddingVertical: 6, borderRadius: 8, backgroundColor: "#0284c7", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 }}
+                          onPress={() => handleBookFromCallLog(log)}
+                        >
+                          <Ionicons name="calendar-outline" size={13} color="#ffffff" />
+                          <Text style={{ fontSize: 11, fontWeight: "800", color: "#ffffff" }}>Book</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  ))
+                )}
+              </View>
+            );
+          })()}
         </ScrollView>
       )}
 
@@ -2424,8 +2585,31 @@ export default function TelecallerPortalScreen() {
                     </View>
                     <Text style={styles.streamNotes}>{log.notes}</Text>
                     <Text style={styles.streamTime}>{log.dateTime} • by {log.agentName}</Text>
+                    <View style={{ flexDirection: "row", gap: 6, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#f1f5f9", flexWrap: "wrap" }}>
+                      <TouchableOpacity
+                        style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: "#f1f5f9", borderWidth: 1, borderColor: "#cbd5e1", flexDirection: "row", alignItems: "center", gap: 4 }}
+                        onPress={() => setHistoryCallLog(log)}
+                      >
+                        <Ionicons name="information-circle-outline" size={14} color="#0284c7" />
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#334155" }}>Info</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#fffbeb", borderWidth: 1, borderColor: "#fde68a", flexDirection: "row", alignItems: "center", gap: 4 }}
+                        onPress={() => openUpdateCallLogModal(log)}
+                      >
+                        <Ionicons name="create-outline" size={13} color="#b45309" />
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#92400e" }}>Update</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#0284c7", flexDirection: "row", alignItems: "center", gap: 4 }}
+                        onPress={() => handleBookFromCallLog(log)}
+                      >
+                        <Ionicons name="calendar-outline" size={13} color="#ffffff" />
+                        <Text style={{ fontSize: 11, fontWeight: "800", color: "#ffffff" }}>Book</Text>
+                      </TouchableOpacity>
+                    </View>
                     {!!log.phone && (
-                      <View style={{ flexDirection: "row", gap: 8, marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#f1f5f9" }}>
+                      <View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
                         <TouchableOpacity
                           style={{
                             flex: 1,
@@ -2995,6 +3179,54 @@ export default function TelecallerPortalScreen() {
                     ))}
                   </View>
                 )}
+
+                {activeBookingNoShows.length > 0 && (() => {
+                  const selectedDocObj = bookingAvailableDoctors.find((d: any) => d.id === bookDoctorId || d.name === bookDoctor);
+                  const relevantNoShows = activeBookingNoShows.filter((ns: any) => {
+                    const isSelectedDoc =
+                      selectedDocObj &&
+                      (ns.doctorId === selectedDocObj.doctorId ||
+                        ns.doctorId === selectedDocObj.id ||
+                        ns.doctorName === selectedDocObj.name);
+                    return isSelectedDoc || ns.type === "FULL_DAY";
+                  });
+                  if (relevantNoShows.length === 0) return null;
+                  return (
+                    <View
+                      style={{
+                        marginTop: 10,
+                        padding: 10,
+                        borderRadius: 10,
+                        backgroundColor: "#fffbeb",
+                        borderWidth: 1,
+                        borderColor: "#fde68a",
+                        gap: 4,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Ionicons name="warning-outline" size={13} color="#d97706" />
+                        <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#92400e", textTransform: "uppercase" }}>
+                          Doctor No-Show Disclaimer ({bookBranch || "Branch"})
+                        </Text>
+                      </View>
+                      {relevantNoShows.map((ns: any, idx: number) => (
+                        <Text key={ns.id || idx} style={{ fontSize: 11.5, color: "#78350f", lineHeight: 16 }}>
+                          <Text style={{ fontWeight: "800" }}>{ns.doctorName}</Text> is marked{" "}
+                          <Text style={{ fontWeight: "700" }}>
+                            {ns.type === "FULL_DAY"
+                              ? "Full Day No-Show"
+                              : ns.type === "HALF_DAY"
+                              ? `Half Day No-Show (${ns.halfDayType === "FIRST_HALF" ? "Morning" : "Evening"})`
+                              : `No-Show (${ns.startTime || ""} - ${ns.endTime || ""})`}
+                          </Text>
+                          {ns.nextAvailability?.label
+                            ? ` • Next availability in ${bookBranch || "this branch"}: ${ns.nextAvailability.label}`
+                            : ` • No upcoming scheduled slots found in ${bookBranch || "this branch"} within 21 days.`}
+                        </Text>
+                      ))}
+                    </View>
+                  );
+                })()}
               </View>
             )}
 
@@ -3161,8 +3393,10 @@ export default function TelecallerPortalScreen() {
                 const targetDate =
                   calendarTarget === "book"
                     ? bookDate
-                    : calendarTarget === "call_log"
-                      ? logCallbackDate
+                    : calendarTarget === "call_log" || calendarTarget === "edit_call_log"
+                      ? calendarTarget === "edit_call_log"
+                        ? editLogFollowUpDate
+                        : logCallbackDate
                       : calendarTarget === "log_start"
                         ? logStartDate
                         : calendarTarget === "log_end"
@@ -3299,6 +3533,173 @@ export default function TelecallerPortalScreen() {
                 );
               })}
             </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Call Log Update History (i) Modal */}
+      <Modal
+        visible={Boolean(historyCallLog)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setHistoryCallLog(null)}
+      >
+        <TouchableOpacity
+          style={styles.calModalOverlay}
+          activeOpacity={1}
+          onPress={() => setHistoryCallLog(null)}
+        >
+          <View style={[styles.calModalContainer, { padding: 18 }]} onStartShouldSetResponder={() => true}>
+            <View style={styles.calNavHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.calMonthTitle}>Call Update History</Text>
+                <Text style={{ fontSize: 11.5, color: "#64748b", fontWeight: "600", marginTop: 2 }}>
+                  {historyCallLog?.patientName} • {historyCallLog?.phone}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setHistoryCallLog(null)}>
+                <Ionicons name="close" size={22} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 320, marginTop: 8 }}>
+              {(Array.isArray(historyCallLog?.updateHistory) && historyCallLog.updateHistory.length > 0
+                ? historyCallLog.updateHistory
+                : historyCallLog
+                ? [{
+                    updatedAt: historyCallLog.createdAt || historyCallLog.dateTime,
+                    updatedBy: historyCallLog.agentName || "Telecaller",
+                    callOutcome: historyCallLog.callOutcome,
+                    followUpDate: historyCallLog.followUpDate,
+                    notes: historyCallLog.notes,
+                  }]
+                : []
+              ).map((entry: any, idx: number) => (
+                <View
+                  key={idx}
+                  style={{
+                    padding: 10,
+                    borderRadius: 10,
+                    backgroundColor: "#f8fafc",
+                    borderWidth: 1,
+                    borderColor: "#e2e8f0",
+                    marginBottom: 8,
+                    gap: 4,
+                  }}
+                >
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                    <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0369a1" }}>{entry.callOutcome}</Text>
+                    <Text style={{ fontSize: 10, color: "#64748b" }}>{entry.updatedBy || "Telecaller"}</Text>
+                  </View>
+                  {!!entry.followUpDate && (
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#0284c7" }}>
+                      Follow-up: {entry.followUpDate}
+                    </Text>
+                  )}
+                  <Text style={{ fontSize: 11.5, color: "#334155" }}>{entry.notes || "—"}</Text>
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* Call Log Update Status Modal */}
+      <Modal
+        visible={Boolean(updatingCallLog)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setUpdatingCallLog(null)}
+      >
+        <TouchableOpacity
+          style={styles.calModalOverlay}
+          activeOpacity={1}
+          onPress={() => setUpdatingCallLog(null)}
+        >
+          <View style={[styles.calModalContainer, { padding: 18 }]} onStartShouldSetResponder={() => true}>
+            <View style={styles.calNavHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.calMonthTitle}>Update Call Status</Text>
+                <Text style={{ fontSize: 11.5, color: "#64748b", fontWeight: "600", marginTop: 2 }}>
+                  {updatingCallLog?.patientName} • {updatingCallLog?.phone}
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setUpdatingCallLog(null)}>
+                <Ionicons name="close" size={22} color="#64748b" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={[styles.inputLabel, { marginTop: 8 }]}>Call Outcome *</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+              {["Interested", "Callback", "Not Interested", "No Response", "Switched Off / Busy", "Other"].map((oc) => {
+                const active = editLogOutcome === oc;
+                return (
+                  <TouchableOpacity
+                    key={oc}
+                    onPress={() => setEditLogOutcome(oc)}
+                    style={{
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: active ? "#0284c7" : "#cbd5e1",
+                      backgroundColor: active ? "#e0f2fe" : "#f8fafc",
+                    }}
+                  >
+                    <Text style={{ fontSize: 11.5, fontWeight: "700", color: active ? "#0284c7" : "#334155" }}>{oc}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {editLogOutcome === "Other" && (
+              <TextInput
+                style={[styles.textInput, { marginBottom: 10 }]}
+                placeholder="Specify custom outcome..."
+                placeholderTextColor="#94a3b8"
+                value={editLogCustomOutcome}
+                onChangeText={setEditLogCustomOutcome}
+              />
+            )}
+
+            {editLogOutcome !== "Not Interested" && (
+              <>
+                <Text style={styles.inputLabel}>Follow-up Date (Calendar)</Text>
+                <TouchableOpacity
+                  style={[styles.textInput, { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }]}
+                  onPress={() => {
+                    setCalendarTarget("edit_call_log");
+                    setCalendarModalOpen(true);
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: "700", color: editLogFollowUpDate ? "#0f172a" : "#94a3b8" }}>
+                    {editLogFollowUpDate || "Select Follow-up Date"}
+                  </Text>
+                  <Ionicons name="calendar-outline" size={16} color="#0284c7" />
+                </TouchableOpacity>
+              </>
+            )}
+
+            <Text style={styles.inputLabel}>Call Discussion &amp; Outcome Notes</Text>
+            <TextInput
+              style={[styles.textInput, { height: 75, textAlignVertical: "top", marginBottom: 12 }]}
+              multiline
+              placeholder="Enter updated discussion & outcome notes..."
+              placeholderTextColor="#94a3b8"
+              value={editLogNotes}
+              onChangeText={setEditLogNotes}
+            />
+
+            <TouchableOpacity
+              style={styles.submitBtn}
+              onPress={handleSaveCallLogUpdate}
+              disabled={savingLogUpdate}
+            >
+              {savingLogUpdate ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Text style={styles.submitBtnText}>Save Update</Text>
+              )}
+            </TouchableOpacity>
           </View>
         </TouchableOpacity>
       </Modal>

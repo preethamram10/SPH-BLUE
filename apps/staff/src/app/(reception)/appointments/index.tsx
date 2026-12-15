@@ -1841,6 +1841,53 @@ export default function ReceptionBookAppointmentScreen() {
                     })}
                   </View>
                 )}
+
+                {consultationMode !== "Online" && activeNoShows.length > 0 && (() => {
+                  const relevantNoShows = activeNoShows.filter((ns: any) => {
+                    const isSelectedDoc =
+                      selectedDoctor &&
+                      (ns.doctorId === selectedDoctor.doctorId ||
+                        ns.doctorId === selectedDoctor.id ||
+                        ns.doctorName === selectedDoctor.name);
+                    return isSelectedDoc || ns.type === "FULL_DAY";
+                  });
+                  if (relevantNoShows.length === 0) return null;
+                  return (
+                    <View
+                      style={{
+                        marginTop: 10,
+                        padding: 10,
+                        borderRadius: 10,
+                        backgroundColor: "#fffbeb",
+                        borderWidth: 1,
+                        borderColor: "#fde68a",
+                        gap: 4,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                        <Feather name="alert-triangle" size={13} color="#d97706" />
+                        <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#92400e", textTransform: "uppercase" }}>
+                          Doctor No-Show Disclaimer ({activeBranch?.name || "Branch"})
+                        </Text>
+                      </View>
+                      {relevantNoShows.map((ns: any, idx: number) => (
+                        <Text key={ns.id || idx} style={{ fontSize: 11.5, color: "#78350f", lineHeight: 16 }}>
+                          <Text style={{ fontWeight: "800" }}>{ns.doctorName}</Text> is marked{" "}
+                          <Text style={{ fontWeight: "700" }}>
+                            {ns.type === "FULL_DAY"
+                              ? "Full Day No-Show"
+                              : ns.type === "HALF_DAY"
+                              ? `Half Day No-Show (${ns.halfDayType === "FIRST_HALF" ? "Morning" : "Evening"})`
+                              : `No-Show (${ns.startTime || ""} - ${ns.endTime || ""})`}
+                          </Text>
+                          {ns.nextAvailability?.label
+                            ? ` • Next availability in ${activeBranch?.name || "this branch"}: ${ns.nextAvailability.label}`
+                            : ` • No upcoming scheduled slots found in ${activeBranch?.name || "this branch"} within 21 days.`}
+                        </Text>
+                      ))}
+                    </View>
+                  );
+                })()}
               </View>
             )}
           </View>

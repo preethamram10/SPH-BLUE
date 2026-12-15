@@ -20,6 +20,7 @@ interface RazorpayQRModalProps {
   patientName: string;
   phone: string;
   amount: number;
+  skipDbWrite?: boolean;
   onClose: () => void;
   onPaymentSuccess: (appointment: any) => void;
 }
@@ -30,6 +31,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
   patientName,
   phone,
   amount,
+  skipDbWrite = false,
   onClose,
   onPaymentSuccess,
 }) => {
@@ -55,6 +57,13 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
 
   const pollIntervalRef = useRef<any>(null);
   const isCheckingPollRef = useRef(false);
+  const onPaymentSuccessRef = useRef(onPaymentSuccess);
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onPaymentSuccessRef.current = onPaymentSuccess;
+    onCloseRef.current = onClose;
+  }, [onPaymentSuccess, onClose]);
 
   // 1. Generate QR Code when modal opens
   useEffect(() => {
@@ -123,6 +132,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
           paymentLinkId: qrData.paymentLinkId || "",
           appointmentId: appointmentId || "",
           amount: String(amount),
+          skipDbWrite: skipDbWrite ? "true" : "false",
         });
 
         const res = await fetch(`/api/reception/razorpay/check-status?${params.toString()}`, {
@@ -135,10 +145,15 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
           setPaidInfo(data.payment);
           setPaidAppt(data.appointment);
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          const successPayload = {
+            ...(data.appointment || {}),
+            razorpayPaymentId: data.payment?.id || data.appointment?.razorpayPaymentId,
+            paymentId: data.payment?.id || data.appointment?.razorpayPaymentId,
+          };
           setTimeout(() => {
-            onPaymentSuccess(data.appointment);
-            onClose();
-          }, 2500);
+            onPaymentSuccessRef.current(successPayload);
+            onCloseRef.current();
+          }, 2000);
         }
       } catch (err) {
         // Silent poll error
@@ -156,7 +171,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     };
-  }, [isOpen, qrData, isPaid, appointmentId, amount, onPaymentSuccess, onClose]);
+  }, [isOpen, qrData, isPaid, appointmentId, amount, skipDbWrite]);
 
   // 3. Countdown timer
   useEffect(() => {
@@ -179,6 +194,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
         appointmentId: appointmentId || "",
         amount: String(amount),
         forceVerify: force ? "true" : "false",
+        skipDbWrite: skipDbWrite ? "true" : "false",
       });
 
       const res = await fetch(`/api/reception/razorpay/check-status?${params.toString()}`, {
@@ -190,10 +206,15 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
         setIsPaid(true);
         setPaidInfo(data.payment);
         setPaidAppt(data.appointment);
+        const successPayload = {
+          ...(data.appointment || {}),
+          razorpayPaymentId: data.payment?.id || data.appointment?.razorpayPaymentId,
+          paymentId: data.payment?.id || data.appointment?.razorpayPaymentId,
+        };
         setTimeout(() => {
-          onPaymentSuccess(data.appointment);
-          onClose();
-        }, 2500);
+          onPaymentSuccessRef.current(successPayload);
+          onCloseRef.current();
+        }, 2000);
       } else {
         alert(
           "Payment not detected yet in Razorpay. Please wait a few seconds after the patient completes payment and tap 'Verify Status' again."

@@ -29,6 +29,7 @@ export async function GET(req: NextRequest) {
     const amount = parseFloat(searchParams.get("amount") || "0");
     const targetPaise = Math.round(amount * 100);
     const forceVerify = searchParams.get("forceVerify") === "true";
+    const skipDbWrite = searchParams.get("skipDbWrite") === "true";
     const preConsultationPayment = searchParams.get("preConsultationPayment") === "true";
 
     let isPaid = false;
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
 
     // 0A. Fast-path: If appointment is already marked paid with a Razorpay ID in DB, return immediately
     let existingAppt: any = null;
-    if (appointmentId) {
+    if (appointmentId && !skipDbWrite) {
       try {
         existingAppt = await appointmentService.getAppointmentById(appointmentId);
         if (existingAppt?.isFeeCollected && (existingAppt as any)?.razorpayPaymentId) {
@@ -104,7 +105,7 @@ export async function GET(req: NextRequest) {
       try {
         const [qrRes, qrPayRes] = await Promise.all([
           fetchRazorpayWithTimeout(`https://api.razorpay.com/v1/payments/qr_codes/${qrId}`),
-          fetchRazorpayWithTimeout(`https://api.razorpay.com/v1/payments/qr_codes/${qrId}/payments?count=5`),
+          fetchRazorpayWithTimeout(`https://api.razorpay.com/v1/payments/qr_codes/${qrId}/payments?count=10`),
         ]);
         const qrPayData = qrPayRes.ok ? await qrPayRes.json() : null;
         const qrCaptured = (qrPayData?.items || []).find(
@@ -142,6 +143,13 @@ export async function GET(req: NextRequest) {
     }
 
     // 3. Check Live Razorpay Captured Payments under /v1/payments
+    // Only match payments explicitly tagged with this appointmentId when a dedicated qr_/plink_/order_ exists,
+    // so we never falsely auto-accept another patient's payment of the same amount.
+    const hasSpecificRazorpayResource =
+      (qrId && qrId.startsWith("qr_")) ||
+      (paymentLinkId && paymentLinkId.startsWith("plink_")) ||
+      (orderId && orderId.startsWith("order_"));
+
     if (!isPaid && targetPaise > 0) {
       try {
         const res = await fetchRazorpayWithTimeout("https://api.razorpay.com/v1/payments?count=25");
@@ -161,12 +169,16 @@ export async function GET(req: NextRequest) {
             : (p.method === "upi" || p.method === "qr" || p.description?.includes("QR"));
           if (!isTargetType) return false;
 
-          if (Math.abs((p.amount || 0) - targetPaise) > 1) return false;
+          if (Math.abs((p.amount || 0) - targetPaise) > 100) return false;
 
           const createdSec = p.created_at || 0;
           if (createdSec < nowSec - 900) return false;
 
-          if (p.notes?.appointment_id && p.notes.appointment_id !== appointmentId) {
+          if (hasSpecificRazorpayResource) {
+            if (!appointmentId || p.notes?.appointment_id !== appointmentId) {
+              return false;
+            }
+          } else if (p.notes?.appointment_id && p.notes.appointment_id !== appointmentId) {
             return false;
           }
 
@@ -205,9 +217,9 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // 4. If paid and appointmentId provided, record payment in database
+    // 4. If paid and appointmentId provided (and caller did not request skipDbWrite), record payment in database
     let updatedAppointment: any = null;
-    if (isPaid && appointmentId) {
+    if (isPaid && appointmentId && !skipDbWrite) {
       try {
         const appt = await appointmentService.getAppointmentById(appointmentId);
         if (appt && !appt.isFeeCollected && appt.status !== "COMPLETED") {

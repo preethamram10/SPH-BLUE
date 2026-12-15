@@ -1606,6 +1606,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       if (razorpayQrData?.paymentLinkId) qrParams.set("paymentLinkId", razorpayQrData.paymentLinkId);
       if (isPreConsultOnline) qrParams.set("preConsultationPayment", "true");
       if (force) qrParams.set("forceVerify", "true");
+      qrParams.set("skipDbWrite", "true");
 
       const res = await apiFetch<any>(
         `/reception/razorpay/check-status?${qrParams.toString()}`

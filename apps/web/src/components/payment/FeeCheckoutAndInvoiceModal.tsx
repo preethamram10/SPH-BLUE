@@ -1765,51 +1765,28 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                           </button>
                         </div>
 
-                        {/* Inline QR preview */}
-                        <div className="flex flex-col sm:flex-row items-center gap-3 bg-white p-3 rounded-xl border border-sky-200">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&margin=4&data=${encodeURIComponent(
-                              `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${targetAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`
-                            )}`}
-                            alt="Razorpay UPI QR"
-                            className="w-32 h-32 object-contain rounded-lg border border-slate-200 shadow-2xs"
-                          />
-                          <div className="flex-1 space-y-1.5 text-left">
+                        {/* Dynamic Razorpay QR launcher (avoids untracked static VPA QR) */}
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-sky-200">
+                          <div className="space-y-1 text-left">
                             <div className="flex items-center gap-2 text-xs font-bold text-sky-800">
-                              <span className="w-2.5 h-2.5 rounded-full bg-sky-500 animate-ping" />
-                              <span>Ready to scan with any UPI app</span>
+                              <span className="w-2.5 h-2.5 rounded-full bg-sky-500 animate-pulse" />
+                              <span>Click &quot;Open Full Screen QR&quot; to generate live Razorpay QR</span>
                             </div>
                             <p className="text-[11px] text-slate-600">
-                              Scan using <strong>Google Pay, PhonePe, Paytm, CRED</strong> to pay <strong>₹{targetAmount.toLocaleString()}</strong>.
+                              Generates a tracked <strong>₹{targetAmount.toLocaleString()}</strong> Razorpay UPI QR that auto-accepts as soon as the patient pays via <strong>GPay, PhonePe, Paytm, or CRED</strong>.
                             </p>
-                            <div className="flex items-center gap-2 pt-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRazorpayQRAmount(targetAmount);
-                                  setIsRazorpayQROpen(true);
-                                }}
-                                className="py-1 px-2.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-[11px] transition cursor-pointer flex items-center gap-1"
-                              >
-                                <RefreshCw className="w-3 h-3" />
-                                <span>Live Tracker</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const cleanPh = (appointment?.phoneNumber || appointment?.phone || "").replace(/\D/g, "").slice(-10);
-                                  const upiUri = `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${targetAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`;
-                                  const msg = encodeURIComponent(`Hello ${appointment?.patientName || 'Patient'},\nPlease pay ₹${targetAmount} for your consultation at Spiritual Homeopathy using this UPI link:\n${upiUri}`);
-                                  window.open(`https://wa.me/91${cleanPh}?text=${msg}`, "_blank");
-                                }}
-                                className="py-1 px-2.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-[11px] transition cursor-pointer flex items-center gap-1"
-                              >
-                                <Share2 className="w-3 h-3" />
-                                <span>WhatsApp Link</span>
-                              </button>
-                            </div>
                           </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRazorpayQRAmount(targetAmount);
+                              setIsRazorpayQROpen(true);
+                            }}
+                            className="py-2 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition cursor-pointer flex items-center gap-1.5 shrink-0 shadow-xs"
+                          >
+                            <QrCode className="w-3.5 h-3.5" />
+                            <span>Generate QR</span>
+                          </button>
                         </div>
                       </div>
                     )}
@@ -5076,6 +5053,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         patientName={appointment?.patientName || "Patient"}
         phone={appointment?.phoneNumber || appointment?.phone || ""}
         amount={razorpayQRAmount || (isPayLater ? amountPaidNow : grandTotalDue)}
+        skipDbWrite={true}
         onClose={() => setIsRazorpayQROpen(false)}
         onPaymentSuccess={async (updated) => {
           setIsRazorpayQROpen(false);

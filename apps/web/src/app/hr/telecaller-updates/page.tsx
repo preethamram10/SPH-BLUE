@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import HRSidebar from "@/components/HRSidebar";
+import { CallLogHistoryModal, CallLogUpdateModal } from "@/components/telecaller/CallLogModals";
 import {
   PhoneCall,
   Search,
@@ -12,6 +14,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Filter,
+  Info,
+  Edit3,
+  CalendarPlus,
 } from "lucide-react";
 
 interface CallLogItem {
@@ -29,7 +34,11 @@ interface CallLogItem {
 }
 
 export default function HRTelecallerUpdatesPage() {
+  const router = useRouter();
   const [logs, setLogs] = useState<CallLogItem[]>([]);
+  const [historyLog, setHistoryLog] = useState<any | null>(null);
+  const [updatingLog, setUpdatingLog] = useState<any | null>(null);
+  const [telecallerFilter, setTelecallerFilter] = useState("All");
   const [stats, setStats] = useState({
     total: 0,
     interested: 0,
@@ -85,7 +94,14 @@ export default function HRTelecallerUpdatesPage() {
   // Reset to page 1 on search or filter change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, outcomeFilter, branchFilter, sortBy]);
+  }, [searchTerm, outcomeFilter, branchFilter, telecallerFilter, sortBy]);
+
+  const telecallerOptions = useMemo(() => {
+    const names = Array.from(
+      new Set(logs.map((l) => String(l.agentName || "").trim()).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b));
+    return ["All", ...names];
+  }, [logs]);
 
   // Filtered and Sorted Logs
   const sortedAndFiltered = useMemo(() => {
@@ -109,7 +125,11 @@ export default function HRTelecallerUpdatesPage() {
         branchFilter === "All" ||
         item.branch.toLowerCase().includes(branchFilter.toLowerCase());
 
-      return matchesSearch && matchesOutcome && matchesBranch;
+      const matchesTelecaller =
+        telecallerFilter === "All" ||
+        String(item.agentName || "").trim().toLowerCase() === telecallerFilter.toLowerCase();
+
+      return matchesSearch && matchesOutcome && matchesBranch && matchesTelecaller;
     });
 
     return filtered.sort((a, b) => {
@@ -131,7 +151,7 @@ export default function HRTelecallerUpdatesPage() {
       }
       return 0;
     });
-  }, [logs, searchTerm, outcomeFilter, branchFilter, sortBy]);
+  }, [logs, searchTerm, outcomeFilter, branchFilter, telecallerFilter, sortBy]);
 
   // Pagination slice (25 per page)
   const totalEntries = sortedAndFiltered.length;
@@ -252,6 +272,19 @@ export default function HRTelecallerUpdatesPage() {
                 <option value="No Response">No Response</option>
               </select>
 
+              {/* Telecaller-Wise Filter */}
+              <select
+                value={telecallerFilter}
+                onChange={(e) => setTelecallerFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700 bg-white focus:outline-none"
+              >
+                {telecallerOptions.map((tc) => (
+                  <option key={tc} value={tc}>
+                    {tc === "All" ? "All Telecallers" : tc}
+                  </option>
+                ))}
+              </select>
+
               {/* Branch Filter */}
               <select
                 value={branchFilter}
@@ -349,12 +382,13 @@ export default function HRTelecallerUpdatesPage() {
                     <th className="py-3 px-4">Branch</th>
                     <th className="py-3 px-4">Call Outcome</th>
                     <th className="py-3 px-4">Conversation Notes &amp; Remarks</th>
+                    <th className="py-3 px-4 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
                   {paginatedLogs.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-slate-400">
+                      <td colSpan={7} className="py-12 text-center text-slate-400">
                         {loading ? "Loading live activity..." : "No call updates match your search."}
                       </td>
                     </tr>
@@ -397,6 +431,43 @@ export default function HRTelecallerUpdatesPage() {
                         </td>
                         <td className="py-3.5 px-4 text-slate-700 max-w-md leading-relaxed">
                           {item.notes}
+                        </td>
+                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setHistoryLog(item)}
+                              className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-sky-100 text-slate-700 hover:text-[#0284c7] border border-slate-200 inline-flex items-center justify-center transition cursor-pointer"
+                              title="View Update History"
+                            >
+                              <Info className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setUpdatingLog(item)}
+                              className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                              title="Update Call Status"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                              <span>Update</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const qp = new URLSearchParams({
+                                  name: item.patientName || "",
+                                  phone: String(item.phone || "").replace(/\D/g, ""),
+                                  branch: item.branch || "",
+                                });
+                                router.push(`/hr/appointments?${qp.toString()}`);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                              title="Book Appointment"
+                            >
+                              <CalendarPlus className="w-3 h-3" />
+                              <span>Book</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))
@@ -472,6 +543,16 @@ export default function HRTelecallerUpdatesPage() {
           </div>
         </div>
       </main>
+
+      <CallLogHistoryModal log={historyLog} onClose={() => setHistoryLog(null)} />
+      <CallLogUpdateModal
+        log={updatingLog}
+        updatedByName="HR"
+        onClose={() => setUpdatingLog(null)}
+        onUpdated={(updated) => {
+          setLogs((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        }}
+      />
     </div>
   );
 }

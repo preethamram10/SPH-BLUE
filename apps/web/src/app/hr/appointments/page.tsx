@@ -1763,6 +1763,48 @@ export default function HRAppointmentsPage() {
                     })}
                   </div>
                 )}
+
+                {consultationMode !== "Online" && activeNoShows.length > 0 && (() => {
+                  const relevantNoShows = activeNoShows.filter((ns: any) => {
+                    const isSelectedDoc =
+                      selectedDoctor &&
+                      (ns.doctorId === selectedDoctor.doctorId ||
+                        ns.doctorId === selectedDoctor.id ||
+                        ns.doctorName === selectedDoctor.name);
+                    return isSelectedDoc || ns.type === "FULL_DAY";
+                  });
+                  if (relevantNoShows.length === 0) return null;
+                  return (
+                    <div className="mt-3 p-3 rounded-xl bg-amber-50/90 border border-amber-200 text-amber-900 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-amber-800">
+                        <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span>Doctor No-Show Disclaimer ({branchName})</span>
+                      </div>
+                      {relevantNoShows.map((ns: any, idx: number) => (
+                        <p key={ns.id || idx} className="text-xs text-amber-900 leading-relaxed">
+                          <span className="font-bold">{ns.doctorName}</span> is marked{" "}
+                          <span className="font-bold">
+                            {ns.type === "FULL_DAY"
+                              ? "Full Day No-Show"
+                              : ns.type === "HALF_DAY"
+                              ? `Half Day No-Show (${ns.halfDayType === "FIRST_HALF" ? "Morning" : "Evening"})`
+                              : `No-Show (${ns.startTime || ""} - ${ns.endTime || ""})`}
+                          </span>
+                          {ns.nextAvailability?.label ? (
+                            <>
+                              {" "}• Next availability in {branchName}:{" "}
+                              <span className="font-extrabold text-amber-950 underline decoration-amber-400">
+                                {ns.nextAvailability.label}
+                              </span>
+                            </>
+                          ) : (
+                            <> • No upcoming scheduled slots found in {branchName} within 21 days.</>
+                          )}
+                        </p>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>
