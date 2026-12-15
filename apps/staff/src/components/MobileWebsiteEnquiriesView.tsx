@@ -52,7 +52,8 @@ function formatDateDisplay(raw?: string): string {
   if (!raw) return "-";
   const clean = raw.split("T")[0].replace(/\//g, "-");
   const p = clean.split("-");
-  if (p.length === 3 && p[0].length === 4) return `${p[2]}-${p[1]}-${p[0]}`;
+  if (p.length === 3 && p[0].length === 4) return `${p[2].padStart(2, "0")}/${p[1].padStart(2, "0")}/${p[0]}`;
+  if (p.length === 3 && p[2].length === 4) return `${p[0].padStart(2, "0")}/${p[1].padStart(2, "0")}/${p[2]}`;
   return clean;
 }
 

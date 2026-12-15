@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "../../../config/api";
 import { getActiveBranch, getAssignedBranch } from "../../../services/auth";
+import { formatDateDDMMYYYYSlash } from "../../../utils/dateFormat";
 
 const normalizeBranchKey = (name: string): string => {
   let c = (name || "")
@@ -357,8 +358,8 @@ export default function ReceptionPackageMembersScreen() {
                 </View>
                 <Text style={styles.validityText}>
                   Duration: {selectedMember?.durationMonths || 3} Months
-                  {selectedMember?.startDate ? ` • Start: ${selectedMember.startDate}` : ""}
-                  {selectedMember?.endDate ? ` • Valid till: ${selectedMember.endDate}` : ""}
+                  {selectedMember?.startDate ? ` • Start: ${formatDateDDMMYYYYSlash(selectedMember.startDate)}` : ""}
+                  {selectedMember?.endDate ? ` • Valid till: ${formatDateDDMMYYYYSlash(selectedMember.endDate)}` : ""}
                 </Text>
                 {selectedMember?.status ? (
                   <View style={styles.statusBadge}>

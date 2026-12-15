@@ -15,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "../../../config/api";
 import { AdminBottomNav } from "../../../components/admin/AdminBottomNav";
+import { MobileLatePunchApprovalSection } from "../../../components/hr/MobileLatePunchApprovalSection";
 
 const FILTER_TABS = ["All", "Pending", "Approved", "Rejected", "Revoked"];
 
@@ -34,6 +35,7 @@ function getTodayYMD(): string {
 
 export default function MobileLeaveRequestsScreen() {
   const router = useRouter();
+  const [activeSection, setActiveSection] = useState<"leaves" | "late">("leaves");
   const [leaves, setLeaves] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -190,6 +192,30 @@ export default function MobileLeaveRequestsScreen() {
         </TouchableOpacity>
       </View>
 
+      <View style={styles.sectionSwitchBar}>
+        <TouchableOpacity
+          onPress={() => setActiveSection("leaves")}
+          style={[styles.sectionSwitchBtn, activeSection === "leaves" && styles.sectionSwitchActive]}
+        >
+          <Ionicons name="calendar-outline" size={14} color={activeSection === "leaves" ? "#ffffff" : "#475569"} />
+          <Text style={[styles.sectionSwitchText, activeSection === "leaves" && styles.sectionSwitchTextActive]}>
+            Leave Requests
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setActiveSection("late")}
+          style={[styles.sectionSwitchBtn, activeSection === "late" && styles.sectionSwitchAmber]}
+        >
+          <Ionicons name="time-outline" size={14} color={activeSection === "late" ? "#ffffff" : "#475569"} />
+          <Text style={[styles.sectionSwitchText, activeSection === "late" && styles.sectionSwitchTextActive]}>
+            Late Punch Approvals
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {activeSection === "late" ? (
+        <MobileLatePunchApprovalSection roleLabel="ADMIN" />
+      ) : (
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
@@ -389,6 +415,7 @@ export default function MobileLeaveRequestsScreen() {
           })
         )}
       </ScrollView>
+      )}
 
       {/* Embedded Admin Bottom Navigation */}
       <AdminBottomNav activeTab="leave-approvals" />
@@ -398,6 +425,29 @@ export default function MobileLeaveRequestsScreen() {
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: "#f8fafc" },
+  sectionSwitchBar: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: "#ffffff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+  },
+  sectionSwitchBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: "#f1f5f9",
+  },
+  sectionSwitchActive: { backgroundColor: "#0284c7" },
+  sectionSwitchAmber: { backgroundColor: "#d97706" },
+  sectionSwitchText: { fontSize: 11.5, fontWeight: "800", color: "#475569" },
+  sectionSwitchTextActive: { color: "#ffffff" },
   header: {
     flexDirection: "row",
     alignItems: "center",
