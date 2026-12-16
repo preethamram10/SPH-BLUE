@@ -39,8 +39,6 @@ const MENU_ITEMS: { id: TelecallerMenuId; label: string; icon: keyof typeof Ioni
   { id: "logged_calls", label: "Logged Calls", icon: "call-outline" },
   { id: "book_appointment", label: "Book Appointments", icon: "calendar-number-outline" },
   { id: "daily_activities", label: "Daily Activities", icon: "pulse-outline" },
-  { id: "punch", label: "Punch In / Punch Out", icon: "finger-print-outline" },
-  { id: "working_hours", label: "My Working Hours", icon: "time-outline" },
 ];
 
 export const TelecallerSidebarModal: React.FC<TelecallerSidebarModalProps> = ({

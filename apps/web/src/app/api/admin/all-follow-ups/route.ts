@@ -145,7 +145,12 @@ export async function GET(req: NextRequest) {
           return false;
         }
 
-        // Must have an explicit follow-up date or interval
+        // Must have an explicit follow-up date or valid interval (exclude "No Follow-up" / Not Opted)
+        if ((a as any).inheritedFollowUp) return false;
+        const intervalLower = String(a.followUpInterval || "").trim().toLowerCase();
+        if (intervalLower === "no follow-up" || intervalLower === "none" || intervalLower === "no_followup") {
+          return false;
+        }
         if (!a.followUpDate && !a.followUpInterval) {
           return false;
         }

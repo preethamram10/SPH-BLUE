@@ -220,6 +220,45 @@ export default function ReceptionDashboardPage() {
     } catch {}
   };
 
+  // Background check for any pending Razorpay QR codes even after Reception closes the QR screen
+  useEffect(() => {
+    const pendingQrAppts = appointments.filter(
+      (a: any) => a?.pendingQr?.qrId && !a.isFeeCollected && a.status !== "COMPLETED"
+    );
+    if (pendingQrAppts.length === 0) return;
+
+    let cancelled = false;
+    const pollPendingQrs = async () => {
+      for (const apt of pendingQrAppts.slice(0, 5)) {
+        if (cancelled) return;
+        try {
+          const res = await fetch(
+            `/api/reception/razorpay/check-status?appointmentId=${encodeURIComponent(apt.id)}`,
+            { cache: "no-store" }
+          );
+          const data = await res.json();
+          if (data.success && data.isPaid && !cancelled) {
+            const paidAmt = data.payment?.amount || apt.pendingQr?.amount || apt.totalAmountDue || 0;
+            setFeedback({
+              type: "success",
+              message: `✓ Payment Received! ${apt.patientName || "Patient"} paid ₹${paidAmt} via Razorpay QR. Appointment Completed!`,
+            });
+            fetchAppointments(branchName, selectedDate);
+            fetchBranchTarget(branchName);
+            break;
+          }
+        } catch {}
+      }
+    };
+
+    const timer = setInterval(pollPendingQrs, 5000);
+    pollPendingQrs();
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [appointments, branchName, selectedDate]);
+
   // Start Consultation: Updates status to IN_CONSULTATION and immediately opens Patient File
   const handleStartConsultation = async (appt: any) => {
     try {
@@ -1155,27 +1194,27 @@ export default function ReceptionDashboardPage() {
             </div>
           </div>
 
-          {/* FEEDBACK BANNER */}
+          {/* FEEDBACK BANNER (Floating Toast for instant acknowledgement) */}
           {feedback && (
             <div
-              className={`p-3 rounded-xl border text-[11px] font-bold flex items-center justify-between transition-all ${
+              className={`fixed top-5 right-5 z-50 max-w-md p-3.5 rounded-2xl border shadow-xl text-xs font-bold flex items-center justify-between gap-3 transition-all ${
                 feedback.type === "success"
-                  ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                  : "bg-rose-50 border-rose-200 text-rose-800"
+                  ? "bg-emerald-600 border-emerald-500 text-white"
+                  : "bg-rose-600 border-rose-500 text-white"
               }`}
             >
               <div className="flex items-center gap-2">
                 {feedback.type === "success" ? (
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
                 ) : (
-                  <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                  <AlertCircle className="w-4 h-4 text-white shrink-0" />
                 )}
                 <span>{feedback.message}</span>
               </div>
               <button
                 type="button"
                 onClick={() => setFeedback(null)}
-                className="text-[11px] underline hover:opacity-75 cursor-pointer"
+                className="text-[11px] underline hover:opacity-80 cursor-pointer shrink-0"
               >
                 Dismiss
               </button>
@@ -2119,6 +2158,10 @@ export default function ReceptionDashboardPage() {
                 if (!data.success) {
                   throw new Error(data.error || "Payment failed");
                 }
+                setFeedback({
+                  type: "success",
+                  message: `✓ Payment Received! ${selectedPaymentAppt?.patientName || "Patient"} paid ₹${invoiceData?.totalPaid ?? invoiceData?.totalAmountDue ?? 0}. Appointment Completed!`,
+                });
                 fetchAppointments(branchName, selectedDate);
                 fetchBranchTarget(branchName);
                 if (typeof window !== "undefined") {

@@ -1602,7 +1602,10 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
       };
 
       if (onSubmitPayment) {
-        await onSubmitPayment(invoicePayload);
+        const submitRes = await onSubmitPayment(invoicePayload);
+        if (submitRes && submitRes.success === false) {
+          throw new Error((submitRes as any).error || "Payment recording failed");
+        }
       } else {
         // Direct fallback to API
         const res = await fetch("/api/reception/payment", {
@@ -3576,7 +3579,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                               </div>
                               <p className="text-[11px] text-slate-500 font-medium">
                                 {isTelecallerPrePaid
-                                  ? "Paid via Telecaller • Disabled (Enter Medicine Fee below)"
+                                  ? "Consultation fee is already collected, no need to enter"
                                   : paymentType === "consult_and_med"
                                     ? "Combined Doctor Consultation & Prescribed Remedies Fee (Locked to Target)"
                                     : "Doctor Requested Consultation Fee"}
@@ -4224,6 +4227,18 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
              ======================================================== */}
           {currentStep === "invoice_receipt" && (
             <div className="p-6 bg-white max-h-[85vh] overflow-y-auto">
+              <div className="mb-4 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center justify-between gap-2 print:hidden">
+                <div className="flex items-center gap-2 text-xs font-extrabold">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>
+                    Payment Received &amp; Acknowledged! ({completedInvoice?.patientName || appointment?.patientName || "Patient"} • ₹
+                    {Number(completedInvoice?.totalPaid ?? amountPaidNow ?? grandTotalDue ?? 0).toLocaleString()})
+                  </span>
+                </div>
+                <span className="text-[10.5px] font-bold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                  {completedInvoice?.status || "COMPLETED"}
+                </span>
+              </div>
 
               {/* RECEIPT PAPER CONTAINER */}
               <div
@@ -5054,6 +5069,22 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         phone={appointment?.phoneNumber || appointment?.phone || ""}
         amount={razorpayQRAmount || (isPayLater ? amountPaidNow : grandTotalDue)}
         skipDbWrite={true}
+        billingSnapshot={{
+          paymentType: isPackageMode ? "package" : paymentType,
+          consultationFee: includeConsultFee ? consultationFee : 0,
+          medicineFee: includeMedicineFee ? totalMedicineAmount : 0,
+          dietPlanFee: dietFee,
+          otherCharges,
+          discount,
+          discountReason,
+          totalAmountDue: grandTotalDue,
+          hasPackage: isPackageMode,
+          isRegularBilling: !isPackageMode,
+          skipPackagePayment: !isPackageMode,
+          packageInstallmentPaid: isPackageMode ? (isPayLater ? amountPaidNow : grandTotalDue) : undefined,
+          medicinesList: medicineItems,
+          medicineDuration,
+        }}
         onClose={() => setIsRazorpayQROpen(false)}
         onPaymentSuccess={async (updated) => {
           setIsRazorpayQROpen(false);
@@ -5105,24 +5136,32 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
               paidAt: new Date().toISOString(),
               invoiceId: `INV-${Date.now().toString().slice(-6)}`,
               isFeeCollected: true,
-              status: "COMPLETED",
+              preConsultationPayment: isPreConsultOnline,
+              status: isPreConsultOnline ? (appointment?.status || "SCHEDULED") : "COMPLETED",
             };
 
             if (onSubmitPayment) {
-              await onSubmitPayment(invoicePayload);
+              const submitRes = await onSubmitPayment(invoicePayload);
+              if (submitRes && submitRes.success === false) {
+                throw new Error((submitRes as any).error || "Failed to complete payment in database.");
+              }
+              setCompletedInvoice(submitRes?.appointment || updated || { ...appointment, ...invoicePayload });
             } else {
-              await fetch("/api/reception/payment", {
+              const res = await fetch("/api/reception/payment", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(invoicePayload),
               });
+              const data = await res.json();
+              if (!res.ok || !data.success) {
+                throw new Error(data.error || "Failed to complete payment in database.");
+              }
+              setCompletedInvoice(data.appointment || updated || { ...appointment, ...invoicePayload });
             }
-            setCompletedInvoice(updated || { ...appointment, ...invoicePayload });
             setCurrentStep("invoice_receipt");
           } catch (e: any) {
             console.error("Payment finalize error:", e);
-            setCompletedInvoice(updated || appointment);
-            setCurrentStep("invoice_receipt");
+            alert(e?.message || "Payment was detected in Razorpay, but saving the appointment completion failed. Please tap Confirm Payment again.");
           }
         }}
       />

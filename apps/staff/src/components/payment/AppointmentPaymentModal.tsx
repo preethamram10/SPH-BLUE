@@ -1899,6 +1899,19 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             amount: qrTargetAmount,
             patientName: appointment?.patientName || "Patient",
             phone: appointment?.phoneNumber || appointment?.phone || "",
+            billingSnapshot: {
+              paymentType: isPackageMode ? "package" : paymentType,
+              consultationFee: isPackageMode ? 0 : (includeConsult ? consultationFee : 0),
+              medicineFee: isPackageMode ? 0 : (includeMedicine ? medicineFee : 0),
+              dietPlanFee: isPackageMode ? 0 : (canChargeDiet && includeDiet ? dietFee : 0),
+              totalAmountDue,
+              hasPackage: isPackageMode,
+              isRegularBilling: !isPackageMode,
+              skipPackagePayment: !isPackageMode,
+              packageInstallmentPaid: isPackageMode ? effectivePaidToday : undefined,
+              medicinesList: getMedsToSend(),
+              medicineDuration,
+            },
           }),
         });
         if (isMounted && res?.success) {
@@ -2347,6 +2360,58 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
               <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 12 }}>WhatsApp Link</Text>
             </TouchableOpacity>
           </View>
+
+          <TouchableOpacity
+            onPress={async () => {
+              if (!appointment?.id || isGeneratingQr || isVerifyingUpi) return;
+              try {
+                setIsGeneratingQr(true);
+                const res = await apiFetch<any>("/reception/razorpay/create-qr", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    appointmentId: appointment.id,
+                    amount: qrAmount,
+                    patientName: appointment?.patientName || "Patient",
+                    phone: appointment?.phoneNumber || appointment?.phone || "",
+                    forceNew: true,
+                  }),
+                });
+                if (res?.success) {
+                  setRazorpayQrData({
+                    qrId: res.qrId,
+                    paymentLinkId: res.paymentLinkId,
+                    qrImageUrl: res.qrImageUrl,
+                    upiIntentUri: res.upiIntentUri,
+                    shortUrl: res.shortUrl,
+                    amount: res.amount,
+                  });
+                }
+              } catch {
+                Alert.alert("Error", "Could not generate a new QR code. Please try again.");
+              } finally {
+                setIsGeneratingQr(false);
+              }
+            }}
+            disabled={isGeneratingQr || isVerifyingUpi}
+            style={{
+              width: "100%",
+              backgroundColor: "#fff1f2",
+              borderWidth: 1,
+              borderColor: "#fecdd3",
+              borderRadius: 12,
+              paddingVertical: 9,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              opacity: isGeneratingQr || isVerifyingUpi ? 0.6 : 1,
+            }}
+          >
+            <Ionicons name="close-circle-outline" size={15} color="#be123c" />
+            <Text style={{ color: "#be123c", fontWeight: "800", fontSize: 12 }}>
+              Cancel Current QR & Generate New QR
+            </Text>
+          </TouchableOpacity>
         </View>
       )}
     </View>
@@ -3751,7 +3816,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                   </Text>
                                   <Text style={styles.feeCardSub}>
                                     {isTelecallerPrePaid
-                                      ? "Paid via Telecaller • Disabled (Enter Medicine Fee below)"
+                                      ? "Consultation fee is already collected, no need to enter"
                                       : paymentType === "consult_and_med"
                                         ? "Combined Doctor Consultation & Prescribed Remedies Fee"
                                         : "Doctor Requested Consultation Fee"}

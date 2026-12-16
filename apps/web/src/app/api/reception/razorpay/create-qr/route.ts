@@ -5,7 +5,7 @@ import { appointmentService } from "@spiritualhomeo/database";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { appointmentId, amount, patientName, phone, description } = body;
+    const { appointmentId, amount, patientName, phone, description, billingSnapshot, forceNew } = body;
 
     const parsedAmount = Math.max(1, Math.round(Number(amount) || 0));
     const amountInPaise = parsedAmount * 100;
@@ -13,6 +13,29 @@ export async function POST(req: NextRequest) {
     let appt: any = null;
     if (appointmentId) {
       appt = await appointmentService.getAppointmentById(appointmentId);
+      const existingQr = appt?.pendingQr;
+      if (
+        !forceNew &&
+        existingQr?.qrId &&
+        Number(existingQr.amount) === parsedAmount &&
+        existingQr.createdAt &&
+        Date.now() - new Date(existingQr.createdAt).getTime() < 25 * 60 * 1000
+      ) {
+        return NextResponse.json({
+          success: true,
+          reused: true,
+          qrId: existingQr.qrId,
+          paymentLinkId: existingQr.paymentLinkId || "",
+          isDynamicRazorpayQr: String(existingQr.qrId).startsWith("qr_"),
+          amount: parsedAmount,
+          amountInPaise,
+          qrImageUrl: existingQr.qrImageUrl,
+          upiIntentUri: existingQr.upiIntentUri || "",
+          shortUrl: existingQr.shortUrl || "",
+          merchantName: RAZORPAY_CONFIG.merchantName,
+          vpa: RAZORPAY_CONFIG.vpa,
+        });
+      }
     }
 
     const cleanName = (patientName || appt?.patientName || "Patient").trim();
@@ -105,11 +128,24 @@ export async function POST(req: NextRequest) {
     }
 
     const primaryQrId = qrResponseData?.qrId || paymentLinkId || `RZP-QR-${Date.now()}`;
-    const qrTargetData = shortUrl || upiIntentUri;
+    const qrTargetData = upiIntentUri || shortUrl;
     const fallbackQrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=8&data=${encodeURIComponent(
       qrTargetData
     )}`;
     const finalQrImageUrl = qrResponseData?.imageUrl || fallbackQrImageUrl;
+
+    if (appointmentId && appt) {
+      await appointmentService.savePendingQr(appointmentId, {
+        qrId: primaryQrId,
+        paymentLinkId,
+        qrImageUrl: finalQrImageUrl,
+        upiIntentUri,
+        shortUrl,
+        amount: parsedAmount,
+        createdAt: new Date().toISOString(),
+        billingSnapshot: billingSnapshot || undefined,
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,
@@ -119,7 +155,7 @@ export async function POST(req: NextRequest) {
       amount: parsedAmount,
       amountInPaise,
       qrImageUrl: finalQrImageUrl,
-      upiIntentUri: shortUrl || upiIntentUri,
+      upiIntentUri,
       shortUrl,
       merchantName: RAZORPAY_CONFIG.merchantName,
       vpa: RAZORPAY_CONFIG.vpa,
@@ -128,6 +164,23 @@ export async function POST(req: NextRequest) {
     console.error("Create QR error:", error);
     return NextResponse.json(
       { success: false, error: error.message || "Failed to generate Razorpay QR" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const appointmentId = searchParams.get("appointmentId") || "";
+    if (!appointmentId) {
+      return NextResponse.json({ success: false, error: "appointmentId is required" }, { status: 400 });
+    }
+    await appointmentService.savePendingQr(appointmentId, null);
+    return NextResponse.json({ success: true, message: "Pending QR cancelled" });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || "Failed to cancel pending QR" },
       { status: 500 }
     );
   }

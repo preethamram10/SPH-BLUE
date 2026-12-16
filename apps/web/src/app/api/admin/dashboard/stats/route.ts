@@ -338,6 +338,7 @@ export async function GET(req: Request) {
     // Map existing attendance punch records
     attendanceRecords.forEach((att) => {
       const emp = employees.find((e) => e.id === att.staffId || e.name === att.staffName);
+      if (emp?.category === "TELECALLER") return;
       let role = emp ? emp.category : "Staff";
       if (role === "STAFF") role = "Staff Member";
       if (role === "DOCTOR") role = "Doctor";
@@ -414,6 +415,7 @@ export async function GET(req: Request) {
 
     // Add any staff members who haven't punched in yet today
     employees.forEach((emp) => {
+      if (emp.category === "TELECALLER") return; // Telecallers do not use Punch In / Daily Attendance
       if (emp.category === "DOCTOR" && emp.doctorCategory === "HEAD") return; // Skip Head doctors from strict attendance
       const alreadyListed = attendanceItems.some(
         (item) => item.staffId === emp.id || item.staffName === emp.name

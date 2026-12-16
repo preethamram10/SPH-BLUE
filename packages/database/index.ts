@@ -2067,6 +2067,16 @@ export interface AppointmentRecord {
   appPaymentSentAt?: string;
   razorpayPaymentId?: string;
   razorpayPaymentLinkId?: string;
+  pendingQr?: {
+    qrId: string;
+    paymentLinkId?: string;
+    qrImageUrl: string;
+    upiIntentUri?: string;
+    shortUrl?: string;
+    amount: number;
+    createdAt: string;
+    billingSnapshot?: any;
+  };
   bookedVia?: "PATIENT_APP" | "RECEPTION" | string;
   rewardPointsSnapshot?: number;
   medicineFee?: number;
@@ -4006,6 +4016,20 @@ export const appointmentService = {
     return decorateAppointmentWithVisitInfo(appt, store);
   },
 
+  async savePendingQr(
+    id: string,
+    pendingQr: AppointmentRecord["pendingQr"] | null
+  ): Promise<AppointmentRecord | null> {
+    const store = getAppointmentsStore();
+    const appt = store.find((a) => a.id === id || a.token === id);
+    if (!appt) return null;
+    appt.pendingQr = pendingQr || undefined;
+    appt.updatedAt = new Date().toISOString();
+    global.__sphAppointmentsStore = store;
+    saveAppointmentsToDisk(store);
+    return appt;
+  },
+
   async updateAppointmentStatus(id: string, status: AppointmentRecord["status"]): Promise<AppointmentRecord | null> {
     const store = getAppointmentsStore();
     const appt = store.find((a) => a.id === id || a.token === id);
@@ -4189,6 +4213,7 @@ export const appointmentService = {
     }
     appt.isFeeCollected = true;
     appt.pendingAppPayment = false;
+    appt.pendingQr = undefined;
     appt.isSentToReception = false;
     appt.paidAt = new Date().toISOString();
     appt.updatedAt = new Date().toISOString();

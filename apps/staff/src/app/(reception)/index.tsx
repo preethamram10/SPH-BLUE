@@ -285,6 +285,44 @@ export default function ReceptionDashboard() {
     }
   }, [appointments]);
 
+  // Background check for any pending Razorpay QR payments even after closing Payment Modal
+  useEffect(() => {
+    if (!isScreenFocused || appState !== "active") return;
+    const pendingQrAppts = (appointments || []).filter(
+      (a: any) => a?.pendingQr?.qrId && !a.isFeeCollected && a.status !== "COMPLETED"
+    );
+    if (pendingQrAppts.length === 0) return;
+
+    let cancelled = false;
+    const pollPendingQrs = async () => {
+      for (const apt of pendingQrAppts.slice(0, 5)) {
+        if (cancelled) return;
+        try {
+          const res = await apiFetch<any>(
+            `/reception/razorpay/check-status?appointmentId=${encodeURIComponent(apt.id)}`
+          );
+          if (res?.success && res?.isPaid && !cancelled) {
+            const paidAmt = res.payment?.amount || (apt as any).pendingQr?.amount || apt.totalAmountDue || 0;
+            Alert.alert(
+              "Payment Received! ✓",
+              `${apt.patientName || "Patient"} paid ₹${paidAmt} via Razorpay QR. Appointment Completed!`
+            );
+            refetchAppointments();
+            refetchSummary();
+            break;
+          }
+        } catch {}
+      }
+    };
+
+    pollPendingQrs();
+    const timer = setInterval(pollPendingQrs, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [appointments, isScreenFocused, appState, refetchAppointments, refetchSummary]);
+
   // 3. Lightweight Change-Check (every 25 seconds: ONLY for Today, focused, and active)
   useEffect(() => {
     const shouldCheck =

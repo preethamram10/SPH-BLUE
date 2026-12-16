@@ -114,18 +114,6 @@ export default function TelecallerSidebar({
       href: "/telecaller/daily-activities",
       icon: Activity,
     },
-    {
-      id: "attendance",
-      name: "Punch In / Punch Out",
-      href: "/telecaller/attendance",
-      icon: Fingerprint,
-    },
-    {
-      id: "working_hours",
-      name: "My Working Hours",
-      href: "/telecaller/working-hours",
-      icon: Clock,
-    },
   ];
 
   return (

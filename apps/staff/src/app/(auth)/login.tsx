@@ -55,7 +55,7 @@ export default function StaffLoginScreen() {
   const insets = useSafeAreaInsets();
 
   // Active Tab
-  const [activeTab, setActiveTab] = useState<TabType>("doctor_reception");
+  const [activeTab, setActiveTab] = useState<TabType>("admin_hr");
 
   // Form Fields
   const [mobileNumber, setMobileNumber] = useState("");
@@ -715,7 +715,7 @@ export default function StaffLoginScreen() {
                 />
                 <TextInput
                   style={[styles.textInput, { flex: 1 }]}
-                  placeholder="Password ('admin@123' or 'hr@123')"
+                  placeholder="Enter password"
                   placeholderTextColor={COLORS.textLight}
                   value={password}
                   onChangeText={setPassword}

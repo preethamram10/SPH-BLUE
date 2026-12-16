@@ -21,6 +21,7 @@ interface RazorpayQRModalProps {
   phone: string;
   amount: number;
   skipDbWrite?: boolean;
+  billingSnapshot?: any;
   onClose: () => void;
   onPaymentSuccess: (appointment: any) => void;
 }
@@ -32,6 +33,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
   phone,
   amount,
   skipDbWrite = false,
+  billingSnapshot,
   onClose,
   onPaymentSuccess,
 }) => {
@@ -65,54 +67,46 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
     onCloseRef.current = onClose;
   }, [onPaymentSuccess, onClose]);
 
-  // 1. Generate QR Code when modal opens
-  useEffect(() => {
-    if (!isOpen || amount <= 0) return;
-
-    let isMounted = true;
+  const generateQrCode = async (forceNew: boolean = false) => {
+    if (!amount || amount <= 0) return;
     setLoading(true);
     setError(null);
     setIsPaid(false);
     setPaidInfo(null);
     setPaidAppt(null);
     setSecondsRemaining(900);
-
-    const initQR = async () => {
-      try {
-        const res = await fetch("/api/reception/razorpay/create-qr", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            appointmentId,
-            amount,
-            patientName,
-            phone,
-          }),
-        });
-
-        const data = await res.json();
-        if (!isMounted) return;
-
-        if (data.success) {
-          setQrData(data);
-        } else {
-          setError(data.error || "Failed to generate dynamic Razorpay QR.");
-        }
-      } catch (err: any) {
-        if (isMounted) {
-          setError(err.message || "Failed to connect to Razorpay server.");
-        }
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-        }
+    try {
+      const res = await fetch("/api/reception/razorpay/create-qr", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointmentId,
+          amount,
+          patientName,
+          phone,
+          billingSnapshot,
+          forceNew,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setQrData(data);
+      } else {
+        setError(data.error || "Failed to generate dynamic Razorpay QR.");
       }
-    };
+    } catch (err: any) {
+      setError(err.message || "Failed to connect to Razorpay server.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    initQR();
+  // 1. Generate QR Code when modal opens
+  useEffect(() => {
+    if (!isOpen || amount <= 0) return;
+    generateQrCode(false);
 
     return () => {
-      isMounted = false;
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     };
   }, [isOpen, appointmentId, amount, patientName, phone]);
@@ -153,7 +147,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
           setTimeout(() => {
             onPaymentSuccessRef.current(successPayload);
             onCloseRef.current();
-          }, 2000);
+          }, 800);
         }
       } catch (err) {
         // Silent poll error
@@ -214,7 +208,7 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
         setTimeout(() => {
           onPaymentSuccessRef.current(successPayload);
           onCloseRef.current();
-        }, 2000);
+        }, 800);
       } else {
         alert(
           "Payment not detected yet in Razorpay. Please wait a few seconds after the patient completes payment and tap 'Verify Status' again."
@@ -428,6 +422,16 @@ export const RazorpayQRModal: React.FC<RazorpayQRModalProps> = ({
                   <span>WhatsApp Link</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => generateQrCode(true)}
+                disabled={loading || isVerifying}
+                className="w-full py-2 px-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-extrabold text-xs transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancel Current QR &amp; Generate New QR</span>
+              </button>
             </div>
           )}
 

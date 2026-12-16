@@ -27,6 +27,12 @@ export async function POST(req: NextRequest) {
     if (!existing) {
       return NextResponse.json({ error: "Appointment not found" }, { status: 404 });
     }
+    if (existing.telecallerConsultationPaid || existing.isFeeCollected || existing.status === "COMPLETED") {
+      return NextResponse.json(
+        { error: "Appointment is already paid/completed. Cannot send a new payment link." },
+        { status: 400 }
+      );
+    }
 
     const cleanPhone = String(phone || existing.phone || "").replace(/\D/g, "").slice(-10);
     const displayPatient = String(patientName || existing.patientName || "Patient").trim();
@@ -111,13 +117,22 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Appointment not found" }, { status: 404 });
     }
 
-    if (existing.telecallerConsultationPaid) {
+    if (existing.telecallerConsultationPaid || existing.isFeeCollected || existing.status === "COMPLETED") {
       return NextResponse.json({
         success: true,
         isPaid: true,
-        amount: existing.telecallerConsultationFee || existing.consultationFee || 0,
-        paymentId: existing.telecallerPaymentId || "",
-        paidAt: existing.telecallerPaidAt || "",
+        completedByReception: !existing.telecallerConsultationPaid,
+        amount:
+          existing.telecallerConsultationFee ||
+          existing.totalPaid ||
+          existing.consultationFee ||
+          0,
+        paymentId:
+          existing.telecallerPaymentId ||
+          (existing as any).razorpayPaymentId ||
+          existing.invoiceId ||
+          "",
+        paidAt: existing.telecallerPaidAt || existing.paidAt || "",
         appointment: existing,
       });
     }

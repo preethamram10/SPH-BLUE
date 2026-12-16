@@ -353,30 +353,41 @@ export const AppointmentCard = memo(function AppointmentCard({
               <Ionicons name="arrow-down" size={13} color={isLast ? "#93c5fd" : "#ffffff"} />
             </TouchableOpacity>
           </View>
-        ) : onSendPaymentLink ? (
-          <TouchableOpacity
-            onPress={() => onSendPaymentLink(appt)}
-            activeOpacity={0.8}
-            style={{
-              paddingHorizontal: 10,
-              paddingVertical: 5,
-              borderRadius: 7,
-              backgroundColor: appt.telecallerConsultationPaid
-                ? "#16a34a"
-                : appt.telecallerPaymentLinkUrl
-                  ? "#d97706"
-                  : "#0284c7",
-            }}
-          >
-            <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#ffffff" }}>
-              {appt.telecallerConsultationPaid
-                ? `✓ Paid ₹${appt.telecallerConsultationFee || appt.consultationFee || 0}`
-                : appt.telecallerPaymentLinkUrl
-                  ? `⏳ Pending ₹${appt.telecallerConsultationFee || 0} • Check`
-                  : "Send Payment Link"}
-            </Text>
-          </TouchableOpacity>
-        ) : (
+        ) : onSendPaymentLink ? (() => {
+          const isCompletedAtReception =
+            !appt.telecallerConsultationPaid &&
+            (Boolean(appt.isFeeCollected) || appt.status === "COMPLETED");
+          return (
+            <TouchableOpacity
+              onPress={() => !isCompletedAtReception && onSendPaymentLink(appt)}
+              disabled={isCompletedAtReception}
+              activeOpacity={0.8}
+              style={{
+                paddingHorizontal: 10,
+                paddingVertical: 5,
+                borderRadius: 7,
+                backgroundColor: appt.telecallerConsultationPaid
+                  ? "#16a34a"
+                  : isCompletedAtReception
+                    ? "#94a3b8"
+                    : appt.telecallerPaymentLinkUrl
+                      ? "#d97706"
+                      : "#0284c7",
+                opacity: isCompletedAtReception ? 0.75 : 1,
+              }}
+            >
+              <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#ffffff" }}>
+                {appt.telecallerConsultationPaid
+                  ? `✓ Paid ₹${appt.telecallerConsultationFee || appt.consultationFee || 0}`
+                  : isCompletedAtReception
+                    ? `✓ Completed (Paid ₹${appt.totalPaid || appt.consultationFee || 0})`
+                    : appt.telecallerPaymentLinkUrl
+                      ? `⏳ Pending ₹${appt.telecallerConsultationFee || 0} • Check`
+                      : "Send Payment Link"}
+              </Text>
+            </TouchableOpacity>
+          );
+        })() : (
           <View />
         )}
 

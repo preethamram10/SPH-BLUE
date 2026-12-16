@@ -504,20 +504,10 @@ export default function ReceptionAppointmentsPage() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Filter for AVAILABLE ONLY doctors (Exclude doctors with FULL_DAY no-show on this date)
+  // Keep all branch doctors selectable (even if FULL_DAY no-show) so receptionist can view next availability
   const availableOnlyDoctors = useMemo(() => {
-    if (consultationMode === "Online") {
-      return availableDoctors;
-    }
-    return availableDoctors.filter((doc) => {
-      const isFullDayOff = activeNoShows.some(
-        (ns) =>
-          (ns.doctorId === doc.id || ns.doctorId === doc.doctorId || ns.doctorName === doc.name) &&
-          ns.type === "FULL_DAY"
-      );
-      return !isFullDayOff;
-    });
-  }, [availableDoctors, activeNoShows, consultationMode]);
+    return availableDoctors;
+  }, [availableDoctors]);
 
   // Keep selected doctor in sync with available-only doctors list (refresh slots if date changed)
   useEffect(() => {
@@ -1777,14 +1767,15 @@ export default function ReceptionAppointmentsPage() {
                       </div>
                       {relevantNoShows.map((ns: any, idx: number) => (
                         <p key={ns.id || idx} className="text-xs text-amber-900 leading-relaxed">
-                          <span className="font-bold">{ns.doctorName}</span> is marked{" "}
+                          <span className="font-bold">{ns.doctorName}</span> is not available in {branchName} (
                           <span className="font-bold">
                             {ns.type === "FULL_DAY"
                               ? "Full Day No-Show"
                               : ns.type === "HALF_DAY"
-                              ? `Half Day No-Show (${ns.halfDayType === "FIRST_HALF" ? "Morning" : "Evening"})`
-                              : `No-Show (${ns.startTime || ""} - ${ns.endTime || ""})`}
+                              ? `Half Day No-Show - ${ns.halfDayType === "FIRST_HALF" ? "Morning" : "Evening"}`
+                              : `No-Show ${ns.startTime || ""} - ${ns.endTime || ""}`}
                           </span>
+                          )
                           {ns.nextAvailability?.label ? (
                             <>
                               {" "}• Next availability in {branchName}:{" "}

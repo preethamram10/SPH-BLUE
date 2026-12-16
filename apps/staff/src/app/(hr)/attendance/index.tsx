@@ -558,7 +558,7 @@ export default function HRAttendanceScreen() {
                       </View>
                       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          {item.shift1PunchInPhoto && (
+                          {Boolean(item.shift1PunchInPhoto) && (
                             <TouchableOpacity
                               onPress={() =>
                                 setPreviewPhoto({
@@ -577,7 +577,7 @@ export default function HRAttendanceScreen() {
                             <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0f172a" }}>
                               {item.shift1PunchInTime || item.punchInTime || "—"}
                             </Text>
-                            {(item.shift1PunchInLocation || item.punchInLocation) && (
+                            {Boolean(item.shift1PunchInLocation || item.punchInLocation) && (
                               <TouchableOpacity
                                 onPress={() => openMap(item.shift1PunchInLocation || item.punchInLocation, item.shift1PunchInCoords || item.punchInCoords)}
                                 style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: 1 }}
@@ -596,7 +596,7 @@ export default function HRAttendanceScreen() {
                             <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0f172a" }}>
                               {item.shift1PunchOutTime || "—"}
                             </Text>
-                            {item.shift1PunchOutLocation && (
+                            {Boolean(item.shift1PunchOutLocation) && (
                               <TouchableOpacity
                                 onPress={() => openMap(item.shift1PunchOutLocation, item.shift1PunchOutCoords)}
                                 style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: 1 }}
@@ -608,7 +608,7 @@ export default function HRAttendanceScreen() {
                               </TouchableOpacity>
                             )}
                           </View>
-                          {item.shift1PunchOutPhoto && (
+                          {Boolean(item.shift1PunchOutPhoto) && (
                             <TouchableOpacity
                               onPress={() =>
                                 setPreviewPhoto({
@@ -645,7 +645,7 @@ export default function HRAttendanceScreen() {
                       </View>
                       <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                          {item.shift2PunchInPhoto && (
+                          {Boolean(item.shift2PunchInPhoto) && (
                             <TouchableOpacity
                               onPress={() =>
                                 setPreviewPhoto({
@@ -664,7 +664,7 @@ export default function HRAttendanceScreen() {
                             <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0f172a" }}>
                               {item.shift2PunchInTime || "—"}
                             </Text>
-                            {item.shift2PunchInLocation && (
+                            {Boolean(item.shift2PunchInLocation) && (
                               <TouchableOpacity
                                 onPress={() => openMap(item.shift2PunchInLocation, item.shift2PunchInCoords)}
                                 style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: 1 }}
@@ -683,7 +683,7 @@ export default function HRAttendanceScreen() {
                             <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0f172a" }}>
                               {item.shift2PunchOutTime || "—"}
                             </Text>
-                            {item.shift2PunchOutLocation && (
+                            {Boolean(item.shift2PunchOutLocation) && (
                               <TouchableOpacity
                                 onPress={() => openMap(item.shift2PunchOutLocation, item.shift2PunchOutCoords)}
                                 style={{ flexDirection: "row", alignItems: "center", gap: 2, marginTop: 1 }}
@@ -695,7 +695,7 @@ export default function HRAttendanceScreen() {
                               </TouchableOpacity>
                             )}
                           </View>
-                          {item.shift2PunchOutPhoto && (
+                          {Boolean(item.shift2PunchOutPhoto) && (
                             <TouchableOpacity
                               onPress={() =>
                                 setPreviewPhoto({
@@ -754,9 +754,9 @@ export default function HRAttendanceScreen() {
                 )}
 
                 {/* Location / Photo footnote if available */}
-                {(item.punchInLocation || item.punchInPhoto) && (
+                {Boolean(item.punchInLocation || item.punchInPhoto) && (
                   <View style={styles.footnoteRow}>
-                    {item.punchInLocation && (
+                    {Boolean(item.punchInLocation) && (
                       <TouchableOpacity
                         onPress={() => openMap(item.punchInLocation, item.punchInCoords)}
                         style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1 }}
@@ -767,7 +767,7 @@ export default function HRAttendanceScreen() {
                         </Text>
                       </TouchableOpacity>
                     )}
-                    {item.punchInPhoto && (
+                    {Boolean(item.punchInPhoto) && (
                       <TouchableOpacity
                         style={styles.photoPill}
                         onPress={() =>
@@ -801,7 +801,7 @@ export default function HRAttendanceScreen() {
             <View style={styles.photoModalHeader}>
               <View style={{ flex: 1, paddingRight: 8 }}>
                 <Text style={styles.photoModalTitle}>{previewPhoto?.title} - Punch Photo</Text>
-                {previewPhoto?.location && (
+                {previewPhoto && previewPhoto.location ? (
                   <TouchableOpacity
                     onPress={() => openMap(previewPhoto.location, previewPhoto.coords)}
                     style={{ flexDirection: "row", alignItems: "center", gap: 3, marginTop: 3 }}
@@ -811,15 +811,15 @@ export default function HRAttendanceScreen() {
                       {previewPhoto.location} ↗ (View on Map)
                     </Text>
                   </TouchableOpacity>
-                )}
+                ) : null}
               </View>
               <TouchableOpacity onPress={() => setPreviewPhoto(null)} style={{ padding: 4 }}>
                 <Ionicons name="close" size={20} color="#0f172a" />
               </TouchableOpacity>
             </View>
-            {previewPhoto?.url && (
+            {previewPhoto && previewPhoto.url ? (
               <Image source={{ uri: previewPhoto.url }} style={styles.previewImage} resizeMode="cover" />
-            )}
+            ) : null}
           </View>
         </View>
       </Modal>

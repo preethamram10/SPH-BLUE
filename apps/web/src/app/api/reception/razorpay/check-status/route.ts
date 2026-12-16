@@ -21,13 +21,13 @@ async function fetchRazorpayWithTimeout(url: string, timeoutMs = 8000): Promise<
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const qrId = searchParams.get("qrId") || "";
-    const paymentLinkId = searchParams.get("paymentLinkId") || "";
+    let qrId = searchParams.get("qrId") || "";
+    let paymentLinkId = searchParams.get("paymentLinkId") || "";
     const orderId = searchParams.get("orderId") || "";
     const methodParam = searchParams.get("method") || "";
     const appointmentId = searchParams.get("appointmentId") || "";
-    const amount = parseFloat(searchParams.get("amount") || "0");
-    const targetPaise = Math.round(amount * 100);
+    let amount = parseFloat(searchParams.get("amount") || "0");
+    let targetPaise = Math.round(amount * 100);
     const forceVerify = searchParams.get("forceVerify") === "true";
     const skipDbWrite = searchParams.get("skipDbWrite") === "true";
     const preConsultationPayment = searchParams.get("preConsultationPayment") === "true";
@@ -37,10 +37,18 @@ export async function GET(req: NextRequest) {
 
     // 0A. Fast-path: If appointment is already marked paid with a Razorpay ID in DB, return immediately
     let existingAppt: any = null;
-    if (appointmentId && !skipDbWrite) {
+    if (appointmentId) {
       try {
         existingAppt = await appointmentService.getAppointmentById(appointmentId);
-        if (existingAppt?.isFeeCollected && (existingAppt as any)?.razorpayPaymentId) {
+        if (existingAppt?.pendingQr) {
+          if (!qrId && existingAppt.pendingQr.qrId) qrId = existingAppt.pendingQr.qrId;
+          if (!paymentLinkId && existingAppt.pendingQr.paymentLinkId) paymentLinkId = existingAppt.pendingQr.paymentLinkId;
+          if ((!amount || amount <= 0) && existingAppt.pendingQr.amount) {
+            amount = Number(existingAppt.pendingQr.amount) || 0;
+            targetPaise = Math.round(amount * 100);
+          }
+        }
+        if (!skipDbWrite && existingAppt?.isFeeCollected && (existingAppt as any)?.razorpayPaymentId) {
           return NextResponse.json({
             success: true,
             isPaid: true,
@@ -143,12 +151,13 @@ export async function GET(req: NextRequest) {
     }
 
     // 3. Check Live Razorpay Captured Payments under /v1/payments
-    // Only match payments explicitly tagged with this appointmentId when a dedicated qr_/plink_/order_ exists,
-    // so we never falsely auto-accept another patient's payment of the same amount.
-    const hasSpecificRazorpayResource =
-      (qrId && qrId.startsWith("qr_")) ||
-      (paymentLinkId && paymentLinkId.startsWith("plink_")) ||
-      (orderId && orderId.startsWith("order_"));
+    // When a true dynamic qr_... exists, only match payments tagged with this appointmentId.
+    // When using the Soundbox/VPA fallback QR (no qr_... ID), allow matching unlinked QRv2/UPI payments
+    // created after this QR was generated (and not already used by another appointment).
+    const hasTrueDynamicQr = Boolean(qrId && qrId.startsWith("qr_"));
+    const qrCreatedSec = existingAppt?.pendingQr?.createdAt
+      ? Math.floor(new Date(existingAppt.pendingQr.createdAt).getTime() / 1000)
+      : 0;
 
     if (!isPaid && targetPaise > 0) {
       try {
@@ -173,8 +182,9 @@ export async function GET(req: NextRequest) {
 
           const createdSec = p.created_at || 0;
           if (createdSec < nowSec - 900) return false;
+          if (qrCreatedSec > 0 && createdSec < qrCreatedSec - 30) return false;
 
-          if (hasSpecificRazorpayResource) {
+          if (hasTrueDynamicQr) {
             if (!appointmentId || p.notes?.appointment_id !== appointmentId) {
               return false;
             }
@@ -227,9 +237,11 @@ export async function GET(req: NextRequest) {
             (paymentRecord?.method || "").toUpperCase() === "CARD" ||
             methodParam.toLowerCase() === "card";
           const paidAmount = paymentRecord?.amount || amount || appt.totalAmountDue || 500;
+          const snap = (appt as any)?.pendingQr?.billingSnapshot || {};
           updatedAppointment = await appointmentService.recordAppointmentPayment(appointmentId, {
+            ...snap,
             totalPaid: paidAmount,
-            totalAmountDue: paidAmount,
+            totalAmountDue: snap.totalAmountDue || paidAmount,
             paymentMethod: isCardPayment ? "CARD" : "ONLINE_UPI",
             paymentMode: isCardPayment ? "Card" : "UPI / QR Code",
             preConsultationPayment: preConsultationPayment && String(appt.consultationMode || "").toLowerCase().includes("online"),

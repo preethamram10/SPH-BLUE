@@ -168,6 +168,11 @@ interface FollowUpRecordItem {
     const withFollowUp = (all as any[]).filter((a: any) => {
       if (a.isDeleted || a.status === "CANCELLED") return false;
       if (a.isFollowUpBooked) return false;
+      if ((a as any).inheritedFollowUp) return false;
+      const intervalLower = String(a.followUpInterval || "").trim().toLowerCase();
+      if (intervalLower === "no follow-up" || intervalLower === "none" || intervalLower === "no_followup") {
+        return false;
+      }
       if (!a.followUpDate && !a.followUpInterval) return false;
 
       // If this appointment itself is prospective (not completed yet), it belongs to appointments, not follow-up queue

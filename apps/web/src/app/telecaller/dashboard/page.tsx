@@ -413,6 +413,37 @@ function TelecallerDashboardContent() {
       const data = await res.json();
       if (data.success && Array.isArray(data.appointments)) {
         setMyBookedAppointments(data.appointments);
+        // Auto-sync any pending Razorpay telecaller links in background
+        const pendingLinks = data.appointments.filter(
+          (a: any) =>
+            a.telecallerPaymentLinkId &&
+            !a.telecallerConsultationPaid &&
+            !a.isFeeCollected &&
+            a.status !== "COMPLETED"
+        );
+        if (pendingLinks.length > 0) {
+          Promise.all(
+            pendingLinks.slice(0, 10).map(async (a: any) => {
+              try {
+                const chkRes = await fetch(
+                  `/api/telecaller/payment-link?appointmentId=${encodeURIComponent(a.id)}&paymentLinkId=${encodeURIComponent(a.telecallerPaymentLinkId)}`,
+                  { cache: "no-store" }
+                );
+                const chkData = await chkRes.json();
+                return chkData.success && chkData.isPaid && chkData.appointment ? chkData.appointment : null;
+              } catch {
+                return null;
+              }
+            })
+          ).then((updatedList) => {
+            const updates = updatedList.filter(Boolean);
+            if (updates.length > 0) {
+              setMyBookedAppointments((prev) =>
+                prev.map((item) => updates.find((u: any) => u.id === item.id) || item)
+              );
+            }
+          });
+        }
       } else {
         setMyBookedAppointments([]);
       }
@@ -1868,6 +1899,16 @@ function TelecallerDashboardContent() {
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Paid ₹{apt.telecallerConsultationFee || apt.consultationFee || 0}</span>
+                                </button>
+                              ) : apt.isFeeCollected || apt.status === "COMPLETED" ? (
+                                <button
+                                  type="button"
+                                  disabled
+                                  title="Appointment completed by Reception — Payment Link disabled"
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200 text-[10.5px] font-extrabold inline-flex items-center gap-1 cursor-not-allowed opacity-80"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                                  <span>Completed (Paid ₹{apt.totalPaid || apt.consultationFee || 0})</span>
                                 </button>
                               ) : (
                                 <button
@@ -4242,15 +4283,21 @@ function TelecallerDashboardContent() {
             </div>
 
             <div className="p-5 space-y-4">
-              {paymentLinkAppt.telecallerConsultationPaid ? (
+              {paymentLinkAppt.telecallerConsultationPaid ||
+              paymentLinkAppt.isFeeCollected ||
+              paymentLinkAppt.status === "COMPLETED" ? (
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
                   <CheckCircle2 className="w-7 h-7 text-emerald-600 shrink-0" />
                   <div>
                     <div className="text-sm font-black text-emerald-900">
-                      Payment Received (₹{paymentLinkAppt.telecallerConsultationFee || paymentLinkAppt.consultationFee || 0})
+                      {paymentLinkAppt.telecallerConsultationPaid
+                        ? `Payment Received (₹${paymentLinkAppt.telecallerConsultationFee || paymentLinkAppt.consultationFee || 0})`
+                        : `Completed at Reception (Paid ₹${paymentLinkAppt.totalPaid || paymentLinkAppt.consultationFee || 0})`}
                     </div>
                     <div className="text-[11px] text-emerald-700 font-semibold mt-0.5">
-                      Consultation fee is already recorded as Paid. Reception &amp; Doctor will see this automatically.
+                      {paymentLinkAppt.telecallerConsultationPaid
+                        ? "Consultation fee is already recorded as Paid. Reception & Doctor will see this automatically."
+                        : "This appointment is already completed/paid at Reception. Payment Link is disabled."}
                     </div>
                   </div>
                 </div>

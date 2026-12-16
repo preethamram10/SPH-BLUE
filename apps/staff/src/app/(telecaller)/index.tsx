@@ -3729,7 +3729,9 @@ export default function TelecallerPortalScreen() {
               </TouchableOpacity>
             </View>
 
-            {paymentLinkAppt?.telecallerConsultationPaid ? (
+            {paymentLinkAppt?.telecallerConsultationPaid ||
+            paymentLinkAppt?.isFeeCollected ||
+            paymentLinkAppt?.status === "COMPLETED" ? (
               <View
                 style={{
                   marginTop: 14,
@@ -3746,10 +3748,14 @@ export default function TelecallerPortalScreen() {
                 <Ionicons name="checkmark-circle" size={26} color="#16a34a" />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 13.5, fontWeight: "900", color: "#14532d" }}>
-                    Payment Received (₹{paymentLinkAppt.telecallerConsultationFee || paymentLinkAppt.consultationFee || 0})
+                    {paymentLinkAppt.telecallerConsultationPaid
+                      ? `Payment Received (₹${paymentLinkAppt.telecallerConsultationFee || paymentLinkAppt.consultationFee || 0})`
+                      : `Completed at Reception (Paid ₹${paymentLinkAppt.totalPaid || paymentLinkAppt.consultationFee || 0})`}
                   </Text>
                   <Text style={{ fontSize: 11, color: "#15803d", fontWeight: "600", marginTop: 2 }}>
-                    Consultation fee is recorded as Paid. Reception &amp; Doctor will see this automatically.
+                    {paymentLinkAppt.telecallerConsultationPaid
+                      ? "Consultation fee is recorded as Paid. Reception & Doctor will see this automatically."
+                      : "This appointment is already completed/paid at Reception. Payment Link is disabled."}
                   </Text>
                 </View>
               </View>

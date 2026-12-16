@@ -447,20 +447,10 @@ export default function ReceptionBookAppointmentScreen() {
     }
   }, [activeBranch, selectedDoctor, appointmentDate]);
 
-  // Filter for available-only doctors (exclude full-day no-shows / leaves)
+  // Keep all branch doctors selectable (even if FULL_DAY no-show) so receptionist can view next availability
   const availableOnlyDoctors = useMemo(() => {
-    if (consultationMode === "Online") {
-      return availableDoctors;
-    }
-    return availableDoctors.filter((doc) => {
-      const isFullDayOff = activeNoShows.some(
-        (ns) =>
-          (ns.doctorId === doc.id || ns.doctorId === doc.doctorId || ns.doctorName === doc.name) &&
-          ns.type === "FULL_DAY"
-      );
-      return !isFullDayOff;
-    });
-  }, [availableDoctors, activeNoShows, consultationMode]);
+    return availableDoctors;
+  }, [availableDoctors]);
 
   // Keep selected doctor in sync with available-only doctors list (refresh slots if date changed)
   useEffect(() => {
@@ -1872,14 +1862,15 @@ export default function ReceptionBookAppointmentScreen() {
                       </View>
                       {relevantNoShows.map((ns: any, idx: number) => (
                         <Text key={ns.id || idx} style={{ fontSize: 11.5, color: "#78350f", lineHeight: 16 }}>
-                          <Text style={{ fontWeight: "800" }}>{ns.doctorName}</Text> is marked{" "}
+                          <Text style={{ fontWeight: "800" }}>{ns.doctorName}</Text> is not available in {activeBranch?.name || "this branch"} (
                           <Text style={{ fontWeight: "700" }}>
                             {ns.type === "FULL_DAY"
                               ? "Full Day No-Show"
                               : ns.type === "HALF_DAY"
-                              ? `Half Day No-Show (${ns.halfDayType === "FIRST_HALF" ? "Morning" : "Evening"})`
-                              : `No-Show (${ns.startTime || ""} - ${ns.endTime || ""})`}
+                              ? `Half Day No-Show - ${ns.halfDayType === "FIRST_HALF" ? "Morning" : "Evening"}`
+                              : `No-Show ${ns.startTime || ""} - ${ns.endTime || ""}`}
                           </Text>
+                          )
                           {ns.nextAvailability?.label
                             ? ` • Next availability in ${activeBranch?.name || "this branch"}: ${ns.nextAvailability.label}`
                             : ` • No upcoming scheduled slots found in ${activeBranch?.name || "this branch"} within 21 days.`}

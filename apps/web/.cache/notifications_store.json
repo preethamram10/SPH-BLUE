@@ -1,5 +1,187 @@
 [
   {
+    "id": "NTF-1797427133997-3znzs",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1797427042670_dywj"
+    },
+    "createdAt": "2026-12-16T13:18:53.997Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797427133991-qo0rc",
+    "title": "Fee Collected ✓",
+    "body": "Ram paid ₹1 via ONLINE_UPI (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1797427042670_dywj"
+    },
+    "createdAt": "2026-12-16T13:18:53.991Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797427042686-1r2vc",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 16-12-2026 at 07:00 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1797427042670_dywj"
+    },
+    "createdAt": "2026-12-16T13:17:22.686Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797427042684-61r9a",
+    "title": "New Appointment Booked",
+    "body": "Ram • 16-12-2026 07:00 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1797427042670_dywj",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-16T13:17:22.684Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797427000042-z7pzv",
+    "title": "Appointment & Payment Completed ✓",
+    "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8632596325"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_COMPLETED",
+      "appointmentId": "apt_1797426006453_wkb4"
+    },
+    "createdAt": "2026-12-16T13:16:40.042Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797427000038-ywv9t",
+    "title": "Fee Collected ✓",
+    "body": "Pavani paid ₹1 via ONLINE_UPI (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1797426006453_wkb4"
+    },
+    "createdAt": "2026-12-16T13:16:40.038Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797426999006-ypyfq",
+    "title": "Fee Collected ✓",
+    "body": "Pavani paid ₹1 via UPI / QR Code (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1797426006453_wkb4"
+    },
+    "createdAt": "2026-12-16T13:16:39.006Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797426006467-0jt01",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 16-12-2026 at 06:30 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8632596325"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1797426006453_wkb4"
+    },
+    "createdAt": "2026-12-16T13:00:06.467Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797426006465-snwnp",
+    "title": "New Appointment Booked",
+    "body": "Pavani • 16-12-2026 06:30 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1797426006453_wkb4",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-16T13:00:06.465Z",
+    "readBy": []
+  },
+  {
     "id": "NTF-1796996237725-ezks8",
     "title": "Appointment & Payment Completed ✓",
     "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",

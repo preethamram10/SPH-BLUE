@@ -56,8 +56,16 @@ export async function GET(req: Request) {
     const results: any[] = [];
     const processedKeys = new Set<string>();
 
+    const telecallerIds = new Set(
+      employees.filter((e) => e.category === "TELECALLER").map((e) => e.id)
+    );
+    const telecallerNames = new Set(
+      employees.filter((e) => e.category === "TELECALLER").map((e) => (e.name || "").toLowerCase().trim())
+    );
+
     // Process all active employees to ensure Report Time and attendance are available
     employees.forEach((emp) => {
+      if (emp.category === "TELECALLER") return; // Telecallers do not use Punch In / Daily Attendance
       if (emp.category === "DOCTOR" && (emp as any).doctorCategory === "HEAD") return; // Skip Head doctors
       const empBranch = cleanBranch(emp.branchName || emp.branch || "");
       if (branchFilter && empBranch && !empBranch.includes(branchFilter) && !branchFilter.includes(empBranch)) {
@@ -154,6 +162,12 @@ export async function GET(req: Request) {
 
     // Also include any attendance record that may not belong to an existing employee profile
     attendanceRecords.forEach((att) => {
+      if (
+        (att.staffId && telecallerIds.has(att.staffId)) ||
+        (att.staffName && telecallerNames.has(att.staffName.toLowerCase().trim()))
+      ) {
+        return;
+      }
       const matchId = att.staffId && processedKeys.has(att.staffId);
       const matchName = att.staffName && processedKeys.has(att.staffName.toLowerCase().trim());
       if (!matchId && !matchName) {
@@ -175,7 +189,7 @@ export async function GET(req: Request) {
 
     // Active staff directory for client employee selector
     const employeesList = employees
-      .filter((e) => !(e.category === "DOCTOR" && (e as any).doctorCategory === "HEAD"))
+      .filter((e) => e.category !== "TELECALLER" && !(e.category === "DOCTOR" && (e as any).doctorCategory === "HEAD"))
       .map((e) => ({
         id: e.id,
         name: e.name,

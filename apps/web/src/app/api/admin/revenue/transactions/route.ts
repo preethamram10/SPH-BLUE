@@ -442,18 +442,11 @@ export async function GET(req: Request) {
         displayMethod = a.paymentMethod;
       }
 
-      const isTelecallerAppt =
+      const isTelecallerPayment =
         Boolean((a as any).telecallerConsultationPaid) ||
-        String((a as any).bookedByRole || "").toUpperCase() === "TELECALLER" ||
-        Boolean((a as any).telecallerId) ||
         rawMethod.includes("TELECALLER");
-      const pKeyForMethod = getProfileKey(a);
-      const firstVisitIdForMethod = firstVisitIdByProfile.get(pKeyForMethod);
-      const isFirstVisitForMethod = firstVisitIdForMethod ? String(a.id) === firstVisitIdForMethod : true;
-      const isSecondMedAfterTelecaller =
-        !isFirstVisitForMethod && split === "Medicine" && telecallerProfileKeys.has(pKeyForMethod);
 
-      if ((isTelecallerAppt || isSecondMedAfterTelecaller) && !displayMethod.toLowerCase().includes("telecaller")) {
+      if (isTelecallerPayment && !displayMethod.toLowerCase().includes("telecaller")) {
         displayMethod = `Telecaller (${displayMethod})`;
       }
 

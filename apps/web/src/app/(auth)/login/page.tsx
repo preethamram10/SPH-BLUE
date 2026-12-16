@@ -6,7 +6,7 @@ import { Phone, Mail, Headphones, ShieldCheck, Lock, Eye, EyeOff, AlertCircle, S
 type TabType = "doctor_reception" | "admin_hr" | "telecaller";
 
 export default function WebLoginPage() {
-  const [activeTab, setActiveTab] = useState<TabType>("doctor_reception");
+  const [activeTab, setActiveTab] = useState<TabType>("admin_hr");
   const [step, setStep] = useState<"INPUT" | "OTP">("INPUT");
 
   // Form states
