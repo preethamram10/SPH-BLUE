@@ -1,4 +1,4 @@
-package com.spiritualhomeo.patient
+package com.spiritualhomeopatientstaff
 
 import android.app.Application
 import android.content.res.Configuration
