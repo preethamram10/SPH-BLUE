@@ -27,14 +27,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // Upload selfie to AWS S3 using dedicated attendance credentials
+    // Upload selfie strictly to AWS S3 using dedicated attendance credentials (no VPS fallback)
     let finalPhotoUrl = photo;
     if (typeof photo === "string" && photo.startsWith("data:image")) {
       try {
         finalPhotoUrl = await uploadAttendancePhotoToS3(photo, staffId, type);
-      } catch (s3Err) {
-        console.warn("AWS S3 attendance selfie upload warning (falling back to compressed data):", s3Err);
-        finalPhotoUrl = photo;
+      } catch (s3Err: any) {
+        console.error("AWS S3 attendance selfie upload failed:", s3Err);
+        return NextResponse.json(
+          { error: s3Err?.message || "Failed to upload attendance selfie to AWS S3." },
+          { status: 500 }
+        );
       }
     }
 

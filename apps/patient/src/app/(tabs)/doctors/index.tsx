@@ -154,35 +154,15 @@ export default function DoctorsScreen() {
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#268ec8"]} />
         }
       >
-        {/* Airy Header */}
+        {/* Clean Header matching reference */}
         <View style={styles.header}>
           <View style={styles.headerTextCol}>
             <Text style={styles.heading}>Doctors</Text>
-            <Text style={styles.sub}>Find the right specialist for your health needs</Text>
+            <Text style={styles.sub}>Spiritual Homeopathy Clinic</Text>
           </View>
-          <View style={styles.headerBadge}>
-            <View style={styles.headerBadgeDot} />
-            <Text style={styles.headerBadgeText}>
-              {filteredDoctors.length} {filteredDoctors.length === 1 ? "Doctor" : "Doctors"}
-            </Text>
-          </View>
-        </View>
-
-        {/* Clean Floating Search Bar */}
-        <View style={styles.searchBox}>
-          <Ionicons name="search-outline" size={19} color="#94a3b8" />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search doctors, specialties..."
-            placeholderTextColor="#94a3b8"
-            value={search}
-            onChangeText={setSearch}
-          />
-          {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch("")} hitSlop={8}>
-              <Ionicons name="close-circle" size={18} color="#94a3b8" />
-            </TouchableOpacity>
-          )}
+          <Text style={styles.headerCountText}>
+            {filteredDoctors.length} {filteredDoctors.length === 1 ? "Specialist" : "Specialists"}
+          </Text>
         </View>
 
         {/* Doctor List */}
@@ -217,38 +197,22 @@ export default function DoctorsScreen() {
                           resizeMode="cover"
                         />
                       ) : (
-                        <MaterialCommunityIcons name="doctor" size={25} color="#65a30d" />
+                        <Text style={styles.avatarInitials}>{getInitials(doc.name)}</Text>
                       )}
-                      <View
-                        style={[
-                          styles.onlineDot,
-                          { backgroundColor: doc.hasActiveSchedule ? "#16a34a" : "#cbd5e1" },
-                        ]}
-                      />
                     </View>
 
                     <View style={styles.infoCol}>
-                      <View style={styles.nameRow}>
-                        <Text style={styles.docName} numberOfLines={1}>
-                          {doc.name}
-                        </Text>
-                        <Ionicons name="checkmark-circle" size={17} color="#268ec8" />
-                      </View>
-
-                      <Text style={styles.qualification} numberOfLines={1}>
-                        {doc.qualification} • {doc.experience}
+                      <Text style={styles.docName} numberOfLines={2}>
+                        {doc.name}
                       </Text>
-
-                      <View style={styles.specScheduleRow}>
-                        <Text style={styles.specialty} numberOfLines={1}>
-                          {doc.specialty}
+                      <Text style={styles.specialty} numberOfLines={1}>
+                        {doc.specialty || "Homeopathic Specialist"}
+                      </Text>
+                      {Boolean(doc.qualification || doc.experience) && (
+                        <Text style={styles.qualification} numberOfLines={1}>
+                          {[doc.qualification, doc.experience].filter(Boolean).join(" • ")}
                         </Text>
-                        {doc.hasActiveSchedule && (
-                          <View style={styles.activeBadge}>
-                            <Text style={styles.activeBadgeText}>Active</Text>
-                          </View>
-                        )}
-                      </View>
+                      )}
                     </View>
                   </View>
 
@@ -262,11 +226,6 @@ export default function DoctorsScreen() {
                       activeOpacity={0.82}
                       onPress={() => toggleTimings(doc.id)}
                     >
-                      <Ionicons
-                        name="time-outline"
-                        size={13}
-                        color={isExpanded ? "#ffffff" : "#65a30d"}
-                      />
                       <Text
                         style={[
                           styles.timingsBtnText,
@@ -275,11 +234,6 @@ export default function DoctorsScreen() {
                       >
                         {isExpanded ? "Hide Timings" : "View Timings"}
                       </Text>
-                      <Ionicons
-                        name={isExpanded ? "chevron-up" : "chevron-down"}
-                        size={13}
-                        color={isExpanded ? "#ffffff" : "#65a30d"}
-                      />
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -292,7 +246,6 @@ export default function DoctorsScreen() {
                         } as any)
                       }
                     >
-                      <Ionicons name="calendar-outline" size={13} color="#ffffff" />
                       <Text style={styles.bookBtnText} numberOfLines={1}>
                         Book Appointment
                       </Text>
@@ -357,72 +310,57 @@ export default function DoctorsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#f8fafc" },
   scrollContent: {
-    paddingHorizontal: 18,
-    paddingTop: 14,
-    paddingBottom: 32,
-    gap: 18,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 24,
+    gap: 10,
   },
   header: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: 12,
+    gap: 10,
   },
   headerTextCol: {
     flex: 1,
-    gap: 3,
+    gap: 1,
   },
-  headerBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "#f7fee7",
-    borderWidth: 1,
-    borderColor: "#d9f99d",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 20,
-  },
-  headerBadgeDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: "#65a30d",
-  },
-  headerBadgeText: {
+  headerCountText: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "800",
     color: "#3f6212",
+    marginTop: 4,
   },
   heading: {
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: "800",
-    color: "#1e293b",
-    letterSpacing: -0.4,
+    color: "#0f172a",
+    letterSpacing: -0.3,
   },
   sub: {
-    fontSize: 13.5,
-    color: "#64748b",
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#268ec8",
   },
   searchBox: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: "#ffffff",
-    borderRadius: 16,
-    paddingHorizontal: 16,
-    height: 48,
-    gap: 10,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 40,
+    gap: 8,
     borderWidth: 1,
     borderColor: "#eef2f6",
     shadowColor: "#0f172a",
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: 3 },
-    shadowRadius: 10,
-    elevation: 2,
+    shadowOpacity: 0.03,
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 1,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13,
     color: "#1e293b",
   },
   centerBox: {
@@ -460,96 +398,56 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     backgroundColor: "#ffffff",
-    borderRadius: 16,
-    padding: 13,
+    borderRadius: 14,
+    padding: 12,
     gap: 10,
     borderWidth: 1,
-    borderColor: "#eef2f6",
-    shadowColor: "#0f172a",
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 8,
-    elevation: 1,
+    borderColor: "#000000",
   },
   cardTopRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: 11,
   },
   avatarBox: {
     width: 48,
     height: 48,
-    borderRadius: 14,
-    backgroundColor: "#f7fee7",
+    borderRadius: 24,
+    backgroundColor: "#e0f2fe",
     borderWidth: 1,
-    borderColor: "#ecfccb",
+    borderColor: "#bae6fd",
     alignItems: "center",
     justifyContent: "center",
-    position: "relative",
     overflow: "hidden",
   },
   avatarImage: {
     width: "100%",
     height: "100%",
-    borderRadius: 14,
+    borderRadius: 24,
   },
   avatarInitials: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: "800",
-    color: "#475569",
-  },
-  onlineDot: {
-    position: "absolute",
-    top: 3,
-    right: 3,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: "#ffffff",
+    color: "#0284c7",
   },
   infoCol: {
     flex: 1,
     gap: 2,
   },
-  nameRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-  },
   docName: {
-    fontSize: 15,
+    fontSize: 14.5,
     fontWeight: "800",
-    color: "#1e293b",
-    flexShrink: 1,
+    color: "#0f172a",
   },
   qualification: {
-    fontSize: 11.5,
+    fontSize: 11,
     color: "#64748b",
     fontWeight: "500",
   },
-  specScheduleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 6,
-  },
   specialty: {
     fontSize: 12,
-    color: "#7ea831",
-    fontWeight: "700",
-    flexShrink: 1,
-  },
-  activeBadge: {
-    backgroundColor: "#f0fdf4",
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  activeBadgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#16a34a",
+    color: "#268ec8",
+    fontWeight: "600",
   },
   actionsRow: {
     flexDirection: "row",
@@ -557,42 +455,39 @@ const styles = StyleSheet.create({
   },
   timingsBtn: {
     flex: 1,
-    height: 34,
+    height: 35,
     borderRadius: 10,
-    backgroundColor: "#f7fee7",
-    borderWidth: 1,
-    borderColor: "#d9f99d",
+    backgroundColor: "#268ec8",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
   },
   timingsBtnActive: {
-    backgroundColor: "#65a30d",
-    borderColor: "#65a30d",
+    backgroundColor: "#0369a1",
   },
   timingsBtnText: {
-    fontSize: 11.5,
-    fontWeight: "700",
-    color: "#3f6212",
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#ffffff",
   },
   timingsBtnTextActive: {
     color: "#ffffff",
   },
   bookBtn: {
-    flex: 1.15,
-    height: 34,
+    flex: 1,
+    height: 35,
     borderRadius: 10,
     backgroundColor: "#8ab82d",
+    borderWidth: 1,
+    borderColor: "#7ea831",
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 4,
     paddingHorizontal: 8,
   },
   bookBtnText: {
-    fontSize: 11.5,
+    fontSize: 12,
     fontWeight: "800",
     color: "#ffffff",
   },
