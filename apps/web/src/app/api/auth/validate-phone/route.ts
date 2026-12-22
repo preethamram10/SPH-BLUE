@@ -188,6 +188,20 @@ export async function POST(req: NextRequest) {
     // CASE 2: RECEPTION LOGIN REQUESTED
     // ----------------------------------------------------
     if (requestedRole === "RECEPTION") {
+      // Virtual Play Store test Reception account (not stored in branches/employees)
+      if (clean10 === "1234567890") {
+        return NextResponse.json({
+          authorized: true,
+          role: "RECEPTION",
+          branch: {
+            id: "demo-reception-branch",
+            name: "Demo Branch",
+            phone: "1234567890",
+            address: "",
+          },
+        });
+      }
+
       if (isDoctor) {
         const docName = matchedSchedule?.doctorName || matchedEmployee?.name || "Doctor";
         return NextResponse.json(

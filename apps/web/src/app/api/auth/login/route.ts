@@ -72,6 +72,37 @@ export async function POST(request: Request) {
 
     // 1. RECEPTION LOGIN
     if (reqRole === "RECEPTION") {
+      // Virtual Play Store test Reception account (no DB record, no Geo/IP lock, no login activity)
+      if (clean10 === "1234567890") {
+        const demoBranch = {
+          id: "demo-reception-branch",
+          name: "Demo Branch",
+          phone: "1234567890",
+        };
+        const token = signSessionToken({
+          userId: "reception-demo-1234567890",
+          role: "RECEPTION",
+          branchId: demoBranch.id,
+          branchName: demoBranch.name,
+          identifier,
+        });
+        return attachSessionCookie(
+          NextResponse.json({
+            success: true,
+            token,
+            sessionId: `demo-session-${Date.now()}`,
+            user: {
+              id: "reception-demo-1234567890",
+              name: "Demo Branch (Reception)",
+              role: "RECEPTION",
+              branch: demoBranch,
+              identifier,
+            },
+          }),
+          token
+        );
+      }
+
       if (isDoctor) {
         const docName = matchedSchedule?.doctorName || matchedEmployee?.name || "Doctor";
         return NextResponse.json(
