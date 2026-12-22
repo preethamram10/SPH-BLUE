@@ -2,7 +2,7 @@
   "expo": {
     "name": "Spiritual Homeo Staff",
     "slug": "spiritualhomeo-staff",
-    "version": "1.0.11",
+    "version": "1.0.12",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "spiritualhomeo-staff",
@@ -17,7 +17,7 @@
       "icon": "./assets/images/icon.png"
     },
     "android": {
-      "versionCode": 23,
+      "versionCode": 24,
       "package": "com.spiritualhomeo.staff",
       "googleServicesFile": "./google-services.json",
       "usesCleartextTraffic": true,
