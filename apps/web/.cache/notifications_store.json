@@ -1,5 +1,325 @@
 [
   {
+    "id": "NTF-1797853455977-tvmlr",
+    "title": "Patient App Payment Received ✓",
+    "body": "Vaishnavi paid ₹2 via Patient App (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:44:15.977Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797853455975-f0457",
+    "title": "Payment Completed ✓",
+    "body": "Payment of ₹2 received for Vaishnavi. Thank you!",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_PAYMENT_COMPLETED",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:44:15.975Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797853448657-ghehg",
+    "title": "Fee Collected ✓",
+    "body": "Vaishnavi paid ₹2 via UPI / QR Code (Kphb Branch)",
+    "roles": [
+      "RECEPTION",
+      "STAFF",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "PAYMENT_COMPLETED",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:44:08.657Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797853372474-clhwi",
+    "title": "Payment Request Received",
+    "body": "Please pay ₹2 for your consultation at Kphb Branch in the Patient App.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_PAYMENT_REQUEST",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:42:52.474Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797852769039-pjxgp",
+    "title": "Payment Request Received",
+    "body": "Please pay ₹2 for your consultation at Kphb Branch in the Patient App.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_PAYMENT_REQUEST",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:32:49.039Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797852633108-cx9cd",
+    "title": "Diet Plan Shared ✓",
+    "body": "Your personalized diet plan has been updated in the Spiritual Homeopathy app.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_DIET_PLAN",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:30:33.108Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797852621468-o05ly",
+    "title": "Diet Plan Shared ✓",
+    "body": "Your personalized diet plan has been updated in the Spiritual Homeopathy app.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_DIET_PLAN",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:30:21.468Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797852151261-boesa",
+    "title": "Diet Plan Shared ✓",
+    "body": "Your personalized diet plan has been updated in the Spiritual Homeopathy app.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_DIET_PLAN",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:22:31.261Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797852148424-af1ca",
+    "title": "Diet Plan Shared ✓",
+    "body": "Your personalized diet plan has been updated in the Spiritual Homeopathy app.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_DIET_PLAN",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:22:28.424Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797851150575-iyfzh",
+    "title": "Follow-Up Scheduled ✓",
+    "body": "Your next follow-up is scheduled for 19-02-2027.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_FOLLOW_UP_UPDATED",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:05:50.575Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797851150574-yrxkf",
+    "title": "Diet Plan Shared ✓",
+    "body": "Your personalized diet plan has been updated in the Spiritual Homeopathy app.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_DIET_PLAN",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:05:50.574Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797851131228-5qv9o",
+    "title": "Diet Plan Shared ✓",
+    "body": "Your personalized diet plan has been updated in the Spiritual Homeopathy app.",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_DIET_PLAN",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T11:05:31.228Z",
+    "readBy": [
+      "PATIENT_8374062188"
+    ]
+  },
+  {
+    "id": "NTF-1797835502037-1y6cb",
+    "title": "New Patient App Booking (KPHB Branch)",
+    "body": "Vaishnavi booked In-Clinic with Dr. Prashant K Vaidya on 2026-12-21 at 12:30 PM.",
+    "roles": [
+      "RECEPTION"
+    ],
+    "branch": "KPHB Branch",
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "RECEPTION_NEW_APPOINTMENT",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T06:45:02.038Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797835502005-v3khv",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment with Dr. Prashant K Vaidya is booked for 2026-12-21 at 12:30 PM (KPHB Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1797835501677_s0zx"
+    },
+    "createdAt": "2026-12-21T06:45:02.005Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797835482251-a2hyg",
+    "title": "New Patient App Booking (KPHB Branch)",
+    "body": "Vaishnavi booked In-Clinic with Dr. Prashant K Vaidya on 2026-12-21 at 12:30 PM.",
+    "roles": [
+      "RECEPTION"
+    ],
+    "branch": "KPHB Branch",
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "RECEPTION_NEW_APPOINTMENT",
+      "appointmentId": "apt_1797835482054_h5lp"
+    },
+    "createdAt": "2026-12-21T06:44:42.251Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1797835482204-8270d",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment with Dr. Prashant K Vaidya is booked for 2026-12-21 at 12:30 PM (KPHB Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1797835482054_h5lp"
+    },
+    "createdAt": "2026-12-21T06:44:42.205Z",
+    "readBy": []
+  },
+  {
     "id": "NTF-1797427133997-3znzs",
     "title": "Appointment & Payment Completed ✓",
     "body": "Your appointment is completed and payment of ₹1 received. Thank you for visiting Spiritual Homeopathy!",

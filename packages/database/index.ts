@@ -535,6 +535,7 @@ export const branchService = {
     city?: string;
     timings?: string;
     photoUrl?: string;
+    photoUrls?: string[];
     photoName?: string;
     geoLockEnabled?: boolean;
     latitude?: number;
@@ -562,6 +563,7 @@ export const branchService = {
       photoUrl:
         input.photoUrl ||
         "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?w=500&q=80",
+      ...(Array.isArray(input.photoUrls) ? { photoUrls: input.photoUrls } : {}),
       photoName: input.photoName || "branch_photo.jpg",
       doctorsCount: Math.floor(Math.random() * 3) + 1,
       isActive: true,
