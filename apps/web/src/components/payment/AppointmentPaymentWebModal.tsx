@@ -1,5 +1,4 @@
 "use client";
-
 import React, { useState, useEffect } from "react";
 import {
   X,
@@ -20,7 +19,6 @@ import {
   Share2,
 } from "lucide-react";
 import { RazorpayQRModal } from "./RazorpayQRModal";
-
 export type PaymentMethod =
   | "Cash"
   | "Counter UPI"
@@ -28,7 +26,6 @@ export type PaymentMethod =
   | "Card"
   | "Split"
   | "Send Pay to app";
-
 export interface MedicineItem {
   id: string;
   name: string;
@@ -231,7 +228,7 @@ export function AppointmentPaymentWebModal({
           setAppPayStatus("paid");
           setAppPaidAppointment(data.appointment);
         }
-      } catch {}
+      } catch { }
     };
     const interval = setInterval(poll, 3000);
     return () => {
@@ -367,9 +364,9 @@ export function AppointmentPaymentWebModal({
   const totalAmountDue = isPackageMode
     ? Math.max(0, packageInstallmentAmount)
     : Math.max(
-        0,
-        subTotal - (discountStatus === "APPROVED" ? discountApprovedAmount : 0)
-      );
+      0,
+      subTotal - (discountStatus === "APPROVED" ? discountApprovedAmount : 0)
+    );
 
   const handleRequestDiscount = async () => {
     const reqAmount = parseFloat(discountRequestedAmount);
@@ -648,9 +645,8 @@ export function AppointmentPaymentWebModal({
                     : "Split & presets calculate strictly within this target"}
                 </span>
               </div>
-              <div className={`flex items-center gap-1 border rounded-lg px-2.5 py-1.5 ${
-                isPackageMode ? "bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed" : "bg-slate-50 border-slate-300 focus-within:ring-2 focus-within:ring-sky-500"
-              }`}>
+              <div className={`flex items-center gap-1 border rounded-lg px-2.5 py-1.5 ${isPackageMode ? "bg-slate-100 border-slate-200 opacity-60 cursor-not-allowed" : "bg-slate-50 border-slate-300 focus-within:ring-2 focus-within:ring-sky-500"
+                }`}>
                 <span className="text-slate-600 font-bold text-xs">₹</span>
                 <input
                   type="number"
@@ -658,9 +654,8 @@ export function AppointmentPaymentWebModal({
                   disabled={isPackageMode}
                   value={targetAmount}
                   onChange={(e) => handleTargetAmountChange(e.target.value)}
-                  className={`w-20 font-black text-sm focus:outline-none bg-transparent ${
-                    isPackageMode ? "text-slate-400 cursor-not-allowed" : "text-slate-900"
-                  }`}
+                  className={`w-20 font-black text-sm focus:outline-none bg-transparent ${isPackageMode ? "text-slate-400 cursor-not-allowed" : "text-slate-900"
+                    }`}
                 />
               </div>
             </div>
@@ -679,11 +674,10 @@ export function AppointmentPaymentWebModal({
                     key={tab.id}
                     type="button"
                     onClick={() => handlePaymentTypeChange(tab.id as any)}
-                    className={`py-2 px-1 text-center rounded-lg text-[10.5px] font-bold border transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-white border-sky-500 text-sky-700 shadow-2xs ring-1 ring-sky-500"
-                        : "bg-white/80 border-slate-200 text-slate-600 hover:bg-white"
-                    }`}
+                    className={`py-2 px-1 text-center rounded-lg text-[10.5px] font-bold border transition-all cursor-pointer ${isSelected
+                      ? "bg-white border-sky-500 text-sky-700 shadow-2xs ring-1 ring-sky-500"
+                      : "bg-white/80 border-slate-200 text-slate-600 hover:bg-white"
+                      }`}
                   >
                     {tab.label}
                   </button>
@@ -725,11 +719,10 @@ export function AppointmentPaymentWebModal({
                       setPackageInstallmentAmount(pkgPending > 0 ? pkgPending : 0);
                     }
                   }}
-                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer border flex items-center justify-center gap-1.5 ${
-                    billingMode === "package"
-                      ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
-                      : "bg-white text-sky-800 border-sky-200 hover:bg-sky-50"
-                  }`}
+                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer border flex items-center justify-center gap-1.5 ${billingMode === "package"
+                    ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
+                    : "bg-white text-sky-800 border-sky-200 hover:bg-sky-50"
+                    }`}
                 >
                   <span>✓</span>
                   <span>Pay Package Installment</span>
@@ -749,11 +742,10 @@ export function AppointmentPaymentWebModal({
                     setIncludeMedicine(false);
                     setMedicineFee(0);
                   }}
-                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer border flex items-center justify-center gap-1.5 ${
-                    billingMode === "regular"
-                      ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
-                      : "bg-white text-sky-800 border-sky-200 hover:bg-sky-50"
-                  }`}
+                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer border flex items-center justify-center gap-1.5 ${billingMode === "regular"
+                    ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
+                    : "bg-white text-sky-800 border-sky-200 hover:bg-sky-50"
+                    }`}
                 >
                   <span>⚡</span>
                   <span>Regular Visit / Extra Medicine</span>
@@ -809,313 +801,307 @@ export function AppointmentPaymentWebModal({
           {!isPackageMode && (
             <>
               {/* Consultation Fee Item */}
-          <div className={`rounded-xl border p-3 shadow-2xs flex items-center justify-between ${isTelecallerPrePaid ? "bg-emerald-50/70 border-emerald-200" : "bg-white border-slate-200"}`}>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                disabled={isTelecallerPrePaid}
-                onClick={() => !isTelecallerPrePaid && setIncludeConsult(!includeConsult)}
-                className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
-                  isTelecallerPrePaid
-                    ? "bg-emerald-600 border-emerald-600 text-white cursor-not-allowed"
-                    : includeConsult
-                      ? "bg-[#0284c7] border-[#0284c7] text-white cursor-pointer"
-                      : "border-slate-300 bg-white cursor-pointer"
-                }`}
-              >
-                {(isTelecallerPrePaid || includeConsult) && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-              </button>
-              <div>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-extrabold text-slate-900 text-xs block">Consultation Fee</span>
-                  {isTelecallerPrePaid && (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black">
-                      Already Paid (₹{telecallerConsultAmt})
-                    </span>
-                  )}
-                </div>
-                <span className="text-[10px] text-slate-500">
-                  {isTelecallerPrePaid ? "Paid via Telecaller • Disabled for double-charge" : "Doctor Requested Consultation Fee"}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-              <span className="text-slate-500 font-bold">₹</span>
-              <input
-                type="number"
-                disabled={isTelecallerPrePaid || !includeConsult}
-                placeholder="0"
-                value={isTelecallerPrePaid ? telecallerConsultAmt : (consultationFee > 0 ? consultationFee : "")}
-                onChange={(e) => !isTelecallerPrePaid && handleConsultationFeeChange(parseFloat(e.target.value) || 0)}
-                className="w-16 font-black text-slate-900 text-right bg-transparent focus:outline-none disabled:text-slate-400"
-              />
-            </div>
-          </div>
-
-          {/* Prescribed Medicines Item */}
-          <div
-            className={`bg-white rounded-xl border border-slate-200 p-3 shadow-2xs space-y-2.5 transition-opacity ${
-              paymentType === "consultation" ? "opacity-55" : ""
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <button
-                  type="button"
-                  disabled={paymentType === "consultation"}
-                  onClick={() => {
-                    if (paymentType === "consultation") return;
-                    const next = !includeMedicine;
-                    setIncludeMedicine(next);
-                    if (!next) setMedicineFee(0);
-                    else {
-                      const target = parseFloat(targetAmount) || 0;
-                      const rem = Math.max(0, target - consultationFee);
-                      setMedicineFee(rem);
-                    }
-                  }}
-                  className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${
-                    paymentType === "consultation"
-                      ? "border-slate-200 bg-slate-100 cursor-not-allowed"
-                      : includeMedicine
-                      ? "bg-[#0284c7] border-[#0284c7] text-white cursor-pointer"
-                      : "border-slate-300 bg-white cursor-pointer"
-                  }`}
-                >
-                  {includeMedicine && paymentType !== "consultation" && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                </button>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-extrabold text-slate-900 text-xs block">Prescribed Medicines</span>
-                    {paymentType === "consultation" && (
-                      <span className="text-[9.5px] font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-                        (Disabled in Consultation)
-                      </span>
-                    )}
-                  </div>
-                  <span className="text-[10px] text-slate-500">Prescribed Remedies / Pharmacy Fee</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-                <span className="text-slate-500 font-bold">₹</span>
-                <input
-                  type="number"
-                  disabled={paymentType === "consultation" || !includeMedicine}
-                  value={paymentType === "consultation" ? 0 : medicineFee}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value) || 0;
-                    setMedicineFee(val);
-                  }}
-                  className="w-16 font-black text-slate-900 text-right bg-transparent focus:outline-none disabled:text-slate-400"
-                />
-              </div>
-            </div>
-
-            {includeMedicine && paymentType !== "consultation" && (
-              <div className="pt-2 border-t border-slate-100 space-y-3">
-                {/* Duration */}
-                <div>
-                  <span className="font-bold text-slate-700 text-[10.5px] block mb-1.5">
-                    Medicine Duration:
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {["1 Month", "2 Months", "3 Months", "4 Months", "5 Months", "6 Months"].map((dur) => (
-                      <button
-                        key={dur}
-                        type="button"
-                        onClick={() => setMedicineDuration(dur)}
-                        className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${
-                          medicineDuration === dur
-                            ? "bg-sky-50 border-sky-500 text-sky-700 shadow-2xs ring-1 ring-sky-500"
-                            : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
-                        }`}
-                      >
-                        {dur}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Itemized Medicines Header */}
-                <div className="flex items-center justify-between pt-1">
-                  <span className="font-extrabold text-slate-800 text-[11px]">
-                    Itemized Medicines ({medicines.length})
-                  </span>
+              <div className={`rounded-xl border p-3 shadow-2xs flex items-center justify-between ${isTelecallerPrePaid ? "bg-emerald-50/70 border-emerald-200" : "bg-white border-slate-200"}`}>
+                <div className="flex items-center gap-2.5">
                   <button
                     type="button"
-                    onClick={handleAddMedicine}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-50 text-[#0284c7] hover:bg-sky-100 border border-sky-200 font-bold text-[10px] transition-colors cursor-pointer"
+                    disabled={isTelecallerPrePaid}
+                    onClick={() => !isTelecallerPrePaid && setIncludeConsult(!includeConsult)}
+                    className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${isTelecallerPrePaid
+                      ? "bg-emerald-600 border-emerald-600 text-white cursor-not-allowed"
+                      : includeConsult
+                        ? "bg-[#0284c7] border-[#0284c7] text-white cursor-pointer"
+                        : "border-slate-300 bg-white cursor-pointer"
+                      }`}
                   >
-                    <Plus className="w-3 h-3 stroke-[3]" />
-                    <span>Add Medicine</span>
+                    {(isTelecallerPrePaid || includeConsult) && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                   </button>
-                </div>
-
-                {/* Match indicator */}
-                <div
-                  className={`p-2 rounded-lg border text-[10.5px] font-bold flex items-center justify-between ${
-                    isMedicineAmountMatched
-                      ? "bg-emerald-50 border-emerald-200 text-emerald-800"
-                      : "bg-rose-50 border-rose-200 text-rose-700"
-                  }`}
-                >
-                  <span>
-                    Allocated Medicine: ₹{medicineFee} | Itemized: ₹{totalMedicinesItemized}
-                  </span>
-                  <span>{isMedicineAmountMatched ? "✓ Total Matches" : "⚠️ Amount Mismatch"}</span>
-                </div>
-
-                {/* Medicine Rows */}
-                <div className="space-y-2">
-                  {medicines.map((med, idx) => (
-                    <div
-                      key={med.id}
-                      className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span className="w-5 h-5 rounded bg-slate-200 text-slate-700 font-black text-[9.5px] flex items-center justify-center">
-                          #{idx + 1}
+                  <div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-extrabold text-slate-900 text-xs block">Consultation Fee</span>
+                      {isTelecallerPrePaid && (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black">
+                          Already Paid (₹{telecallerConsultAmt})
                         </span>
-                        <input
-                          type="text"
-                          placeholder="Enter Medicine Name (e.g. Arnica 30C)"
-                          value={med.name}
-                          onChange={(e) => handleUpdateMedicine(med.id, "name", e.target.value)}
-                          className="flex-1 p-1.5 rounded-md border border-slate-300 bg-white font-bold text-slate-800 text-[11px] focus:outline-none focus:ring-1 focus:ring-sky-500"
-                        />
-                        {medicines.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMedicine(med.id)}
-                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-slate-500">
+                      {isTelecallerPrePaid ? "Paid via Telecaller • Disabled for double-charge" : "Doctor Requested Consultation Fee"}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <span className="text-slate-500 font-bold">₹</span>
+                  <input
+                    type="number"
+                    disabled={isTelecallerPrePaid || !includeConsult}
+                    placeholder="0"
+                    value={isTelecallerPrePaid ? telecallerConsultAmt : (consultationFee > 0 ? consultationFee : "")}
+                    onChange={(e) => !isTelecallerPrePaid && handleConsultationFeeChange(parseFloat(e.target.value) || 0)}
+                    className="w-16 font-black text-slate-900 text-right bg-transparent focus:outline-none disabled:text-slate-400"
+                  />
+                </div>
+              </div>
+
+              {/* Prescribed Medicines Item */}
+              <div
+                className={`bg-white rounded-xl border border-slate-200 p-3 shadow-2xs space-y-2.5 transition-opacity ${paymentType === "consultation" ? "opacity-55" : ""
+                  }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      disabled={paymentType === "consultation"}
+                      onClick={() => {
+                        if (paymentType === "consultation") return;
+                        const next = !includeMedicine;
+                        setIncludeMedicine(next);
+                        if (!next) setMedicineFee(0);
+                        else {
+                          const target = parseFloat(targetAmount) || 0;
+                          const rem = Math.max(0, target - consultationFee);
+                          setMedicineFee(rem);
+                        }
+                      }}
+                      className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors ${paymentType === "consultation"
+                        ? "border-slate-200 bg-slate-100 cursor-not-allowed"
+                        : includeMedicine
+                          ? "bg-[#0284c7] border-[#0284c7] text-white cursor-pointer"
+                          : "border-slate-300 bg-white cursor-pointer"
+                        }`}
+                    >
+                      {includeMedicine && paymentType !== "consultation" && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                    </button>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-extrabold text-slate-900 text-xs block">Prescribed Medicines</span>
+                        {paymentType === "consultation" && (
+                          <span className="text-[9.5px] font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                            (Disabled in Consultation)
+                          </span>
                         )}
                       </div>
+                      <span className="text-[10px] text-slate-500">Prescribed Remedies / Pharmacy Fee</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                    <span className="text-slate-500 font-bold">₹</span>
+                    <input
+                      type="number"
+                      disabled={paymentType === "consultation" || !includeMedicine}
+                      value={paymentType === "consultation" ? 0 : medicineFee}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setMedicineFee(val);
+                      }}
+                      className="w-16 font-black text-slate-900 text-right bg-transparent focus:outline-none disabled:text-slate-400"
+                    />
+                  </div>
+                </div>
 
-                      <div className="grid grid-cols-3 gap-2">
-                        {/* Type */}
-                        <select
-                          value={med.type}
-                          onChange={(e) => handleUpdateMedicine(med.id, "type", e.target.value as any)}
-                          className="p-1.5 rounded-md border border-slate-300 bg-white font-semibold text-slate-700 text-[10px] focus:outline-none"
-                        >
-                          {["Pills", "Drops", "Dilution", "Reserve", "Syrup", "Powder", "Ointment", "Oil", "Tablet", "Other"].map(
-                            (t) => (
-                              <option key={t} value={t}>
-                                {t}
-                              </option>
-                            )
-                          )}
-                        </select>
-
-                        {/* Timing */}
-                        <select
-                          value={med.timing}
-                          onChange={(e) => handleUpdateMedicine(med.id, "timing", e.target.value as any)}
-                          className="p-1.5 rounded-md border border-slate-300 bg-white font-semibold text-slate-700 text-[10px] focus:outline-none"
-                        >
-                          {["M-A-N", "M--E", "M--N", "M-A-", "M---", "-A-", "--E-", "--N", "Reserve"].map((tm) => (
-                            <option key={tm} value={tm}>
-                              {tm}
-                            </option>
-                          ))}
-                        </select>
-
-                        {/* Amount */}
-                        <div className="flex items-center gap-1 bg-white border border-slate-300 rounded-md px-2 py-1">
-                          <span className="text-slate-400 font-bold">₹</span>
-                          <input
-                            type="number"
-                            value={med.amount}
-                            onChange={(e) =>
-                              handleUpdateMedicine(med.id, "amount", parseFloat(e.target.value) || 0)
-                            }
-                            className="w-full font-bold text-slate-800 text-right bg-transparent focus:outline-none text-[11px]"
-                          />
-                        </div>
+                {includeMedicine && paymentType !== "consultation" && (
+                  <div className="pt-2 border-t border-slate-100 space-y-3">
+                    {/* Duration */}
+                    <div>
+                      <span className="font-bold text-slate-700 text-[10.5px] block mb-1.5">
+                        Medicine Duration:
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {["1 Month", "2 Months", "3 Months", "4 Months", "5 Months", "6 Months"].map((dur) => (
+                          <button
+                            key={dur}
+                            type="button"
+                            onClick={() => setMedicineDuration(dur)}
+                            className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${medicineDuration === dur
+                              ? "bg-sky-50 border-sky-500 text-sky-700 shadow-2xs ring-1 ring-sky-500"
+                              : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                              }`}
+                          >
+                            {dur}
+                          </button>
+                        ))}
                       </div>
                     </div>
-                  ))}
+
+                    {/* Itemized Medicines Header */}
+                    <div className="flex items-center justify-between pt-1">
+                      <span className="font-extrabold text-slate-800 text-[11px]">
+                        Itemized Medicines ({medicines.length})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleAddMedicine}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-sky-50 text-[#0284c7] hover:bg-sky-100 border border-sky-200 font-bold text-[10px] transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3 h-3 stroke-[3]" />
+                        <span>Add Medicine</span>
+                      </button>
+                    </div>
+
+                    {/* Match indicator */}
+                    <div
+                      className={`p-2 rounded-lg border text-[10.5px] font-bold flex items-center justify-between ${isMedicineAmountMatched
+                        ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                        : "bg-rose-50 border-rose-200 text-rose-700"
+                        }`}
+                    >
+                      <span>
+                        Allocated Medicine: ₹{medicineFee} | Itemized: ₹{totalMedicinesItemized}
+                      </span>
+                      <span>{isMedicineAmountMatched ? "✓ Total Matches" : "⚠️ Amount Mismatch"}</span>
+                    </div>
+
+                    {/* Medicine Rows */}
+                    <div className="space-y-2">
+                      {medicines.map((med, idx) => (
+                        <div
+                          key={med.id}
+                          className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-2"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="w-5 h-5 rounded bg-slate-200 text-slate-700 font-black text-[9.5px] flex items-center justify-center">
+                              #{idx + 1}
+                            </span>
+                            <input
+                              type="text"
+                              placeholder="Enter Medicine Name (e.g. Arnica 30C)"
+                              value={med.name}
+                              onChange={(e) => handleUpdateMedicine(med.id, "name", e.target.value)}
+                              className="flex-1 p-1.5 rounded-md border border-slate-300 bg-white font-bold text-slate-800 text-[11px] focus:outline-none focus:ring-1 focus:ring-sky-500"
+                            />
+                            {medicines.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMedicine(med.id)}
+                                className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2">
+                            {/* Type */}
+                            <select
+                              value={med.type}
+                              onChange={(e) => handleUpdateMedicine(med.id, "type", e.target.value as any)}
+                              className="p-1.5 rounded-md border border-slate-300 bg-white font-semibold text-slate-700 text-[10px] focus:outline-none"
+                            >
+                              {["Pills", "Drops", "Dilution", "Reserve", "Syrup", "Powder", "Ointment", "Oil", "Tablet", "Other"].map(
+                                (t) => (
+                                  <option key={t} value={t}>
+                                    {t}
+                                  </option>
+                                )
+                              )}
+                            </select>
+
+                            {/* Timing */}
+                            <select
+                              value={med.timing}
+                              onChange={(e) => handleUpdateMedicine(med.id, "timing", e.target.value as any)}
+                              className="p-1.5 rounded-md border border-slate-300 bg-white font-semibold text-slate-700 text-[10px] focus:outline-none"
+                            >
+                              {["M-A-N", "M--E", "M--N", "M-A-", "M---", "-A-", "--E-", "--N", "Reserve"].map((tm) => (
+                                <option key={tm} value={tm}>
+                                  {tm}
+                                </option>
+                              ))}
+                            </select>
+
+                            {/* Amount */}
+                            <div className="flex items-center gap-1 bg-white border border-slate-300 rounded-md px-2 py-1">
+                              <span className="text-slate-400 font-bold">₹</span>
+                              <input
+                                type="number"
+                                value={med.amount}
+                                onChange={(e) =>
+                                  handleUpdateMedicine(med.id, "amount", parseFloat(e.target.value) || 0)
+                                }
+                                className="w-full font-bold text-slate-800 text-right bg-transparent focus:outline-none text-[11px]"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Diet Plan Fee */}
+              <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !includeDiet;
+                      setIncludeDiet(next);
+                      if (!next) setDietFee(0);
+                    }}
+                    className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${includeDiet ? "bg-[#0284c7] border-[#0284c7] text-white" : "border-slate-300 bg-white"
+                      }`}
+                  >
+                    {includeDiet && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                  </button>
+                  <div>
+                    <span className="font-extrabold text-slate-900 text-xs block">Diet Plan Fee</span>
+                    <span className="text-[10px] text-slate-500">Diet & Nutrition Fee</span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+                  <span className="text-slate-500 font-bold">₹</span>
+                  <input
+                    type="number"
+                    disabled={!includeDiet}
+                    value={dietFee}
+                    onChange={(e) => setDietFee(parseFloat(e.target.value) || 0)}
+                    className="w-16 font-black text-slate-900 text-right bg-transparent focus:outline-none disabled:text-slate-400"
+                  />
                 </div>
               </div>
-            )}
-          </div>
 
-          {/* Diet Plan Fee */}
-          <div className="bg-white rounded-xl border border-slate-200 p-3 shadow-2xs flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !includeDiet;
-                  setIncludeDiet(next);
-                  if (!next) setDietFee(0);
-                }}
-                className={`w-5 h-5 rounded-full flex items-center justify-center border transition-colors cursor-pointer ${
-                  includeDiet ? "bg-[#0284c7] border-[#0284c7] text-white" : "border-slate-300 bg-white"
-                }`}
-              >
-                {includeDiet && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-              </button>
-              <div>
-                <span className="font-extrabold text-slate-900 text-xs block">Diet Plan Fee</span>
-                <span className="text-[10px] text-slate-500">Diet & Nutrition Fee</span>
-              </div>
-            </div>
-            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
-              <span className="text-slate-500 font-bold">₹</span>
-              <input
-                type="number"
-                disabled={!includeDiet}
-                value={dietFee}
-                onChange={(e) => setDietFee(parseFloat(e.target.value) || 0)}
-                className="w-16 font-black text-slate-900 text-right bg-transparent focus:outline-none disabled:text-slate-400"
-              />
-            </div>
-          </div>
+              {/* Medicine Discount Status */}
+              <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-2xs space-y-2">
+                <span className="font-extrabold text-slate-900 text-xs block">Medicine Discount Status</span>
 
-          {/* Medicine Discount Status */}
-          <div className="bg-white rounded-xl border border-slate-200 p-3.5 shadow-2xs space-y-2">
-            <span className="font-extrabold text-slate-900 text-xs block">Medicine Discount Status</span>
-
-            {discountStatus === "APPROVED" ? (
-              <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2 text-emerald-800">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span className="font-bold text-[11px]">
-                  Discount Approved: -₹{discountApprovedAmount} (Applied to Total Due)
-                </span>
+                {discountStatus === "APPROVED" ? (
+                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2 text-emerald-800">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="font-bold text-[11px]">
+                      Discount Approved: -₹{discountApprovedAmount} (Applied to Total Due)
+                    </span>
+                  </div>
+                ) : discountStatus === "PENDING" ? (
+                  <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between text-amber-800">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span className="font-bold text-[11px]">Pending HR / Admin Approval...</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsDiscountModalOpen(true)}
+                      className="text-xs text-amber-900 underline font-bold"
+                    >
+                      Edit Request
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="text-[10.5px] text-slate-500">HR Approval Required • Locked until approved</p>
+                    <button
+                      type="button"
+                      onClick={() => setIsDiscountModalOpen(true)}
+                      className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg border border-slate-200 text-center transition-colors cursor-pointer"
+                    >
+                      Request Discount
+                    </button>
+                  </div>
+                )}
               </div>
-            ) : discountStatus === "PENDING" ? (
-              <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg flex items-center justify-between text-amber-800">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-amber-600 shrink-0" />
-                  <span className="font-bold text-[11px]">Pending HR / Admin Approval...</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsDiscountModalOpen(true)}
-                  className="text-xs text-amber-900 underline font-bold"
-                >
-                  Edit Request
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <p className="text-[10.5px] text-slate-500">HR Approval Required • Locked until approved</p>
-                <button
-                  type="button"
-                  onClick={() => setIsDiscountModalOpen(true)}
-                  className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-lg border border-slate-200 text-center transition-colors cursor-pointer"
-                >
-                  Request Discount
-                </button>
-              </div>
-            )}
-          </div>
-        </>
-      )}
+            </>
+          )}
 
           {/* Payment Method Selector */}
           <div className="space-y-2 pt-1">
@@ -1150,11 +1136,10 @@ export function AppointmentPaymentWebModal({
                         }
                       }
                     }}
-                    className={`py-3 px-2 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-sky-50 border-[#0284c7] text-[#0284c7] ring-2 ring-[#0284c7] shadow-xs"
-                        : "bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-                    }`}
+                    className={`py-3 px-2 rounded-xl border flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${isSelected
+                      ? "bg-sky-50 border-[#0284c7] text-[#0284c7] ring-2 ring-[#0284c7] shadow-xs"
+                      : "bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50"
+                      }`}
                   >
                     <Icon className={`w-4 h-4 ${isSelected ? "text-[#0284c7]" : "text-slate-500"}`} />
                     <span className="font-extrabold text-[11px] text-center leading-tight">
@@ -1164,7 +1149,6 @@ export function AppointmentPaymentWebModal({
                 );
               })}
             </div>
-
             {/* RAZORPAY DYNAMIC QR CODE DISPLAY - ONLY FOR ONLINE UPI / QR CODE */}
             {selectedMethod === "UPI / QR Code" && (
               <div className="bg-sky-50/90 border-2 border-sky-400 rounded-2xl p-4 shadow-sm space-y-3 animate-in fade-in duration-200">
@@ -1604,20 +1588,18 @@ export function AppointmentPaymentWebModal({
                               }
                             }
                           }}
-                          className={`py-2 px-2.5 rounded-xl border flex items-center justify-between text-xs font-black transition-all cursor-pointer ${
-                            isOpted
-                              ? "bg-sky-50 border-sky-500 text-sky-950 shadow-xs ring-1 ring-sky-500"
-                              : "bg-white border-slate-200 text-slate-400 hover:border-slate-300"
-                          }`}
+                          className={`py-2 px-2.5 rounded-xl border flex items-center justify-between text-xs font-black transition-all cursor-pointer ${isOpted
+                            ? "bg-sky-50 border-sky-500 text-sky-950 shadow-xs ring-1 ring-sky-500"
+                            : "bg-white border-slate-200 text-slate-400 hover:border-slate-300"
+                            }`}
                         >
                           <div className="flex items-center gap-1.5">
                             <Icon className={`w-3.5 h-3.5 ${isOpted ? "text-sky-600" : "text-slate-400"}`} />
                             <span>{opt.label}</span>
                           </div>
                           <span
-                            className={`w-4 h-4 rounded-full flex items-center justify-center text-[9.5px] font-black ${
-                              isOpted ? "bg-sky-600 text-white" : "border border-slate-300 text-transparent"
-                            }`}
+                            className={`w-4 h-4 rounded-full flex items-center justify-center text-[9.5px] font-black ${isOpted ? "bg-sky-600 text-white" : "border border-slate-300 text-transparent"
+                              }`}
                           >
                             ✓
                           </span>
@@ -1718,9 +1700,8 @@ export function AppointmentPaymentWebModal({
 
                     {/* 3. Online UPI (if opted) */}
                     {optedSplitModes.includes("upi") && (
-                      <div className={`p-3 rounded-xl border shadow-2xs space-y-2 ${
-                        isSplitUpiPaid ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-sky-300"
-                      }`}>
+                      <div className={`p-3 rounded-xl border shadow-2xs space-y-2 ${isSplitUpiPaid ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-sky-300"
+                        }`}>
                         <div className="flex items-center justify-between">
                           <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
                             <QrCode className="w-3.5 h-3.5 text-sky-600" /> Online UPI (QR)
@@ -1817,9 +1798,8 @@ export function AppointmentPaymentWebModal({
 
                     {/* 4. Card / POS (if opted) */}
                     {optedSplitModes.includes("card") && (
-                      <div className={`p-3 rounded-xl border shadow-2xs space-y-2 ${
-                        isSplitCardPaid ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-fuchsia-300"
-                      }`}>
+                      <div className={`p-3 rounded-xl border shadow-2xs space-y-2 ${isSplitCardPaid ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-fuchsia-300"
+                        }`}>
                         <div className="flex items-center justify-between">
                           <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
                             <CreditCard className="w-3.5 h-3.5 text-fuchsia-600" /> Card / POS
@@ -1922,13 +1902,12 @@ export function AppointmentPaymentWebModal({
                   return (
                     <div className="space-y-2.5 pt-1">
                       <div
-                        className={`p-2.5 rounded-xl border flex items-center justify-between text-xs font-bold transition-all ${
-                          isMatch
-                            ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                            : diff > 0
+                        className={`p-2.5 rounded-xl border flex items-center justify-between text-xs font-bold transition-all ${isMatch
+                          ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                          : diff > 0
                             ? "bg-amber-50 border-amber-300 text-amber-900"
                             : "bg-rose-50 border-rose-300 text-rose-900"
-                        }`}
+                          }`}
                       >
                         <div className="flex items-center gap-2">
                           <span>{isMatch ? "✓" : "⚠️"}</span>
@@ -1936,8 +1915,8 @@ export function AppointmentPaymentWebModal({
                             {isMatch
                               ? `Split Total Matched: ${parts.join(" + ")} = ₹${totalAmountDue.toLocaleString()}`
                               : diff > 0
-                              ? `₹${diff.toLocaleString()} remaining to allocate (Total due: ₹${totalAmountDue.toLocaleString()})`
-                              : `Split exceeds total due by ₹${Math.abs(diff).toLocaleString()}`}
+                                ? `₹${diff.toLocaleString()} remaining to allocate (Total due: ₹${totalAmountDue.toLocaleString()})`
+                                : `Split exceeds total due by ₹${Math.abs(diff).toLocaleString()}`}
                           </span>
                         </div>
                         {!isMatch && (
@@ -1973,21 +1952,20 @@ export function AppointmentPaymentWebModal({
                           type="button"
                           disabled={isSubmitting || !canComplete}
                           onClick={() => handleConfirmPayment("Split")}
-                          className={`w-full py-2.5 px-3 rounded-xl font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                            canComplete
-                              ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                              : "bg-amber-500 hover:bg-amber-600 text-white"
-                          }`}
+                          className={`w-full py-2.5 px-3 rounded-xl font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${canComplete
+                            ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                            : "bg-amber-500 hover:bg-amber-600 text-white"
+                            }`}
                         >
                           <Check className="w-4 h-4 stroke-[3]" />
                           <span>
                             {isSubmitting
                               ? "Completing Appointment..."
                               : !isUpiSatisfied
-                              ? `Awaiting Online UPI Payment (Pay ₹${activeUpi} via QR or Mark Paid)`
-                              : !isCardSatisfied
-                              ? `Awaiting Card Payment (Pay ₹${activeCard} or Swipe POS)`
-                              : "Complete Consultation & Record Split Payment"}
+                                ? `Awaiting Online UPI Payment (Pay ₹${activeUpi} via QR or Mark Paid)`
+                                : !isCardSatisfied
+                                  ? `Awaiting Card Payment (Pay ₹${activeCard} or Swipe POS)`
+                                  : "Complete Consultation & Record Split Payment"}
                           </span>
                         </button>
                       )}
@@ -2165,4 +2143,3 @@ export function AppointmentPaymentWebModal({
     </div>
   );
 }
-
