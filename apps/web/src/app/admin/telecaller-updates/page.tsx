@@ -28,6 +28,8 @@ interface CallLogItem {
   phone: string;
   branch: string;
   callOutcome: string;
+  followUpDate?: string;
+  followUpTime?: string;
   notes: string;
   dateTime: string;
   duration?: string;
@@ -59,6 +61,15 @@ export default function TelecallerUpdatesPage() {
     "Nallagandla Branch",
   ]);
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "patient" | "outcome">("newest");
+  const [datePeriod, setDatePeriod] = useState<
+    "all" | "today" | "tomorrow" | "this_month" | "next_month" | "overdue" | "custom_month" | "custom"
+  >("all");
+  const [customMonth, setCustomMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 25;
 
@@ -124,7 +135,83 @@ export default function TelecallerUpdatesPage() {
   // Reset to page 1 on search or filter change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, outcomeFilter, branchFilter, telecallerFilter, sortBy]);
+  }, [searchTerm, outcomeFilter, branchFilter, telecallerFilter, sortBy, datePeriod, customMonth, fromDate, toDate]);
+
+  const toYMD = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+  const parseToYMD = (raw?: string): string => {
+    if (!raw) return "";
+    const s = String(raw).trim();
+    const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})/);
+    if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+    const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (ymd) return `${ymd[1]}-${ymd[2]}-${ymd[3]}`;
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) return toYMD(parsed);
+    return "";
+  };
+
+  const getLogYMD = (item: CallLogItem): string => {
+    return parseToYMD(item.followUpDate) || parseToYMD(item.createdAt) || parseToYMD(item.dateTime);
+  };
+
+  const matchesPeriodKey = (
+    item: CallLogItem,
+    periodKey: "all" | "today" | "tomorrow" | "this_month" | "next_month" | "overdue" | "custom_month" | "custom"
+  ): boolean => {
+    if (periodKey === "all") return true;
+    const now = new Date();
+    const todayYMD = toYMD(now);
+    const tomorrowDate = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const tomorrowYMD = toYMD(tomorrowDate);
+    const thisMonthYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const nextMonthDate = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const nextMonthYM = `${nextMonthDate.getFullYear()}-${String(nextMonthDate.getMonth() + 1).padStart(2, "0")}`;
+
+    const ymd = getLogYMD(item);
+    if (!ymd) return false;
+
+    if (periodKey === "today") return ymd === todayYMD;
+    if (periodKey === "tomorrow") return ymd === tomorrowYMD;
+    if (periodKey === "this_month") return ymd.slice(0, 7) === thisMonthYM;
+    if (periodKey === "next_month") return ymd.slice(0, 7) === nextMonthYM;
+    if (periodKey === "overdue") {
+      const fYmd = parseToYMD(item.followUpDate);
+      const targetYmd = fYmd || ymd;
+      return targetYmd < todayYMD && (item.callOutcome || "").toLowerCase() !== "not interested";
+    }
+    if (periodKey === "custom_month") {
+      return customMonth ? ymd.slice(0, 7) === customMonth : true;
+    }
+    if (periodKey === "custom") {
+      if (fromDate && ymd < fromDate) return false;
+      if (toDate && ymd > toDate) return false;
+      return true;
+    }
+    return true;
+  };
+
+  const matchesOutcomeKey = (outcome: string, key: string): boolean => {
+    if (key === "All") return true;
+    const o = String(outcome || "").trim().toLowerCase();
+    if (key === "Interested") return o === "interested";
+    if (key === "Callback") return o.includes("callback");
+    if (key === "Not Interested") return o === "not interested";
+    if (key === "No Response") return o === "no response";
+    if (key === "Switched Off / Busy") return o.includes("switched off") || o.includes("busy");
+    if (key === "Other") {
+      return (
+        o !== "interested" &&
+        !o.includes("callback") &&
+        o !== "not interested" &&
+        o !== "no response" &&
+        !o.includes("switched off") &&
+        !o.includes("busy")
+      );
+    }
+    return o === key.toLowerCase();
+  };
 
   const telecallerOptions = useMemo(() => {
     const names = Array.from(
@@ -133,10 +220,10 @@ export default function TelecallerUpdatesPage() {
     return ["All", ...names];
   }, [logs]);
 
-  // Filtered and Sorted Logs
-  const sortedAndFiltered = useMemo(() => {
+  // Base filtered (Search + Branch + Telecaller) before Period & Outcome for live counts
+  const scopeFiltered = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
-    const filtered = logs.filter((item) => {
+    return logs.filter((item) => {
       const matchesSearch =
         !q ||
         item.patientName.toLowerCase().includes(q) ||
@@ -147,10 +234,6 @@ export default function TelecallerUpdatesPage() {
         item.notes.toLowerCase().includes(q) ||
         item.id.toLowerCase().includes(q);
 
-      const matchesOutcome =
-        outcomeFilter === "All" ||
-        item.callOutcome.toLowerCase() === outcomeFilter.toLowerCase();
-
       const matchesBranch =
         branchFilter === "All" ||
         item.branch.toLowerCase().includes(branchFilter.toLowerCase());
@@ -159,8 +242,43 @@ export default function TelecallerUpdatesPage() {
         telecallerFilter === "All" ||
         String(item.agentName || "").trim().toLowerCase() === telecallerFilter.toLowerCase();
 
-      return matchesSearch && matchesOutcome && matchesBranch && matchesTelecaller;
+      return matchesSearch && matchesBranch && matchesTelecaller;
     });
+  }, [logs, searchTerm, branchFilter, telecallerFilter]);
+
+  const periodCounts = useMemo(() => {
+    return {
+      today: scopeFiltered.filter((i) => matchesPeriodKey(i, "today")).length,
+      tomorrow: scopeFiltered.filter((i) => matchesPeriodKey(i, "tomorrow")).length,
+      this_month: scopeFiltered.filter((i) => matchesPeriodKey(i, "this_month")).length,
+      next_month: scopeFiltered.filter((i) => matchesPeriodKey(i, "next_month")).length,
+      overdue: scopeFiltered.filter((i) => matchesPeriodKey(i, "overdue")).length,
+      all: scopeFiltered.length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeFiltered]);
+
+  // Base filtered (Branch + Telecaller + Period + Search, before Outcome filter) for Outcome counts & cards
+  const baseFiltered = useMemo(() => {
+    return scopeFiltered.filter((item) => matchesPeriodKey(item, datePeriod));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scopeFiltered, datePeriod, customMonth, fromDate, toDate]);
+
+  const filteredStats = useMemo(() => {
+    return {
+      total: baseFiltered.length,
+      interested: baseFiltered.filter((l) => matchesOutcomeKey(l.callOutcome, "Interested")).length,
+      callback: baseFiltered.filter((l) => matchesOutcomeKey(l.callOutcome, "Callback")).length,
+      notInterested: baseFiltered.filter((l) => matchesOutcomeKey(l.callOutcome, "Not Interested")).length,
+      noResponse: baseFiltered.filter((l) => matchesOutcomeKey(l.callOutcome, "No Response")).length,
+      switchedOffBusy: baseFiltered.filter((l) => matchesOutcomeKey(l.callOutcome, "Switched Off / Busy")).length,
+      other: baseFiltered.filter((l) => matchesOutcomeKey(l.callOutcome, "Other")).length,
+    };
+  }, [baseFiltered]);
+
+  // Filtered and Sorted Logs
+  const sortedAndFiltered = useMemo(() => {
+    const filtered = baseFiltered.filter((item) => matchesOutcomeKey(item.callOutcome, outcomeFilter));
 
     return filtered.sort((a, b) => {
       if (sortBy === "newest") {
@@ -181,7 +299,7 @@ export default function TelecallerUpdatesPage() {
       }
       return 0;
     });
-  }, [logs, searchTerm, outcomeFilter, branchFilter, telecallerFilter, sortBy]);
+  }, [baseFiltered, outcomeFilter, sortBy]);
 
   // Pagination slice (25 per page)
   const totalEntries = sortedAndFiltered.length;
@@ -367,35 +485,165 @@ export default function TelecallerUpdatesPage() {
         </header>
 
         {/* Content */}
-        <div className="p-7 max-w-7xl">
+        <div className="p-6 w-full">
+          {/* Period Filter & Call Outcome Pill Bars */}
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs mb-5 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1">
+                Period Filter:
+              </span>
+              {(
+                [
+                  { id: "today", label: "Today", count: periodCounts.today },
+                  { id: "tomorrow", label: "Tomorrow", count: periodCounts.tomorrow },
+                  { id: "this_month", label: "This Month", count: periodCounts.this_month },
+                  { id: "next_month", label: "Next Month", count: periodCounts.next_month },
+                  { id: "overdue", label: "Overdue", count: periodCounts.overdue },
+                  { id: "custom_month", label: "Custom Month" },
+                  { id: "custom", label: "Custom Date" },
+                  { id: "all", label: "All Logs", count: periodCounts.all },
+                ] as { id: typeof datePeriod; label: string; count?: number }[]
+              ).map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setDatePeriod(p.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer ${
+                    datePeriod === p.id
+                      ? p.id === "overdue"
+                        ? "bg-rose-600 text-white border-rose-600 shadow-xs"
+                        : "bg-[#0284c7] text-white border-[#0284c7] shadow-xs"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  <span>{p.label}</span>
+                  {typeof p.count === "number" && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                        datePeriod === p.id ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {p.count}
+                    </span>
+                  )}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm("");
+                  setBranchFilter("All");
+                  setTelecallerFilter("All");
+                  setOutcomeFilter("All");
+                  setDatePeriod("all");
+                  setFromDate("");
+                  setToDate("");
+                  setSortBy("newest");
+                }}
+                className="ml-auto px-3 py-1.5 rounded-lg text-[11.5px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+              >
+                Reset Filters
+              </button>
+            </div>
+
+            {datePeriod === "custom_month" && (
+              <div className="flex items-center gap-2 pt-1">
+                <span className="text-[11px] font-bold text-slate-500">Select Month:</span>
+                <input
+                  type="month"
+                  value={customMonth}
+                  onChange={(e) => setCustomMonth(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-700"
+                />
+              </div>
+            )}
+
+            {datePeriod === "custom" && (
+              <div className="flex items-center gap-2 pt-1">
+                <span className="text-[11px] font-bold text-slate-500">From:</span>
+                <input
+                  type="date"
+                  value={fromDate}
+                  onChange={(e) => setFromDate(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-700"
+                />
+                <span className="text-[11px] font-bold text-slate-500">To:</span>
+                <input
+                  type="date"
+                  value={toDate}
+                  onChange={(e) => setToDate(e.target.value)}
+                  className="px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-bold text-slate-700"
+                />
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+              <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider mr-1">
+                Call Outcome:
+              </span>
+              {(
+                [
+                  { key: "All", label: "All Outcomes", count: filteredStats.total },
+                  { key: "Interested", label: "Interested", count: filteredStats.interested },
+                  { key: "Callback", label: "Callback", count: filteredStats.callback },
+                  { key: "Not Interested", label: "Not Interested", count: filteredStats.notInterested },
+                  { key: "No Response", label: "No Response", count: filteredStats.noResponse },
+                  { key: "Switched Off / Busy", label: "Switched Off / Busy", count: filteredStats.switchedOffBusy },
+                  { key: "Other", label: "Other", count: filteredStats.other },
+                ] as const
+              ).map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  onClick={() => setOutcomeFilter(o.key)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11.5px] font-bold border transition cursor-pointer ${
+                    outcomeFilter === o.key
+                      ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                  }`}
+                >
+                  <span>{o.label}</span>
+                  <span
+                    className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                      outcomeFilter === o.key ? "bg-white/20 text-white" : "bg-slate-200 text-slate-700"
+                    }`}
+                  >
+                    {o.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Metrics summary banner */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5 mb-6">
             <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-xs">
               <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Total Calls Logged</p>
-              <p className="text-xl font-extrabold text-slate-900 mt-1">{stats.total || logs.length}</p>
+              <p className="text-xl font-extrabold text-slate-900 mt-1">{filteredStats.total}</p>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-emerald-100 bg-emerald-50/20 shadow-xs">
               <p className="text-[10px] font-bold text-emerald-700 uppercase tracking-wider">Interested</p>
               <p className="text-xl font-extrabold text-emerald-700 mt-1">
-                {stats.interested || logs.filter((l) => l.callOutcome === "Interested").length}
+                {filteredStats.interested}
               </p>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-sky-100 bg-sky-50/20 shadow-xs">
               <p className="text-[10px] font-bold text-[#0284c7] uppercase tracking-wider">Callback Requested</p>
               <p className="text-xl font-extrabold text-[#0284c7] mt-1">
-                {stats.callback || logs.filter((l) => l.callOutcome.includes("Callback")).length}
+                {filteredStats.callback}
               </p>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-rose-100 bg-rose-50/20 shadow-xs">
               <p className="text-[10px] font-bold text-rose-700 uppercase tracking-wider">Not Interested</p>
               <p className="text-xl font-extrabold text-rose-700 mt-1">
-                {stats.notInterested || logs.filter((l) => l.callOutcome === "Not Interested").length}
+                {filteredStats.notInterested}
               </p>
             </div>
             <div className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-xs">
               <p className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">No Response</p>
               <p className="text-xl font-extrabold text-slate-600 mt-1">
-                {stats.noResponse || logs.filter((l) => l.callOutcome === "No Response").length}
+                {filteredStats.noResponse}
               </p>
             </div>
           </div>

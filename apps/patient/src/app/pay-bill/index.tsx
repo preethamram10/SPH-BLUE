@@ -60,6 +60,10 @@ export default function PayBillScreen() {
   useFocusEffect(
     useCallback(() => {
       loadBills();
+      const timer = setInterval(() => {
+        loadBills();
+      }, 4000);
+      return () => clearInterval(timer);
     }, [loadBills])
   );
 
@@ -86,7 +90,7 @@ export default function PayBillScreen() {
         } else if (!silent) {
           Alert.alert(
             "Payment Pending",
-            res?.message || "Payment not yet completed. Please finish paying in Razorpay."
+            res?.message || "Payment not yet completed. Please finish paying via UPI."
           );
         }
       } catch (e: any) {
@@ -124,7 +128,7 @@ export default function PayBillScreen() {
         }),
       });
       if (!res?.success || !res.paymentLinkUrl) {
-        Alert.alert("Payment Error", res?.error || "Could not start Razorpay checkout.");
+        Alert.alert("Payment Error", res?.error || "Could not start UPI checkout.");
         return;
       }
 
@@ -135,7 +139,7 @@ export default function PayBillScreen() {
 
       await Linking.openURL(res.paymentLinkUrl);
     } catch (e: any) {
-      Alert.alert("Error", e.message || "Unable to open Razorpay.");
+      Alert.alert("Error", e.message || "Unable to open UPI checkout.");
     } finally {
       setPayingId(null);
     }
@@ -149,7 +153,7 @@ export default function PayBillScreen() {
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={styles.heading}>Pay Clinic Bill</Text>
-          <Text style={styles.sub}>Pending payments sent from Reception via Razorpay</Text>
+          <Text style={styles.sub}>Pending payments sent from Reception via UPI</Text>
         </View>
       </View>
 
@@ -178,7 +182,7 @@ export default function PayBillScreen() {
             </View>
             <Text style={styles.emptyTitle}>No Pending Bills</Text>
             <Text style={styles.emptySub}>
-              When Reception sends a payment request to your app, it will appear right here for instant Razorpay payment.
+              When Reception sends a payment request to your app, it will appear right here for instant UPI payment.
             </Text>
           </View>
         ) : (
@@ -190,18 +194,16 @@ export default function PayBillScreen() {
             return (
               <View key={bill.id} style={styles.billCard}>
                 <View style={styles.billTopRow}>
-                  <View style={styles.tokenPill}>
-                    <Text style={styles.tokenText}>{bill.token || "SPH"}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.patientName} numberOfLines={1}>{bill.patientName}</Text>
+                    <Text style={styles.docLine} numberOfLines={1}>
+                      {bill.doctorName || "Clinic Specialist"} • {bill.branch || "Clinic"}
+                    </Text>
                   </View>
                   <View style={styles.pendingPill}>
-                    <Text style={styles.pendingText}>PAYMENT PENDING</Text>
+                    <Text style={styles.pendingText}>PENDING</Text>
                   </View>
                 </View>
-
-                <Text style={styles.patientName}>{bill.patientName}</Text>
-                <Text style={styles.docLine}>
-                  Doctor: {bill.doctorName || "Clinic Specialist"} • {bill.branch || "Clinic"}
-                </Text>
 
                 <View style={styles.breakdownBox}>
                   {Number(bill.consultationFee || 0) > 0 && (
@@ -245,7 +247,7 @@ export default function PayBillScreen() {
                   ) : (
                     <>
                       <Ionicons name="card-outline" size={16} color="#ffffff" />
-                      <Text style={styles.payBtnText}>Pay ₹{total.toLocaleString()} with Razorpay</Text>
+                      <Text style={styles.payBtnText}>Pay ₹{total.toLocaleString()} with UPI</Text>
                     </>
                   )}
                 </TouchableOpacity>

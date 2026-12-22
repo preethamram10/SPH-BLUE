@@ -288,7 +288,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
             else if (typeof pf.dietFee === "number") setDietPlanFee(pf.dietFee);
             else if (pf.dietPlanFee !== undefined && pf.dietPlanFee !== null && pf.dietPlanFee !== "") setDietPlanFee(Number(pf.dietPlanFee) || 0);
             else if (pf.dietFee !== undefined && pf.dietFee !== null && pf.dietFee !== "") setDietPlanFee(Number(pf.dietFee) || 0);
-            else setDietPlanFee(500);
+            else setDietPlanFee(0);
           } else {
             setDietPlanFee(0);
           }
@@ -692,7 +692,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
     setIsSubmitting(true);
     try {
       const hasDiet = Boolean(dietPlan && dietPlan.trim().length > 0);
-      const effectiveDietFee = hasDiet ? (Number(dietPlanFee) || 0) : 0;
+      const effectiveDietFee = Number(dietPlanFee) || 0;
       const effectiveInterval =
         !followUpInterval || followUpInterval === "Custom Date" || (followUpInterval === "No Follow-up" && followUpDate)
           ? followUpDate || "1 Month"
@@ -1652,18 +1652,43 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                     </div>
                   </div>
                 ) : (
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1 text-xs">Amount (₹) (Optional - Can also be entered at Reception)</label>
-                    <input
-                      type="number"
-                      placeholder="Enter amount (optional)..."
-                      value={consultationFee}
-                      onChange={(e) => setConsultationFee(e.target.value)}
-                      disabled={isCompleted || isFeeAlreadyCollected || Boolean(patientData?.telecallerConsultationPaid)}
-                      className="w-full p-2.5 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 text-xs font-bold disabled:bg-slate-100 disabled:text-slate-500"
-                    />
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1 text-xs">Amount (₹) (Optional - Can also be entered at Reception)</label>
+                      <input
+                        type="number"
+                        placeholder="Enter amount (optional)..."
+                        value={consultationFee}
+                        onChange={(e) => setConsultationFee(e.target.value)}
+                        disabled={isCompleted || isFeeAlreadyCollected || Boolean(patientData?.telecallerConsultationPaid)}
+                        className="w-full p-2.5 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 text-xs font-bold disabled:bg-slate-100 disabled:text-slate-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1 text-xs">Diet Plan Amount (₹)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="0 (saved from Diet Plan or enter here)..."
+                        value={dietPlanFee > 0 ? String(dietPlanFee) : ""}
+                        onChange={(e) => setDietPlanFee(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                        disabled={isCompleted || isFeeAlreadyCollected}
+                        className="w-full p-2.5 rounded-lg border border-slate-300 text-slate-800 focus:outline-none focus:ring-1 focus:ring-sky-500 text-xs font-bold disabled:bg-slate-100 disabled:text-slate-500"
+                      />
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-600">
+                        Total Amount (Target Amount):
+                      </span>
+                      <span className="font-black text-slate-900">
+                        ₹{((parseFloat(consultationFee) || 0) + (Number(dietPlanFee) || 0)).toLocaleString()}
+                      </span>
+                    </div>
+
                     {patientData?.telecallerConsultationPaid && (
-                      <div className="mt-2 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                      <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
                         <span className="text-[11px] font-extrabold text-emerald-800">
                           ✓ Paid Consultation (via Telecaller)
                         </span>

@@ -144,10 +144,20 @@ export async function POST(req: NextRequest) {
         );
       }
 
+      const billAmt = pendingAppt.totalAmountDue || totalAmountDue || 0;
+      sendFcmNotification({
+        title: "Payment Request Received",
+        body: `Please pay ₹${billAmt} for your consultation at ${pendingAppt.branch || "Clinic"} in the Patient App.`,
+        roles: ["PATIENT"],
+        phones: [pendingAppt.phone],
+        includeAllBranchesForRoles: [],
+        data: { type: "PATIENT_PAYMENT_REQUEST", appointmentId: String(pendingAppt.id || "") },
+      }).catch(() => {});
+
       return NextResponse.json({
         success: true,
         pendingAppPayment: true,
-        message: `Bill of ₹${pendingAppt.totalAmountDue || totalAmountDue || 0} sent to Patient App!`,
+        message: `Bill of ₹${billAmt} sent to Patient App!`,
         appointment: pendingAppt,
       });
     }
@@ -253,6 +263,61 @@ export async function POST(req: NextRequest) {
     console.error("Payment API error:", error);
     return NextResponse.json(
       { success: false, error: error.message || "Failed to process payment." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    const appointmentId = req.nextUrl.searchParams.get("appointmentId") || "";
+    if (!appointmentId) {
+      return NextResponse.json({ success: false, error: "appointmentId is required." }, { status: 400 });
+    }
+    const appt = await appointmentService.getAppointmentById(appointmentId);
+    if (!appt) {
+      return NextResponse.json({ success: false, error: "Appointment not found." }, { status: 404 });
+    }
+    const isPaid =
+      Boolean(appt.isFeeCollected) ||
+      String(appt.status || "").toUpperCase() === "COMPLETED";
+
+    return NextResponse.json({
+      success: true,
+      paid: isPaid,
+      pendingAppPayment: Boolean((appt as any).pendingAppPayment),
+      status: appt.status,
+      totalPaid: appt.totalPaid ?? appt.totalAmountDue ?? 0,
+      paymentMethod: appt.paymentMethod,
+      invoiceId: (appt as any).invoiceId,
+      appointment: appt,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || "Failed to check payment status." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const appointmentId = req.nextUrl.searchParams.get("appointmentId") || "";
+    if (!appointmentId) {
+      return NextResponse.json({ success: false, error: "appointmentId is required." }, { status: 400 });
+    }
+    const updated = await appointmentService.cancelPatientAppPayment(appointmentId);
+    if (!updated) {
+      return NextResponse.json({ success: false, error: "Appointment not found." }, { status: 404 });
+    }
+    return NextResponse.json({
+      success: true,
+      message: "Patient App payment request cancelled.",
+      appointment: updated,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || "Failed to cancel Patient App payment." },
       { status: 500 }
     );
   }

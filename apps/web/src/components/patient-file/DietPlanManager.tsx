@@ -3,7 +3,9 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
   DIET_CONDITIONS,
+  DEFAULT_MEAL_POOLS,
   DietCondition,
+  DietMealPools,
   calculateBMI,
   generate30DayDietPlan,
   generate30DayDietSchedule,
@@ -73,9 +75,10 @@ export function DietPlanManager({
   const [showBMIInfoModal, setShowBMIInfoModal] = useState(false);
   const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
 
-  const [dietFee, setDietFee] = useState<number>(
-    typeof initialDietFee === "number" ? initialDietFee : initialDietPlan ? 500 : 0
+  const [dietFeeInput, setDietFeeInput] = useState<string>(
+    typeof initialDietFee === "number" && initialDietFee > 0 ? String(initialDietFee) : ""
   );
+  const dietFee = Math.max(0, parseInt(dietFeeInput, 10) || 0);
   const [planText, setPlanText] = useState<string>(initialDietPlan || "");
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -84,6 +87,28 @@ export function DietPlanManager({
     initialDietPlan && parse30DayDietPlan(initialDietPlan).length === 0 ? "raw" : "table"
   );
   const [activeDayFilter, setActiveDayFilter] = useState<"all" | "1-15" | "16-30">("all");
+  const [customConditions, setCustomConditions] = useState<DietCondition[]>(DIET_CONDITIONS);
+  const [customMealPools, setCustomMealPools] = useState<DietMealPools>(DEFAULT_MEAL_POOLS);
+  const [combinationPlans, setCombinationPlans] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    fetch("/api/admin/diet-plans", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data?.success && data.templates) {
+          if (Array.isArray(data.templates.conditions) && data.templates.conditions.length > 0) {
+            setCustomConditions(data.templates.conditions);
+          }
+          if (data.templates.mealPools) {
+            setCustomMealPools(data.templates.mealPools);
+          }
+          if (data.templates.combinationPlans && typeof data.templates.combinationPlans === "object") {
+            setCombinationPlans(data.templates.combinationPlans);
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Sync initial plan and fee if passed later
   useEffect(() => {
@@ -96,10 +121,12 @@ export function DietPlanManager({
   }, [initialDietPlan]);
 
   useEffect(() => {
-    if (typeof initialDietFee === "number") {
-      setDietFee(initialDietFee);
+    if (typeof initialDietFee === "number" && initialDietFee > 0) {
+      setDietFeeInput(String(initialDietFee));
+    } else if (typeof initialDietFee === "number" && initialDietFee === 0 && initialDietPlan) {
+      setDietFeeInput("0");
     }
-  }, [initialDietFee]);
+  }, [initialDietFee, initialDietPlan]);
 
   const bmiInfo = useMemo(() => {
     return calculateBMI(metrics.heightCm, metrics.weightKg);
@@ -112,12 +139,12 @@ export function DietPlanManager({
   };
 
   const selectAllCategory = (category: "digestive" | "deficiency" | "metabolic") => {
-    const ids = DIET_CONDITIONS.filter((c) => c.category === category).map((c) => c.id);
+    const ids = customConditions.filter((c) => c.category === category).map((c) => c.id);
     setSelectedConditions((prev) => Array.from(new Set([...prev, ...ids])));
   };
 
   const clearAllCategory = (category: "digestive" | "deficiency" | "metabolic") => {
-    const ids = new Set(DIET_CONDITIONS.filter((c) => c.category === category).map((c) => c.id));
+    const ids = new Set(customConditions.filter((c) => c.category === category).map((c) => c.id));
     setSelectedConditions((prev) => prev.filter((id) => !ids.has(id)));
   };
 
@@ -128,9 +155,11 @@ export function DietPlanManager({
     return generate30DayDietSchedule(
       selectedConditions,
       metrics.age,
-      bmiInfo.category
+      bmiInfo.category,
+      customConditions,
+      customMealPools
     );
-  }, [parsedSchedule, selectedConditions, metrics.age, bmiInfo.category]);
+  }, [parsedSchedule, selectedConditions, metrics.age, bmiInfo.category, customConditions, customMealPools]);
 
   const displayedDays = useMemo(() => {
     if (activeDayFilter === "1-15") return daySchedule.filter((d) => d.day <= 15);
@@ -138,8 +167,14 @@ export function DietPlanManager({
     return daySchedule;
   }, [daySchedule, activeDayFilter]);
 
-  // Generate 30-Day Plan based on options
+  // Generate 30-Day Plan based on options (uses Admin/HR saved combination plan if present)
   const handleGeneratePlan = () => {
+    const comboKey = [...selectedConditions].sort().join("+");
+    if (comboKey && combinationPlans[comboKey]) {
+      setPlanText(combinationPlans[comboKey]);
+      setViewMode(parse30DayDietPlan(combinationPlans[comboKey]).length > 0 ? "table" : "raw");
+      return;
+    }
     const generated = generate30DayDietPlan(
       {
         name: patientData.patientName,
@@ -150,7 +185,9 @@ export function DietPlanManager({
       },
       metrics,
       selectedConditions,
-      dietFee
+      dietFee,
+      customConditions,
+      customMealPools
     );
     setPlanText(generated);
     setViewMode("table");
@@ -198,9 +235,9 @@ export function DietPlanManager({
   };
 
   const filteredConditions = useMemo(() => {
-    if (activeCategory === "all") return DIET_CONDITIONS;
-    return DIET_CONDITIONS.filter((c) => c.category === activeCategory);
-  }, [activeCategory]);
+    if (activeCategory === "all") return customConditions;
+    return customConditions.filter((c) => c.category === activeCategory);
+  }, [activeCategory, customConditions]);
 
   return (
     <div
@@ -493,36 +530,19 @@ export function DietPlanManager({
         <div className="flex items-center gap-3 w-full md:w-auto">
           <div>
             <label className="block text-[11px] font-bold text-slate-700">
-              Diet Plan Fee (₹)
+              Diet Plan Amount (₹) <span className="text-rose-500">*</span>
             </label>
             <div className="flex items-center gap-1.5 mt-1">
               <span className="text-xs font-black text-slate-400">₹</span>
               <input
                 type="number"
                 min={0}
-                step={50}
-                value={dietFee}
-                onChange={(e) => setDietFee(Math.max(0, parseInt(e.target.value) || 0))}
-                className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-black text-slate-900 bg-white focus:outline-none focus:ring-1 focus:ring-sky-500"
+                placeholder="Enter amount..."
+                value={dietFeeInput}
+                onChange={(e) => setDietFeeInput(e.target.value.replace(/[^\d]/g, ""))}
+                className="w-36 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-black text-slate-900 bg-white focus:outline-none focus:ring-1 focus:ring-sky-500"
               />
             </div>
-          </div>
-
-          <div className="flex items-center gap-1 self-end">
-            {[0, 300, 500, 1000].map((amt) => (
-              <button
-                key={amt}
-                type="button"
-                onClick={() => setDietFee(amt)}
-                className={`px-2 py-1 rounded-md text-[11px] font-bold border transition-colors ${
-                  dietFee === amt
-                    ? "bg-sky-600 text-white border-sky-600"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
-                }`}
-              >
-                {amt === 0 ? "Free" : `₹${amt}`}
-              </button>
-            ))}
           </div>
         </div>
 
@@ -540,7 +560,13 @@ export function DietPlanManager({
           <button
             type="button"
             disabled={isSaving || !planText}
-            onClick={() => onSavePlan(planText, dietFee, false)}
+            onClick={() => {
+              if (dietFeeInput.trim() === "") {
+                alert("Please enter the Diet Plan Amount before saving (enter 0 if free).");
+                return;
+              }
+              onSavePlan(planText, dietFee, false);
+            }}
             className="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-50"
           >
             <Save className="w-4 h-4 text-slate-600" />
@@ -550,7 +576,13 @@ export function DietPlanManager({
           <button
             type="button"
             disabled={isSaving || !planText}
-            onClick={() => onSavePlan(planText, dietFee, true)}
+            onClick={() => {
+              if (dietFeeInput.trim() === "") {
+                alert("Please enter the Diet Plan Amount before sending (enter 0 if free).");
+                return;
+              }
+              onSavePlan(planText, dietFee, true);
+            }}
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-2 shadow-sm transition-all disabled:opacity-50"
             title="Saves plan and sends directly to Reception for Fee Collection"
           >

@@ -654,68 +654,103 @@ export interface DayDietPlan {
   dinner: string;
 }
 
-export function generate30DayDietSchedule(
-  selectedConditionIds: string[],
-  age: number,
-  bmiCategory: string
-): DayDietPlan[] {
-  const selected = DIET_CONDITIONS.filter((c) => selectedConditionIds.includes(c.id));
-  const isDigestive = selected.some((c) => c.category === "digestive");
-  const isSugarBp = selectedConditionIds.includes("sugar") || selectedConditionIds.includes("bp");
-  const isWeightLoss = selectedConditionIds.includes("weight_loss");
+export interface DietMealPools {
+  breakfastDefault: string[];
+  breakfastDigestive: string;
+  breakfastSugarBp: string;
+  breakfastWeightLoss: string;
+  lunchDefault: string[];
+  lunchDigestive: string;
+  lunchSugarBp: string;
+  snacksDefault: string[];
+  dinnerDefault: string[];
+  dinnerDigestive: string;
+}
 
-  // Rotating varied menu pool based on clinical conditions
-  const breakfastPool = [
-    isDigestive
-      ? "Steamed Ragi / Moong Dal Idli (2) + Strained Mint Chutney + 5 Soaked Almonds"
-      : isSugarBp
-      ? "Methi & Sprouted Moong Chilla (2) + Coriander Dip + 1 Walnut"
-      : "Vegetable Oats Porridge with Cinnamon & Chia Seeds + 5 Soaked Almonds",
+export const DEFAULT_MEAL_POOLS: DietMealPools = {
+  breakfastDefault: [
+    "Vegetable Oats Porridge with Cinnamon & Chia Seeds + 5 Soaked Almonds",
     "Sprouted Green Moong & Besan Chilla with Grated Lauki + Lukewarm Herbal Tea",
-    isWeightLoss
-      ? "Boiled Egg Whites (2) / Steamed Tofu Bowl + Sliced Cucumbers & Flaxseeds"
-      : "Vegetable Daliya / Broken Wheat Upma with Green Beans & Carrots",
+    "Vegetable Daliya / Broken Wheat Upma with Green Beans & Carrots",
     "Steamed Oats & Vegetable Idlis (2-3) with Fresh Coconut-Coriander Chutney",
     "Warm Ragi Malt / Porridge (sugar-free) + Handful of Roasted Pumpkin Seeds",
     "Soft Poha with Steamed Peas, Turmeric, Lemon Juice + 4 Soaked Black Raisins",
-    "Mixed Sprouts Chaat (Steamed) with Pomegranate Arils & Roasted Jeera Powder"
-  ];
-
-  const lunchPool = [
-    isDigestive
-      ? "Yellow Moong Dal Khichdi + Steamed Bottle Gourd (Lauki) + 1 Cup Thin Buttermilk"
-      : isSugarBp
-      ? "2 Jowar / Multigrain Rotis + Palak Dal + Sautéed Karela / Bhindi + Fresh Curd"
-      : "1-2 Phulkas + Mixed Vegetable Curry + Yellow Tadka Moong Dal + Cucumber Salad",
+    "Mixed Sprouts Chaat (Steamed) with Pomegranate Arils & Roasted Jeera Powder",
+  ],
+  breakfastDigestive: "Steamed Ragi / Moong Dal Idli (2) + Strained Mint Chutney + 5 Soaked Almonds",
+  breakfastSugarBp: "Methi & Sprouted Moong Chilla (2) + Coriander Dip + 1 Walnut",
+  breakfastWeightLoss: "Boiled Egg Whites (2) / Steamed Tofu Bowl + Sliced Cucumbers & Flaxseeds",
+  lunchDefault: [
+    "1-2 Phulkas + Mixed Vegetable Curry + Yellow Tadka Moong Dal + Cucumber Salad",
     "1 Small Bowl Brown/White Rice + Drumstick Sambar + Steamed Ridge Gourd (Turai)",
     "2 Multigrain Rotis + Paneer/Tofu Bhurji (light oil) + Masoor Dal + Roasted Jeera Buttermilk",
     "1 Bowl Steamed Quinoa or Jasmine Rice + Palak Dal + Boiled Pumpkin Sabzi",
     "2 Jowar Rotis + Methi Sabzi + Yellow Toor Dal + Carrot-Cucumber Slices",
     "Moong Dal & Vegetable Stew + 1 Phulka or 1/2 Cup Rice + Churned Curd with Rock Salt",
-    "2 Multigrain Phulkas + Lauki Chana Dal Curry + Fresh Coriander Curd"
-  ];
-
-  const snacksPool = [
+    "2 Multigrain Phulkas + Lauki Chana Dal Curry + Fresh Coriander Curd",
+  ],
+  lunchDigestive: "Yellow Moong Dal Khichdi + Steamed Bottle Gourd (Lauki) + 1 Cup Thin Buttermilk",
+  lunchSugarBp: "2 Jowar / Multigrain Rotis + Palak Dal + Sautéed Karela / Bhindi + Fresh Curd",
+  snacksDefault: [
     "Roasted Makhana (Foxnuts) with rock salt + 1 Cup Warm Fennel (Saunf) Tea",
     "Fresh Tender Coconut Water + Handful of Roasted Sunflower & Pumpkin Seeds",
     "1 Bowl Fresh Sweet Papaya Slices or Steamed Apple with Cinnamon",
     "Boiled Chickpeas (Sundal) / Roasted Chana + 1 Glass Spiced Buttermilk",
     "Chamomile / Tulsi Ginger Herbal Infusion + 2 Soaked Dried Figs (Anjeer)",
     "1 Bowl Pomegranate / Guava Slices + 5 Soaked Almonds & 1 Walnut",
-    "Spiced Warm Vegetable Broth with Black Pepper & Coriander Leaves"
-  ];
-
-  const dinnerPool = [
-    isDigestive
-      ? "Light Vegetable Daliya Khichdi with 1/2 tsp A2 Ghee + Warm Bottle Gourd Soup"
-      : "1 Jowar Roti + Steamed Bottle Gourd (Lauki) Curry + Clear Moong Dal Soup",
+    "Spiced Warm Vegetable Broth with Black Pepper & Coriander Leaves",
+  ],
+  dinnerDefault: [
+    "1 Jowar Roti + Steamed Bottle Gourd (Lauki) Curry + Clear Moong Dal Soup",
     "Warm Pumpkin & Carrot Pureed Soup + Grilled Paneer/Tofu Cubes (lightly spiced)",
     "Moong Dal Khichdi with Tender French Beans & Cumin Infusion",
     "1 Soft Phulka + Sautéed Zucchini & Bottle Gourd + Yellow Dal Soup",
     "Steamed Vegetable & Lentil Stew with a pinch of Hing and A2 Cow Ghee",
     "1 Multigrain Roti + Cooked Spinach & Sweet Corn Sabzi + Light Rasam Soup",
-    "Light Oats Khichdi with Grated Bottle Gourd, Carrots & Roasted Cumin"
-  ];
+    "Light Oats Khichdi with Grated Bottle Gourd, Carrots & Roasted Cumin",
+  ],
+  dinnerDigestive: "Light Vegetable Daliya Khichdi with 1/2 tsp A2 Ghee + Warm Bottle Gourd Soup",
+};
+
+export function generate30DayDietSchedule(
+  selectedConditionIds: string[],
+  age: number,
+  bmiCategory: string,
+  customConditions?: DietCondition[],
+  customMealPools?: DietMealPools
+): DayDietPlan[] {
+  const activeConditions =
+    customConditions && customConditions.length > 0 ? customConditions : DIET_CONDITIONS;
+  const pools = customMealPools || DEFAULT_MEAL_POOLS;
+
+  const selected = activeConditions.filter((c) => selectedConditionIds.includes(c.id));
+  const isDigestive = selected.some((c) => c.category === "digestive");
+  const isSugarBp = selectedConditionIds.includes("sugar") || selectedConditionIds.includes("bp");
+  const isWeightLoss = selectedConditionIds.includes("weight_loss");
+
+  const breakfastPool = [...(pools.breakfastDefault.length ? pools.breakfastDefault : DEFAULT_MEAL_POOLS.breakfastDefault)];
+  breakfastPool[0] = isDigestive
+    ? pools.breakfastDigestive || DEFAULT_MEAL_POOLS.breakfastDigestive
+    : isSugarBp
+      ? pools.breakfastSugarBp || DEFAULT_MEAL_POOLS.breakfastSugarBp
+      : breakfastPool[0];
+  if (isWeightLoss && breakfastPool.length > 2) {
+    breakfastPool[2] = pools.breakfastWeightLoss || DEFAULT_MEAL_POOLS.breakfastWeightLoss;
+  }
+
+  const lunchPool = [...(pools.lunchDefault.length ? pools.lunchDefault : DEFAULT_MEAL_POOLS.lunchDefault)];
+  lunchPool[0] = isDigestive
+    ? pools.lunchDigestive || DEFAULT_MEAL_POOLS.lunchDigestive
+    : isSugarBp
+      ? pools.lunchSugarBp || DEFAULT_MEAL_POOLS.lunchSugarBp
+      : lunchPool[0];
+
+  const snacksPool = pools.snacksDefault.length ? pools.snacksDefault : DEFAULT_MEAL_POOLS.snacksDefault;
+
+  const dinnerPool = [...(pools.dinnerDefault.length ? pools.dinnerDefault : DEFAULT_MEAL_POOLS.dinnerDefault)];
+  if (isDigestive) {
+    dinnerPool[0] = pools.dinnerDigestive || DEFAULT_MEAL_POOLS.dinnerDigestive;
+  }
 
   const schedule: DayDietPlan[] = [];
   for (let day = 1; day <= 30; day++) {
@@ -788,10 +823,14 @@ export function generate30DayDietPlan(
   },
   metrics: PatientMetrics,
   selectedConditionIds: string[],
-  dietFee: number
+  dietFee: number,
+  customConditions?: DietCondition[],
+  customMealPools?: DietMealPools
 ): string {
   const { bmi, category, idealWeightRange } = calculateBMI(metrics.heightCm, metrics.weightKg);
-  const selected = DIET_CONDITIONS.filter((c) => selectedConditionIds.includes(c.id));
+  const activeConditions =
+    customConditions && customConditions.length > 0 ? customConditions : DIET_CONDITIONS;
+  const selected = activeConditions.filter((c) => selectedConditionIds.includes(c.id));
 
   // Collect foods to eat and avoid uniquely
   const allEat = Array.from(new Set(selected.flatMap((c) => c.foodsToEat)));
@@ -832,7 +871,13 @@ export function generate30DayDietPlan(
     : "1 Cup warm water with a pinch of roasted fennel powder or golden milk";
 
   const conditionNames = selected.map((c) => c.name).join(", ") || "General Wellness & Digestion Alignment";
-  const daysTable = generate30DayDietSchedule(selectedConditionIds, metrics.age, category);
+  const daysTable = generate30DayDietSchedule(
+    selectedConditionIds,
+    metrics.age,
+    category,
+    activeConditions,
+    customMealPools
+  );
 
   const planText = `
 ================================================================================

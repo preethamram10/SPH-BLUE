@@ -361,25 +361,27 @@ export async function GET(req: Request) {
       let split = "Consultation";
       const rawMethod = (a.paymentMethod || (a as any).paymentMode || "").toUpperCase();
       if (pType === "package" || isPkg || (a.notes && a.notes.toLowerCase().includes("package"))) {
-        split = "Package";
+        split = dFee > 0 ? "Package + Diet Plan" : "Package";
       } else if (pType === "acute" || rawMethod.includes("ACUTE")) {
-        split = "Acute";
+        split = dFee > 0 ? "Acute + Diet Plan" : "Acute";
       } else if (pType === "split") {
         if (mFee > 0 && cFee > 0) {
-          split = "Consultation & Medicine";
+          split = dFee > 0 ? "Consultation & Medicine + Diet Plan" : "Consultation & Medicine";
         } else if (mFee > 0) {
-          split = "Medicine";
+          split = dFee > 0 ? "Medicine + Diet Plan" : "Medicine";
+        } else if (cFee > 0) {
+          split = dFee > 0 ? "Consultation + Diet Plan" : "Consultation";
         } else if (dFee > 0) {
           split = "Diet Plan";
         } else {
           split = "Consultation";
         }
-      } else if (mFee > 0 && cFee === 0) {
-        split = "Medicine";
+      } else if (mFee > 0 && cFee === 0 && pType !== "consult_and_med") {
+        split = dFee > 0 ? "Medicine + Diet Plan" : "Medicine";
       } else if (pType === "consult_and_med" || (mFee > 0 && cFee > 0)) {
-        split = "Consultation & Medicine";
+        split = dFee > 0 ? "Consultation & Medicine + Diet Plan" : "Consultation & Medicine";
       } else if (pType === "consultation") {
-        split = "Consultation";
+        split = dFee > 0 ? "Consultation + Diet Plan" : "Consultation";
       } else if (dFee > 0 && cFee === 0 && mFee === 0) {
         split = "Diet Plan";
       } else if (dFee > 0) {

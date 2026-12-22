@@ -4,7 +4,19 @@ import { staffLeaveService } from "@spiritualhomeo/database";
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { staffId, staffName, branch, leaveType, fromDate, toDate, joiningDate, reason } = body;
+    const {
+      staffId,
+      staffName,
+      branch,
+      leaveType,
+      permissionFromTime,
+      permissionToTime,
+      halfDaySlot,
+      fromDate,
+      toDate,
+      joiningDate,
+      reason,
+    } = body;
 
     if (!staffId || !leaveType || !fromDate || !toDate || !reason) {
       return NextResponse.json({ error: "Missing required leave fields" }, { status: 400 });
@@ -15,6 +27,9 @@ export async function POST(req: Request) {
       staffName: staffName || "Staff Member",
       branch: branch || "KPHB Branch",
       leaveType,
+      permissionFromTime: permissionFromTime || undefined,
+      permissionToTime: permissionToTime || undefined,
+      halfDaySlot: halfDaySlot || undefined,
       fromDate,
       toDate,
       joiningDate: joiningDate || toDate,

@@ -26,11 +26,75 @@ interface DietAppointment {
   patientName: string;
   doctorName?: string;
   branch?: string;
+  diseases?: string;
   appointmentDate: string;
   dietPlan?: string;
   dietPlanFee?: number;
   isFeeCollected?: boolean;
   status: string;
+}
+
+interface DayDietRow {
+  day: number;
+  breakfast: string;
+  lunch: string;
+  snacks: string;
+  dinner: string;
+}
+
+function parseDietPlanStructured(planText?: string): {
+  optedFocus: string;
+  summaryLines: string[];
+  days: DayDietRow[];
+} {
+  if (!planText || !planText.trim()) return { optedFocus: "", summaryLines: [], days: [] };
+  const days: DayDietRow[] = [];
+  const regex =
+    /\[?DAY\s*(\d+)\]?:?\s*[\r\n]+\s*(?:[•*-]\s*)?Breakfast:[ \t]*([^\r\n]*)[\r\n]+\s*(?:[•*-]\s*)?Lunch:[ \t]*([^\r\n]*)[\r\n]+\s*(?:[•*-]\s*)?Snacks:[ \t]*([^\r\n]*)[\r\n]+\s*(?:[•*-]\s*)?Dinner:[ \t]*([^\r\n]*)/gi;
+  let match: RegExpExecArray | null;
+  let firstDayIndex = planText.length;
+  while ((match = regex.exec(planText)) !== null) {
+    if (match.index < firstDayIndex) firstDayIndex = match.index;
+    const dayNum = parseInt(match[1], 10);
+    if (!Number.isNaN(dayNum)) {
+      days.push({
+        day: dayNum,
+        breakfast: match[2].trim(),
+        lunch: match[3].trim(),
+        snacks: match[4].trim(),
+        dinner: match[5].trim(),
+      });
+    }
+  }
+  const headerText = planText.slice(0, firstDayIndex).trim();
+  let optedFocus = "";
+  const summaryLines: string[] = [];
+  if (headerText) {
+    let skipSection = false;
+    for (const raw of headerText.split(/\r?\n/)) {
+      const l = raw.trim();
+      if (!l || /^[=-]+$/.test(l)) continue;
+      if (/SPIRITUAL HOMEOPATHY CLINICS - PERSONALIZED 30-DAY DIET PLAN/i.test(l)) continue;
+      if (/^PATIENT DETAILS:/i.test(l)) continue;
+      if (/^•\s*(Patient Name|Reg ID|Age|Height|Weight|Calculated BMI|Healthy Ideal Weight|Prescribed Diet Plan Fee):/i.test(l)) continue;
+      if (/CRITICAL 30-MINUTE DIGESTION RULE|^1\.\s*FOODS TO CONSUME|^2\.\s*FOODS TO STRICTLY AVOID|^3\.\s*MORNING & BEDTIME|^4\.\s*PERSONALIZED 30-DAY DAILY MEAL TABLE/i.test(l)) {
+        skipSection = true;
+        continue;
+      }
+      const focusMatch = l.match(/Clinical Focus & Deficiencies:\s*(.+)/i);
+      if (focusMatch) {
+        optedFocus = focusMatch[1].trim();
+        continue;
+      }
+      if (skipSection) continue;
+      summaryLines.push(l);
+    }
+  }
+  return {
+    optedFocus,
+    summaryLines,
+    days: days.sort((a, b) => a.day - b.day),
+  };
 }
 
 function formatDDMMYYYY(dateStr?: string): string {
@@ -49,6 +113,7 @@ export default function DietPlanScreen() {
   const [selectedProfileKey, setSelectedProfileKey] = useState<string>("ALL");
   const [dietAppointments, setDietAppointments] = useState<DietAppointment[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [dayFilter, setDayFilter] = useState<"ALL" | "1-15" | "16-30">("ALL");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -216,12 +281,20 @@ export default function DietPlanScreen() {
                   onPress={() => setExpandedId(isExpanded ? null : apt.id)}
                   style={styles.cardHeader}
                 >
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flex: 1, gap: 3 }}>
                     <Text style={styles.patName}>{apt.patientName}</Text>
                     <Text style={styles.meta}>
-                      Doctor: {apt.doctorName || "Clinic Specialist"} •{" "}
+                      {apt.doctorName || "Clinic Specialist"} •{" "}
                       {formatDDMMYYYY(apt.appointmentDate)}
                     </Text>
+                    {apt.diseases ? (
+                      <View style={styles.problemPill}>
+                        <Ionicons name="medkit-outline" size={12} color="#475569" />
+                        <Text style={styles.problemText} numberOfLines={1}>
+                          Problem: {apt.diseases}
+                        </Text>
+                      </View>
+                    ) : null}
                     {apt.registrationId ? (
                       <Text style={styles.regIdText}>ID: {apt.registrationId}</Text>
                     ) : null}
@@ -233,18 +306,126 @@ export default function DietPlanScreen() {
                   />
                 </TouchableOpacity>
 
-                {isExpanded ? (
-                  <View style={styles.planBody}>
-                    <Text style={styles.planText}>{apt.dietPlan}</Text>
-                  </View>
-                ) : null}
+                {isExpanded ? (() => {
+                  const { optedFocus, summaryLines, days } = parseDietPlanStructured(apt.dietPlan);
+                  const visibleDays = days.filter((d) => {
+                    if (dayFilter === "1-15") return d.day >= 1 && d.day <= 15;
+                    if (dayFilter === "16-30") return d.day >= 16;
+                    return true;
+                  });
+
+                  return (
+                    <View style={styles.planBody}>
+                      {(optedFocus || summaryLines.length > 0) && (
+                        <View style={styles.summaryBox}>
+                          {optedFocus ? (
+                            <Text style={styles.summaryHeading}>
+                              {optedFocus}
+                            </Text>
+                          ) : null}
+                          {summaryLines.map((line, idx) => {
+                            const isSecHeading = /^\d+\.\s+/.test(line);
+                            return (
+                              <Text
+                                key={idx}
+                                style={isSecHeading ? styles.summarySubHeading : styles.summaryLine}
+                              >
+                                {line}
+                              </Text>
+                            );
+                          })}
+                        </View>
+                      )}
+
+                      {days.length > 0 ? (
+                        <>
+                          <View style={styles.filterRow}>
+                            {(
+                              [
+                                { key: "ALL", label: `All (${days.length} Days)` },
+                                { key: "1-15", label: "Days 1 - 15" },
+                                { key: "16-30", label: "Days 16 - 30" },
+                              ] as const
+                            ).map((f) => {
+                              const active = dayFilter === f.key;
+                              return (
+                                <TouchableOpacity
+                                  key={f.key}
+                                  style={[styles.filterPill, active && styles.filterPillActive]}
+                                  onPress={() => setDayFilter(f.key)}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.filterPillText,
+                                      active && styles.filterPillTextActive,
+                                    ]}
+                                  >
+                                    {f.label}
+                                  </Text>
+                                </TouchableOpacity>
+                              );
+                            })}
+                          </View>
+
+                          <ScrollView horizontal showsHorizontalScrollIndicator={true}>
+                            <View style={styles.tableWrap}>
+                              <View style={styles.tableHeaderRow}>
+                                <Text style={[styles.thCell, styles.colDay]}>Day</Text>
+                                <Text style={[styles.thCell, styles.colMeal]}>Breakfast</Text>
+                                <Text style={[styles.thCell, styles.colMeal]}>Lunch</Text>
+                                <Text style={[styles.thCell, styles.colMeal]}>Snacks</Text>
+                                <Text style={[styles.thCell, styles.colMeal, { borderRightWidth: 0 }]}>
+                                  Dinner
+                                </Text>
+                              </View>
+                              {visibleDays.map((row, idx) => (
+                                <View
+                                  key={row.day}
+                                  style={[
+                                    styles.tableRow,
+                                    idx % 2 === 1 && styles.tableRowAlt,
+                                  ]}
+                                >
+                                  <View style={[styles.tdCell, styles.colDay]}>
+                                    <Text style={styles.dayBadgeText}>Day {row.day}</Text>
+                                  </View>
+                                  <Text style={[styles.tdCell, styles.tdText, styles.colMeal]}>
+                                    {row.breakfast || "—"}
+                                  </Text>
+                                  <Text style={[styles.tdCell, styles.tdText, styles.colMeal]}>
+                                    {row.lunch || "—"}
+                                  </Text>
+                                  <Text style={[styles.tdCell, styles.tdText, styles.colMeal]}>
+                                    {row.snacks || "—"}
+                                  </Text>
+                                  <Text
+                                    style={[
+                                      styles.tdCell,
+                                      styles.tdText,
+                                      styles.colMeal,
+                                      { borderRightWidth: 0 },
+                                    ]}
+                                  >
+                                    {row.dinner || "—"}
+                                  </Text>
+                                </View>
+                              ))}
+                            </View>
+                          </ScrollView>
+                        </>
+                      ) : (
+                        <Text style={styles.planText}>{apt.dietPlan}</Text>
+                      )}
+                    </View>
+                  );
+                })() : null}
 
                 <View style={styles.pdfRow}>
                   <TouchableOpacity
                     style={[styles.pdfBtn, { flex: 1 }]}
                     onPress={() =>
                       Linking.openURL(
-                        `${API_BASE_URL}/patient-app/diet-plan-pdf?id=${encodeURIComponent(apt.id)}`
+                        `${API_BASE_URL}/patient-app/diet-plan-pdf?id=${encodeURIComponent(apt.id)}&t=${Date.now()}`
                       )
                     }
                   >
@@ -255,7 +436,7 @@ export default function DietPlanScreen() {
                     style={styles.dlBtn}
                     onPress={() =>
                       Linking.openURL(
-                        `${API_BASE_URL}/patient-app/diet-plan-pdf?id=${encodeURIComponent(apt.id)}&download=1`
+                        `${API_BASE_URL}/patient-app/diet-plan-pdf?id=${encodeURIComponent(apt.id)}&download=1&t=${Date.now()}`
                       )
                     }
                   >
@@ -354,13 +535,116 @@ const styles = StyleSheet.create({
   patName: { fontSize: 15.5, fontWeight: "800", color: "#0f172a" },
   meta: { fontSize: 12, color: "#475569", fontWeight: "600" },
   regIdText: { fontSize: 11, fontWeight: "800", color: "#0369a1" },
+  problemPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    alignSelf: "flex-start",
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    marginTop: 2,
+  },
+  problemText: { fontSize: 11.5, fontWeight: "700", color: "#334155" },
   planBody: {
+    gap: 10,
+    paddingTop: 4,
+  },
+  summaryBox: {
     backgroundColor: "#f8fafc",
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
     borderColor: "#e2e8f0",
+    gap: 4,
   },
+  summaryHeading: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: "#0369a1",
+    marginBottom: 4,
+  },
+  summarySubHeading: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: "#0f172a",
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  summaryLine: {
+    fontSize: 11.5,
+    color: "#475569",
+    lineHeight: 17,
+    fontWeight: "500",
+  },
+  filterRow: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  filterPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "#f1f5f9",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  filterPillActive: {
+    backgroundColor: "#0284c7",
+    borderColor: "#0284c7",
+  },
+  filterPillText: { fontSize: 11, fontWeight: "700", color: "#475569" },
+  filterPillTextActive: { color: "#ffffff" },
+  tableWrap: {
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
+    borderRadius: 12,
+    overflow: "hidden",
+    backgroundColor: "#ffffff",
+  },
+  tableHeaderRow: {
+    flexDirection: "row",
+    backgroundColor: "#f1f5f9",
+    borderBottomWidth: 1,
+    borderBottomColor: "#cbd5e1",
+  },
+  thCell: {
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: "#0f172a",
+    borderRightWidth: 1,
+    borderRightColor: "#e2e8f0",
+  },
+  tableRow: {
+    flexDirection: "row",
+    borderBottomWidth: 1,
+    borderBottomColor: "#e2e8f0",
+    backgroundColor: "#ffffff",
+  },
+  tableRowAlt: {
+    backgroundColor: "#f8fafc",
+  },
+  tdCell: {
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRightWidth: 1,
+    borderRightColor: "#e2e8f0",
+    justifyContent: "center",
+  },
+  tdText: {
+    fontSize: 11.5,
+    color: "#334155",
+    lineHeight: 16,
+    fontWeight: "500",
+  },
+  colDay: { width: 68 },
+  colMeal: { width: 155 },
+  dayBadgeText: { fontSize: 11.5, fontWeight: "800", color: "#0369a1" },
   planText: { fontSize: 12.5, color: "#1e293b", lineHeight: 19 },
   pdfRow: { flexDirection: "row", gap: 8 },
   pdfBtn: {

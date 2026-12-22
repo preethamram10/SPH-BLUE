@@ -97,6 +97,7 @@ export interface BranchRecord {
   city: string;
   timings: string;
   photoUrl: string;
+  photoUrls?: string[];
   photoName?: string;
   doctorsCount: number;
   isActive: boolean;
@@ -619,6 +620,7 @@ export const branchService = {
       city?: string;
       timings?: string;
       photoUrl?: string;
+      photoUrls?: string[];
       photoName?: string;
       doctorsCount?: number;
       isActive?: boolean;
@@ -666,6 +668,7 @@ export const branchService = {
         ...(input.city !== undefined && { city: input.city.trim() }),
         ...(input.timings !== undefined && { timings: input.timings.trim() }),
         ...(input.photoUrl !== undefined && { photoUrl: input.photoUrl }),
+        ...(input.photoUrls !== undefined && { photoUrls: Array.isArray(input.photoUrls) ? input.photoUrls : [] }),
         ...(input.photoName !== undefined && { photoName: input.photoName }),
         ...(input.doctorsCount !== undefined && { doctorsCount: input.doctorsCount }),
         ...(input.isActive !== undefined && { isActive: input.isActive }),
@@ -4113,6 +4116,25 @@ export const appointmentService = {
   },
 
   /**
+   * Cancels a pending Patient App payment request so Reception can switch payment method.
+   */
+  async cancelPatientAppPayment(id: string): Promise<AppointmentRecord | null> {
+    const store = getAppointmentsStore();
+    const appt = store.find((a) => a.id === id || a.token === id);
+    if (!appt) return null;
+
+    if (!appt.isFeeCollected && String(appt.status || "").toUpperCase() !== "COMPLETED") {
+      appt.pendingAppPayment = false;
+      appt.paymentMethod = undefined;
+      appt.updatedAt = new Date().toISOString();
+      global.__sphAppointmentsStore = store;
+      saveAppointmentsToDisk(store);
+    }
+
+    return decorateAppointmentWithVisitInfo(appt, store);
+  },
+
+  /**
    * Records payment details, fees, itemized medicines, and marks appointment COMPLETED.
    */
   async recordAppointmentPayment(
@@ -5038,10 +5060,9 @@ function computeNextRegistrationNumber(code: BranchCode, store: Record<string, n
 
   const sorted = Array.from(usedNumbers).sort((a, b) => a - b);
 
-  // Identify the continuous sequence maximum by detecting rogue outlier gaps (> 100).
-  // Example: [1, 2, ..., 1813, 17814, 17815, 17816, 17817, 17818]
-  // 17814 - 1813 = 16001 > 100, which is an outlier rogue leap.
-  // The true continuous sequence cluster ends at 1813.
+  // Identify the valid sequence maximum, ignoring only huge multi-thousand rogue outlier jumps (> 5000).
+  // Example: [1, 2, ..., 1813, 17814, 17815] -> 17814 - 1813 = 16001 > 5000 (rogue outlier).
+  // Legitimate branch gaps (e.g. 231 -> 496) continue cleanly without resetting.
   let continuousMax = 0;
   for (let i = 0; i < sorted.length; i++) {
     const num = sorted[i];
@@ -5049,23 +5070,21 @@ function computeNextRegistrationNumber(code: BranchCode, store: Record<string, n
       continuousMax = num;
     } else {
       const prev = sorted[i - 1];
-      // If there is an anomalous jump greater than 100, do not let continuousMax jump to the outlier!
-      if (num - prev > 100) {
+      if (num - prev > 5000) {
         break;
       }
       continuousMax = num;
     }
   }
 
-  // Check store sequence: if an explicit manual reset exists, respect it.
-  // Otherwise, only accept store[code] if it is consistent with the continuous cluster (not an outlier jump).
+  // Always continue from the persisted branch sequence if valid (not a > 5000 rogue jump)
   const isExplicit = Boolean((store as any)[`${code}_manual`]);
   const storeVal = store[code] || 0;
   let baseNum = continuousMax;
 
   if (isExplicit && storeVal > 0) {
     baseNum = Math.max(baseNum, storeVal);
-  } else if (storeVal > 0 && storeVal <= continuousMax + 100) {
+  } else if (storeVal > 0 && (continuousMax === 0 || storeVal <= continuousMax + 5000)) {
     baseNum = Math.max(baseNum, storeVal);
   }
 
@@ -6128,6 +6147,16 @@ export interface StaffAttendanceRecord {
   punchOutLocation?: string;
   punchOutPhoto?: string;
   punchOutCoords?: { lat: number; lng: number };
+  permissionBreaks?: Array<{
+    outTime: string;
+    inTime?: string;
+    outTimestamp: number;
+    inTimestamp?: number;
+    leaveId?: string;
+    leaveType?: string;
+    permissionFromTime?: string;
+    permissionToTime?: string;
+  }>;
 
   punches?: StaffPunchItem[];
 
@@ -6496,12 +6525,16 @@ export const staffAttendanceService = {
     staffId: string;
     staffName: string;
     branch: string;
-    type: "in" | "out";
+    type: "in" | "out" | "permission_out" | "permission_in";
     photo: string;
     location: string;
     coords?: { lat: number; lng: number } | null;
     timestamp?: string;
     shift?: "shift1" | "shift2";
+    leaveId?: string;
+    leaveType?: string;
+    permissionFromTime?: string;
+    permissionToTime?: string;
   }): Promise<StaffAttendanceRecord> {
     const store = getStaffAttendanceStore();
     const today = new Intl.DateTimeFormat("en-CA", {
@@ -6541,7 +6574,9 @@ export const staffAttendanceService = {
       existing?.shiftType === "MULTI_STRICT" ||
       payload.shift === "shift2";
 
-    const isPunchIn = String(payload.type || "").trim().toLowerCase().includes("in");
+    const isPermissionOut = String(payload.type || "").trim().toLowerCase() === "permission_out";
+    const isPermissionIn = String(payload.type || "").trim().toLowerCase() === "permission_in";
+    const isPunchIn = !isPermissionOut && !isPermissionIn && String(payload.type || "").trim().toLowerCase().includes("in");
 
     // Determine target shift (Shift 1 vs Shift 2)
     let targetShift: "shift1" | "shift2" = payload.shift || "shift1";
@@ -6595,7 +6630,35 @@ export const staffAttendanceService = {
     if (emp?.shift2End) existing.shift2End = formatToIST12Hour(emp.shift2End);
     existing.updatedAt = new Date().toISOString();
 
-    if (isPunchIn) {
+    if (isPermissionOut) {
+      existing.permissionBreaks = existing.permissionBreaks || [];
+      existing.permissionBreaks.push({
+        outTime: nowTime,
+        outTimestamp: Date.now(),
+        leaveId: payload.leaveId,
+        leaveType: payload.leaveType,
+        permissionFromTime: payload.permissionFromTime,
+        permissionToTime: payload.permissionToTime,
+      });
+    } else if (isPermissionIn) {
+      existing.permissionBreaks = existing.permissionBreaks || [];
+      const openBreak = [...existing.permissionBreaks].reverse().find((b) => !b.inTime);
+      if (openBreak) {
+        openBreak.inTime = nowTime;
+        openBreak.inTimestamp = Date.now();
+      } else {
+        existing.permissionBreaks.push({
+          outTime: nowTime,
+          inTime: nowTime,
+          outTimestamp: Date.now(),
+          inTimestamp: Date.now(),
+          leaveId: payload.leaveId,
+          leaveType: payload.leaveType,
+          permissionFromTime: payload.permissionFromTime,
+          permissionToTime: payload.permissionToTime,
+        });
+      }
+    } else if (isPunchIn) {
       // Calculate late status
       const now = new Date();
       let shiftHour = 9;
@@ -6682,7 +6745,7 @@ export const staffAttendanceService = {
     existing.punches = existing.punches || [];
     existing.punches.push({
       id: `PUNCH-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-      type: payload.type,
+      type: payload.type as any,
       time: nowTime,
       location: payload.location,
       photo: payload.photo,
@@ -6690,18 +6753,25 @@ export const staffAttendanceService = {
       shift: targetShift,
     });
 
-    // Compute working hours
+    const permissionBreakMinutes = (existing.permissionBreaks || []).reduce((sum, b) => {
+      if (b.outTime && b.inTime) {
+        return sum + Math.max(0, calculateMinutesDiff(b.outTime, b.inTime));
+      }
+      return sum;
+    }, 0);
+
+    // Compute working hours (excluding permission break duration)
     if (isMultiShift) {
       const s1M = calculateMinutesDiff(existing.shift1PunchInTime, existing.shift1PunchOutTime);
       const s2M = calculateMinutesDiff(existing.shift2PunchInTime, existing.shift2PunchOutTime);
-      const totalM = s1M + s2M;
+      const totalM = Math.max(0, s1M + s2M - permissionBreakMinutes);
       if (existing.shift2PunchInTime && !existing.shift2PunchOutTime) {
-        existing.workingHours = s1M > 0 ? `${formatMinutesToHours(s1M)} + Shift 2 Active` : "Shift 2 Active";
+        existing.workingHours = s1M > 0 ? `${formatMinutesToHours(Math.max(0, s1M - permissionBreakMinutes))} + Shift 2 Active` : "Shift 2 Active";
       } else {
         existing.workingHours = formatMinutesToHours(totalM);
       }
     } else {
-      const diffM = calculateMinutesDiff(existing.punchInTime, existing.punchOutTime);
+      const diffM = Math.max(0, calculateMinutesDiff(existing.punchInTime, existing.punchOutTime) - permissionBreakMinutes);
       existing.workingHours = formatMinutesToHours(diffM);
     }
 
@@ -7085,6 +7155,9 @@ export interface StaffLeaveRecord {
   staffName: string;
   branch: string;
   leaveType: "Casual" | "Sick" | "Privilege" | "Emergency" | "Half Day" | "1 Hour" | "2 Hours" | "3 Hours" | "4 Hours" | "5 Hours" | string;
+  permissionFromTime?: string;
+  permissionToTime?: string;
+  halfDaySlot?: "Morning Half" | "Evening Half" | string;
   fromDate: string;
   toDate: string;
   joiningDate: string;
@@ -7201,6 +7274,11 @@ function shiftLeaveYMD(ymd: string, deltaDays: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+function isHourlyOrHalfDayPermission(leaveType?: string): boolean {
+  const t = String(leaveType || "").trim().toLowerCase();
+  return t.includes("hour") || t.includes("half day") || t.includes("permission");
+}
+
 export const staffLeaveService = {
   async getAllLeaves(staffId?: string): Promise<StaffLeaveRecord[]> {
     const store = getStaffLeavesStore();
@@ -7216,6 +7294,21 @@ export const staffLeaveService = {
     return (
       store.find((l) => {
         if (l.staffId !== staffId || l.status !== "Approved") return false;
+        if (isHourlyOrHalfDayPermission(l.leaveType)) return false;
+        const fromY = toLeaveYMD(l.fromDate);
+        const toY = toLeaveYMD(l.toDate);
+        return Boolean(fromY && toY && target >= fromY && target <= toY);
+      }) || null
+    );
+  },
+
+  async getApprovedPermissionOnDate(staffId: string, dateYMD?: string): Promise<StaffLeaveRecord | null> {
+    const target = dateYMD ? toLeaveYMD(dateYMD) : getISTDateString();
+    const store = getStaffLeavesStore();
+    return (
+      store.find((l) => {
+        if (l.staffId !== staffId || l.status !== "Approved") return false;
+        if (!isHourlyOrHalfDayPermission(l.leaveType)) return false;
         const fromY = toLeaveYMD(l.fromDate);
         const toY = toLeaveYMD(l.toDate);
         return Boolean(fromY && toY && target >= fromY && target <= toY);
@@ -11050,8 +11143,15 @@ export interface PatientRewardWallet {
   updatedAt: string;
 }
 
+export interface MedicineNotificationTimings {
+  enabled: boolean;
+  morningTime: string; // HH:MM (24h, default "08:45")
+  eveningTime: string; // HH:MM (24h, default "20:00")
+}
+
 interface RewardsStoreData {
   pointsPerAppointment: number;
+  medicineNotificationTimings?: MedicineNotificationTimings;
   wallets: Record<string, PatientRewardWallet>;
 }
 
@@ -11091,13 +11191,30 @@ function getRewardsStore(): RewardsStoreData {
       if (parsed && typeof parsed === "object") {
         global.__sphRewardsStore = {
           pointsPerAppointment: Number(parsed.pointsPerAppointment) >= 0 ? Number(parsed.pointsPerAppointment) : 100,
+          medicineNotificationTimings: {
+            enabled: parsed.medicineNotificationTimings?.enabled !== false,
+            morningTime:
+              typeof parsed.medicineNotificationTimings?.morningTime === "string" &&
+              /^\d{2}:\d{2}$/.test(parsed.medicineNotificationTimings.morningTime)
+                ? parsed.medicineNotificationTimings.morningTime
+                : "08:45",
+            eveningTime:
+              typeof parsed.medicineNotificationTimings?.eveningTime === "string" &&
+              /^\d{2}:\d{2}$/.test(parsed.medicineNotificationTimings.eveningTime)
+                ? parsed.medicineNotificationTimings.eveningTime
+                : "20:00",
+          },
           wallets: parsed.wallets || {},
         };
         return global.__sphRewardsStore;
       }
     } catch { }
   }
-  global.__sphRewardsStore = { pointsPerAppointment: 100, wallets: {} };
+  global.__sphRewardsStore = {
+    pointsPerAppointment: 100,
+    medicineNotificationTimings: { enabled: true, morningTime: "08:45", eveningTime: "20:00" },
+    wallets: {},
+  };
   return global.__sphRewardsStore;
 }
 
@@ -11128,7 +11245,14 @@ function addFourMonths(date: Date): string {
 export const rewardsService = {
   async getConfig() {
     const store = getRewardsStore();
-    return { pointsPerAppointment: store.pointsPerAppointment };
+    return {
+      pointsPerAppointment: store.pointsPerAppointment,
+      medicineNotificationTimings: store.medicineNotificationTimings || {
+        enabled: true,
+        morningTime: "08:45",
+        eveningTime: "20:00",
+      },
+    };
   },
 
   async setPointsPerAppointment(points: number) {
@@ -11136,6 +11260,30 @@ export const rewardsService = {
     store.pointsPerAppointment = Math.max(0, Math.round(Number(points) || 0));
     saveRewardsStore(store);
     return { pointsPerAppointment: store.pointsPerAppointment };
+  },
+
+  async getMedicineNotificationTimings(): Promise<MedicineNotificationTimings> {
+    const store = getRewardsStore();
+    return store.medicineNotificationTimings || { enabled: true, morningTime: "08:45", eveningTime: "20:00" };
+  },
+
+  async setMedicineNotificationTimings(timings: Partial<MedicineNotificationTimings>): Promise<MedicineNotificationTimings> {
+    const store = getRewardsStore();
+    const current = store.medicineNotificationTimings || { enabled: true, morningTime: "08:45", eveningTime: "20:00" };
+    const next: MedicineNotificationTimings = {
+      enabled: typeof timings.enabled === "boolean" ? timings.enabled : current.enabled !== false,
+      morningTime:
+        typeof timings.morningTime === "string" && /^\d{2}:\d{2}$/.test(timings.morningTime.trim())
+          ? timings.morningTime.trim()
+          : current.morningTime,
+      eveningTime:
+        typeof timings.eveningTime === "string" && /^\d{2}:\d{2}$/.test(timings.eveningTime.trim())
+          ? timings.eveningTime.trim()
+          : current.eveningTime,
+    };
+    store.medicineNotificationTimings = next;
+    saveRewardsStore(store);
+    return next;
   },
 
   async getWalletByPhone(phone: string, patientName?: string, registrationId?: string) {
@@ -11257,6 +11405,10 @@ export const rewardsService = {
     patients.sort((a, b) => b.activePoints - a.activePoints);
     return {
       pointsPerAppointment: store.pointsPerAppointment,
+      medicineNotificationTimings: store.medicineNotificationTimings || {
+        morningTime: "08:45",
+        eveningTime: "20:00",
+      },
       patients,
     };
   },
@@ -11476,6 +11628,15 @@ function matchesNotificationTarget(
   const isPatientOnly = targetRoles.length > 0 && targetRoles.every((r) => r === "PATIENT");
 
   if (userId && hasTargetUsers && n.userIds!.includes(userId)) {
+    return true;
+  }
+
+  const userPhone10 = userId.replace(/\D/g, "").slice(-10);
+  if (
+    userPhone10.length === 10 &&
+    hasTargetPhones &&
+    n.phones!.some((p) => String(p || "").replace(/\D/g, "").slice(-10) === userPhone10)
+  ) {
     return true;
   }
 
@@ -11814,6 +11975,306 @@ export const websiteEnquiryService = {
     };
     saveWebsiteEnquiriesToDisk(store);
     return store[idx];
+  },
+};
+
+// ============================================================================
+// DIET PLAN TEMPLATES SERVICE (Admin / HR Master Editable Templates)
+// ============================================================================
+
+export interface DietConditionTemplate {
+  id: string;
+  name: string;
+  category: "digestive" | "deficiency" | "metabolic";
+  badge: string;
+  foodsToEat: string[];
+  foodsToAvoid: string[];
+  emptyStomachDrink: string;
+  bedtimeDrink: string;
+  specialNote: string;
+}
+
+export interface DietMealPoolsTemplate {
+  breakfastDefault: string[];
+  breakfastDigestive: string;
+  breakfastSugarBp: string;
+  breakfastWeightLoss: string;
+  lunchDefault: string[];
+  lunchDigestive: string;
+  lunchSugarBp: string;
+  snacksDefault: string[];
+  dinnerDefault: string[];
+  dinnerDigestive: string;
+}
+
+export interface DietPlanTemplatesData {
+  conditions: DietConditionTemplate[];
+  mealPools?: DietMealPoolsTemplate;
+  combinationPlans?: Record<string, string>;
+  updatedAt: string;
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sphDietTemplatesStore: DietPlanTemplatesData | undefined;
+}
+
+function getDietTemplatesCachePath(): string {
+  const webCache = path.resolve(process.cwd(), "apps/web/node_modules/.cache");
+  if (fs.existsSync(path.join(webCache, "diet_plan_templates_store.json"))) {
+    return path.join(webCache, "diet_plan_templates_store.json");
+  }
+  const rootCache = path.resolve(process.cwd(), "node_modules/.cache");
+  if (fs.existsSync(path.join(rootCache, "diet_plan_templates_store.json"))) {
+    return path.join(rootCache, "diet_plan_templates_store.json");
+  }
+  if (fs.existsSync(webCache)) {
+    return path.join(webCache, "diet_plan_templates_store.json");
+  }
+  if (!fs.existsSync(rootCache)) {
+    try {
+      fs.mkdirSync(rootCache, { recursive: true });
+    } catch {
+      return path.resolve(process.cwd(), ".diet_plan_templates_store.json");
+    }
+  }
+  return path.join(rootCache, "diet_plan_templates_store.json");
+}
+
+function getDietTemplatesStore(): DietPlanTemplatesData {
+  if (global.__sphDietTemplatesStore) return global.__sphDietTemplatesStore;
+  const file = getDietTemplatesCachePath();
+  if (fs.existsSync(file)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        global.__sphDietTemplatesStore = {
+          conditions: Array.isArray(parsed.conditions) ? parsed.conditions : [],
+          mealPools: parsed.mealPools || undefined,
+          combinationPlans:
+            parsed.combinationPlans && typeof parsed.combinationPlans === "object"
+              ? parsed.combinationPlans
+              : {},
+          updatedAt: String(parsed.updatedAt || ""),
+        };
+        return global.__sphDietTemplatesStore;
+      }
+    } catch { }
+  }
+  global.__sphDietTemplatesStore = {
+    conditions: [],
+    mealPools: undefined,
+    combinationPlans: {},
+    updatedAt: "",
+  };
+  return global.__sphDietTemplatesStore;
+}
+
+export const dietPlanTemplatesService = {
+  async getTemplates(): Promise<DietPlanTemplatesData> {
+    return getDietTemplatesStore();
+  },
+
+  async saveTemplates(input: {
+    conditions?: DietConditionTemplate[];
+    mealPools?: DietMealPoolsTemplate;
+    combinationPlans?: Record<string, string>;
+    comboKey?: string;
+    planText?: string;
+  }): Promise<DietPlanTemplatesData> {
+    const current = getDietTemplatesStore();
+    const nextComboPlans: Record<string, string> = {
+      ...(current.combinationPlans || {}),
+      ...(input.combinationPlans && typeof input.combinationPlans === "object"
+        ? input.combinationPlans
+        : {}),
+    };
+    if (input.comboKey && typeof input.planText === "string") {
+      nextComboPlans[input.comboKey] = input.planText;
+    }
+
+    const next: DietPlanTemplatesData = {
+      conditions: Array.isArray(input.conditions) ? input.conditions : current.conditions,
+      mealPools: input.mealPools !== undefined ? input.mealPools : current.mealPools,
+      combinationPlans: nextComboPlans,
+      updatedAt: new Date().toISOString(),
+    };
+    global.__sphDietTemplatesStore = next;
+    safeAtomicWrite(getDietTemplatesCachePath(), next);
+    return next;
+  },
+
+  async deleteCombinationPlan(comboKey: string): Promise<DietPlanTemplatesData> {
+    const current = getDietTemplatesStore();
+    const nextComboPlans = { ...(current.combinationPlans || {}) };
+    delete nextComboPlans[comboKey];
+    const next: DietPlanTemplatesData = {
+      ...current,
+      combinationPlans: nextComboPlans,
+      updatedAt: new Date().toISOString(),
+    };
+    global.__sphDietTemplatesStore = next;
+    safeAtomicWrite(getDietTemplatesCachePath(), next);
+    return next;
+  },
+
+  async resetTemplates(): Promise<DietPlanTemplatesData> {
+    const next: DietPlanTemplatesData = {
+      conditions: [],
+      mealPools: undefined,
+      combinationPlans: {},
+      updatedAt: new Date().toISOString(),
+    };
+    global.__sphDietTemplatesStore = next;
+    safeAtomicWrite(getDietTemplatesCachePath(), next);
+    return next;
+  },
+};
+
+// ============================================================================
+// BRANCH HOLIDAY SERVICE (Weekly & Date-Specific Branch Holidays)
+// ============================================================================
+
+export interface BranchHolidayDateEntry {
+  branch: string;
+  date: string; // YYYY-MM-DD
+  reason?: string;
+  markedBy?: string;
+  markedAt: string;
+}
+
+export interface BranchHolidayConfig {
+  weeklyHolidays: Record<string, number[]>; // key = branch.toLowerCase().trim(), values = 0(Sun)..6(Sat)
+  dateHolidays: Record<string, BranchHolidayDateEntry>; // key = `${branchLower}::${YYYY-MM-DD}`
+}
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __sphBranchHolidaysStore: BranchHolidayConfig | undefined;
+}
+
+function getBranchHolidaysCachePath(): string {
+  const webCache = path.resolve(process.cwd(), "apps/web/node_modules/.cache");
+  if (fs.existsSync(path.join(webCache, "branch_holidays_store.json"))) {
+    return path.join(webCache, "branch_holidays_store.json");
+  }
+  const rootCache = path.resolve(process.cwd(), "node_modules/.cache");
+  if (fs.existsSync(path.join(rootCache, "branch_holidays_store.json"))) {
+    return path.join(rootCache, "branch_holidays_store.json");
+  }
+  if (fs.existsSync(webCache)) {
+    return path.join(webCache, "branch_holidays_store.json");
+  }
+  if (!fs.existsSync(rootCache)) {
+    try {
+      fs.mkdirSync(rootCache, { recursive: true });
+    } catch {
+      return path.resolve(process.cwd(), ".branch_holidays_store.json");
+    }
+  }
+  return path.join(rootCache, "branch_holidays_store.json");
+}
+
+function getBranchHolidaysStore(): BranchHolidayConfig {
+  if (global.__sphBranchHolidaysStore) return global.__sphBranchHolidaysStore;
+  const file = getBranchHolidaysCachePath();
+  if (fs.existsSync(file)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        global.__sphBranchHolidaysStore = {
+          weeklyHolidays: parsed.weeklyHolidays && typeof parsed.weeklyHolidays === "object" ? parsed.weeklyHolidays : {},
+          dateHolidays: parsed.dateHolidays && typeof parsed.dateHolidays === "object" ? parsed.dateHolidays : {},
+        };
+        return global.__sphBranchHolidaysStore;
+      }
+    } catch { }
+  }
+  global.__sphBranchHolidaysStore = { weeklyHolidays: {}, dateHolidays: {} };
+  return global.__sphBranchHolidaysStore;
+}
+
+function saveBranchHolidaysStore(data: BranchHolidayConfig) {
+  global.__sphBranchHolidaysStore = data;
+  safeAtomicWrite(getBranchHolidaysCachePath(), data);
+}
+
+const WEEKDAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+export const branchHolidayService = {
+  async getConfig(): Promise<BranchHolidayConfig> {
+    return getBranchHolidaysStore();
+  },
+
+  async setDateHoliday(input: {
+    branch: string;
+    date: string;
+    isHoliday: boolean;
+    reason?: string;
+    markedBy?: string;
+  }): Promise<BranchHolidayConfig> {
+    const store = getBranchHolidaysStore();
+    const bKey = input.branch.trim().toLowerCase();
+    const dateKey = input.date.trim().slice(0, 10);
+    const mapKey = `${bKey}::${dateKey}`;
+
+    if (input.isHoliday) {
+      store.dateHolidays[mapKey] = {
+        branch: input.branch.trim(),
+        date: dateKey,
+        reason: input.reason?.trim() || "Branch Holiday",
+        markedBy: input.markedBy || "Admin",
+        markedAt: new Date().toISOString(),
+      };
+    } else {
+      delete store.dateHolidays[mapKey];
+    }
+
+    saveBranchHolidaysStore(store);
+    return store;
+  },
+
+  async setWeeklyHolidays(branch: string, weekdays: number[]): Promise<BranchHolidayConfig> {
+    const store = getBranchHolidaysStore();
+    const bKey = branch.trim().toLowerCase();
+    const clean = Array.from(new Set(weekdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))).sort();
+    store.weeklyHolidays[bKey] = clean;
+    saveBranchHolidaysStore(store);
+    return store;
+  },
+
+  async isBranchHoliday(
+    branch: string,
+    dateYMD?: string
+  ): Promise<{ isHoliday: boolean; reason?: string; source?: "date" | "weekly" }> {
+    const store = getBranchHolidaysStore();
+    const targetDate = (dateYMD || getISTDateString()).trim().slice(0, 10);
+    const bKey = String(branch || "").trim().toLowerCase();
+
+    const specific = store.dateHolidays[`${bKey}::${targetDate}`];
+    if (specific) {
+      return { isHoliday: true, reason: specific.reason || "Branch Holiday", source: "date" };
+    }
+    const allBranchSpecific = store.dateHolidays[`all branches::${targetDate}`] || store.dateHolidays[`all::${targetDate}`];
+    if (allBranchSpecific) {
+      return { isHoliday: true, reason: allBranchSpecific.reason || "Clinic Holiday", source: "date" };
+    }
+
+    const parts = targetDate.split("-").map(Number);
+    if (parts.length === 3 && !parts.some(Number.isNaN)) {
+      const dayIdx = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2])).getUTCDay();
+      const weekly = store.weeklyHolidays[bKey] || [];
+      const allWeekly = store.weeklyHolidays["all branches"] || store.weeklyHolidays["all"] || [];
+      if (weekly.includes(dayIdx) || allWeekly.includes(dayIdx)) {
+        return {
+          isHoliday: true,
+          reason: `Weekly Holiday (${WEEKDAY_NAMES[dayIdx]})`,
+          source: "weekly",
+        };
+      }
+    }
+
+    return { isHoliday: false };
   },
 };
 

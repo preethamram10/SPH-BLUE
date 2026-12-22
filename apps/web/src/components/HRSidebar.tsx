@@ -31,6 +31,7 @@ import {
   Image as ImageIcon,
   Truck,
   History,
+  Utensils,
 } from "lucide-react";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
@@ -110,6 +111,7 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
       items: [
         { label: "Dashboard", href: "/hr/dashboard", icon: LayoutDashboard },
         { label: "Book Appointment", href: "/hr/appointments", icon: CalendarCheck },
+        { label: "Incomplete Appts", href: "/hr/incomplete-appointments", icon: Clock },
         { label: "Website Bookings", href: "/hr/website-bookings", icon: Globe },
         { label: "Doctor No-Show", href: "/hr/doctor-no-show", icon: UserX },
         { label: "Branch Management", href: "/hr/branch-management", icon: Building2 },
@@ -156,6 +158,7 @@ export default function HRSidebar({ currentPath }: HRSidebarProps) {
       items: [
         { label: "Manage Banners", href: "/hr/manage-banners", icon: ImageIcon },
         { label: "Rewards Points", href: "/hr/rewards", icon: Crown },
+        { label: "Diet Plan Master", href: "/hr/diet-plans", icon: Utensils },
         { label: "Delete Profiles (Phone)", href: "/hr/delete-profiles", icon: Trash2 },
       ],
     },

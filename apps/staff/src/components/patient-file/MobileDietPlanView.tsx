@@ -61,9 +61,10 @@ export function MobileDietPlanView({
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [selectedConditions, setSelectedConditions] = useState<string[]>([]);
 
-  const [dietFee, setDietFee] = useState<number>(
-    typeof initialDietFee === "number" ? initialDietFee : initialDietPlan ? 500 : 0
+  const [dietFeeInput, setDietFeeInput] = useState<string>(
+    typeof initialDietFee === "number" && initialDietFee > 0 ? String(initialDietFee) : ""
   );
+  const dietFee = Math.max(0, parseInt(dietFeeInput, 10) || 0);
   const [planText, setPlanText] = useState<string>(initialDietPlan || "");
   const [activeCategory, setActiveCategory] = useState<"all" | "digestive" | "deficiency" | "metabolic">("all");
   const [viewMode, setViewMode] = useState<"table" | "raw">(() =>
@@ -305,27 +306,15 @@ export function MobileDietPlanView({
         <Text style={styles.sectionHeading}>3. DIET PLAN FEE & GENERATION</Text>
 
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 }}>
-          <Text style={styles.feeLabel}>Fee (₹):</Text>
+          <Text style={styles.feeLabel}>Diet Plan Amount (₹) *:</Text>
           <TextInput
-            style={styles.feeInput}
+            style={[styles.feeInput, { flex: 1 }]}
             keyboardType="numeric"
-            value={String(dietFee)}
-            onChangeText={(t) => setDietFee(Math.max(0, parseInt(t) || 0))}
+            placeholder="Enter amount (0 if free)"
+            placeholderTextColor="#94a3b8"
+            value={dietFeeInput}
+            onChangeText={(t) => setDietFeeInput(t.replace(/[^\d]/g, ""))}
           />
-
-          <View style={{ flexDirection: "row", gap: 5, flex: 1, justifyContent: "flex-end" }}>
-            {[0, 300, 500, 1000].map((amt) => (
-              <TouchableOpacity
-                key={amt}
-                style={[styles.feePresetBtn, dietFee === amt && styles.feePresetBtnActive]}
-                onPress={() => setDietFee(amt)}
-              >
-                <Text style={[styles.feePresetText, dietFee === amt && styles.feePresetTextActive]}>
-                  {amt === 0 ? "Free" : `₹${amt}`}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
         </View>
 
         <TouchableOpacity
@@ -478,7 +467,13 @@ export function MobileDietPlanView({
             <TouchableOpacity
               style={[styles.saveBtn, isSaving && { opacity: 0.6 }]}
               disabled={isSaving}
-              onPress={() => onSavePlan(planText, dietFee, false)}
+              onPress={() => {
+                if (dietFeeInput.trim() === "") {
+                  Alert.alert("Amount Required", "Please enter the Diet Plan Amount before saving (enter 0 if free).");
+                  return;
+                }
+                onSavePlan(planText, dietFee, false);
+              }}
             >
               <Ionicons name="save-outline" size={17} color="#0f172a" />
               <Text style={styles.saveBtnText}>Save Diet Plan</Text>
@@ -487,7 +482,13 @@ export function MobileDietPlanView({
             <TouchableOpacity
               style={[styles.receptionBtn, isSaving && { opacity: 0.6 }]}
               disabled={isSaving}
-              onPress={() => onSavePlan(planText, dietFee, true)}
+              onPress={() => {
+                if (dietFeeInput.trim() === "") {
+                  Alert.alert("Amount Required", "Please enter the Diet Plan Amount before sending (enter 0 if free).");
+                  return;
+                }
+                onSavePlan(planText, dietFee, true);
+              }}
             >
               <Ionicons name="send" size={17} color="#fff" />
               <Text style={styles.receptionBtnText}>

@@ -1,17 +1,42 @@
 import { NextResponse } from "next/server";
-import { staffAttendanceService, staffLeaveService } from "@spiritualhomeo/database";
+import { staffAttendanceService, staffLeaveService, branchHolidayService } from "@spiritualhomeo/database";
 import { uploadAttendancePhotoToS3 } from "@/utils/s3Upload";
 import { sendFcmNotification } from "@/lib/fcm";
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { staffId, staffName, branch, type, photo, location, coords, shift } = body;
+    const {
+      staffId,
+      staffName,
+      branch,
+      type,
+      photo,
+      location,
+      coords,
+      shift,
+      leaveId,
+      leaveType,
+      permissionFromTime,
+      permissionToTime,
+    } = body;
 
     if (!staffId || !type || !photo) {
       return NextResponse.json(
         { error: "Staff ID, punch type (in/out), and selfie photo are required." },
         { status: 400 }
+      );
+    }
+
+    const holidayCheck = await branchHolidayService.isBranchHoliday(branch || "KPHB Branch");
+    if (holidayCheck.isHoliday) {
+      return NextResponse.json(
+        {
+          error: `Today is marked as a Holiday for ${branch || "your branch"} (${holidayCheck.reason || "Branch Holiday"}). Punch In/Out is disabled.`,
+          isBranchHoliday: true,
+          holidayReason: holidayCheck.reason,
+        },
+        { status: 403 }
       );
     }
 
@@ -84,6 +109,10 @@ export async function POST(req: Request) {
       location: resolvedLocation || "Clinic Location",
       coords,
       shift,
+      leaveId,
+      leaveType,
+      permissionFromTime,
+      permissionToTime,
     });
 
     const isPunchIn = String(type || "").toUpperCase().includes("IN");

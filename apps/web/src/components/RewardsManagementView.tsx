@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Gift, Save, Search, Ticket, Users } from "lucide-react";
+import { Clock, Gift, Save, Search, Ticket, Users } from "lucide-react";
 
 interface PatientRewardSummary {
   phone: string;
@@ -12,10 +12,15 @@ interface PatientRewardSummary {
 }
 
 export default function RewardsManagementView() {
+  const [activeTab, setActiveTab] = useState<"rewards" | "notifications">("rewards");
   const [pointsPerAppointment, setPointsPerAppointment] = useState("100");
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [morningTime, setMorningTime] = useState("08:45");
+  const [eveningTime, setEveningTime] = useState("20:00");
   const [patients, setPatients] = useState<PatientRewardSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingTimings, setSavingTimings] = useState(false);
   const [search, setSearch] = useState("");
 
   const loadData = async () => {
@@ -25,6 +30,11 @@ export default function RewardsManagementView() {
       const data = await res.json();
       if (data.success) {
         setPointsPerAppointment(String(data.pointsPerAppointment ?? 100));
+        if (data.medicineNotificationTimings) {
+          setNotificationsEnabled(data.medicineNotificationTimings.enabled !== false);
+          setMorningTime(data.medicineNotificationTimings.morningTime || "08:45");
+          setEveningTime(data.medicineNotificationTimings.eveningTime || "20:00");
+        }
         setPatients(Array.isArray(data.patients) ? data.patients : []);
       }
     } catch (e) {
@@ -93,10 +103,155 @@ export default function RewardsManagementView() {
               </p>
             </div>
           </div>
+
+          <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setActiveTab("rewards")}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                activeTab === "rewards"
+                  ? "bg-white text-slate-900 shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Gift className="w-3.5 h-3.5" />
+              <span>Rewards &amp; Wallet Points</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("notifications")}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold transition cursor-pointer ${
+                activeTab === "notifications"
+                  ? "bg-white text-[#0284c7] shadow-xs"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Notification Timings</span>
+            </button>
+          </div>
         </div>
       </header>
 
       <div className="p-7 max-w-6xl space-y-6">
+        {activeTab === "notifications" ? (
+          /* Configure Medicine Pill Notification Timings */
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                setSavingTimings(true);
+                const res = await fetch("/api/admin/rewards", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ enabled: notificationsEnabled, morningTime, eveningTime }),
+                });
+                const data = await res.json();
+                if (data.success) {
+                  alert("Medicine notification settings updated!");
+                  await loadData();
+                } else {
+                  alert(data.error || "Failed to save notification timings");
+                }
+              } catch {
+                alert("Failed to save notification timings");
+              } finally {
+                setSavingTimings(false);
+              }
+            }}
+            className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-5"
+          >
+            <div className="flex items-start justify-between gap-4 flex-wrap pb-4 border-b border-slate-100">
+              <div className="space-y-1 flex-1 min-w-[260px]">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-[#0284c7]" />
+                  <h2 className="text-sm font-extrabold text-slate-900">
+                    Medicine Pill Notification Timings (Patient App)
+                  </h2>
+                </div>
+                <p className="text-xs text-slate-500">
+                  Morning and evening pill reminder timings sent only to patients currently within their active medicine duration.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notificationsEnabled}
+                onClick={async () => {
+                  const next = !notificationsEnabled;
+                  setNotificationsEnabled(next);
+                  try {
+                    await fetch("/api/admin/rewards", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ enabled: next, morningTime, eveningTime }),
+                    });
+                  } catch {}
+                }}
+                className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer ${
+                  notificationsEnabled
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : "bg-slate-100 border-slate-200 text-slate-500"
+                }`}
+              >
+                <span
+                  className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                    notificationsEnabled ? "bg-emerald-500" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                      notificationsEnabled ? "translate-x-4.5" : "translate-x-1"
+                    }`}
+                  />
+                </span>
+                <span>{notificationsEnabled ? "Enabled" : "Disabled"}</span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-5">
+                <div>
+                  <span className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                    Morning Notification Time
+                  </span>
+                  <input
+                    type="time"
+                    required
+                    disabled={!notificationsEnabled}
+                    value={morningTime}
+                    onChange={(e) => setMorningTime(e.target.value)}
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-50"
+                  />
+                </div>
+                <div>
+                  <span className="block text-[11px] font-bold text-slate-600 mb-1.5">
+                    Evening Notification Time
+                  </span>
+                  <input
+                    type="time"
+                    required
+                    disabled={!notificationsEnabled}
+                    value={eveningTime}
+                    onChange={(e) => setEveningTime(e.target.value)}
+                    className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500 disabled:opacity-50"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingTimings}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-extrabold shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{savingTimings ? "Saving..." : "Save Timings"}</span>
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
         {/* Configure Points Per Appointment */}
         <form
           onSubmit={handleSave}
@@ -194,6 +349,8 @@ export default function RewardsManagementView() {
             </div>
           )}
         </div>
+        </>
+        )}
       </div>
     </main>
   );

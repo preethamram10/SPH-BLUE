@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -38,6 +38,8 @@ const HEAR_ABOUT_SOURCES = [
   "Friend / Family",
   "Clinic Banner",
   "Walk-in / Nearby",
+  "Patient App",
+  "Old Patient",
   "Other",
 ];
 
@@ -128,6 +130,10 @@ export default function BookAppointmentScreen() {
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [timeSlot, setTimeSlot] = useState<string>("");
   const [source, setSource] = useState("");
+  const selectedProfileIdRef = useRef<string | null>(null);
+  const sourceRef = useRef("");
+  selectedProfileIdRef.current = selectedProfileId;
+  sourceRef.current = source;
 
   // Pickers & submission
   const [showBranchModal, setShowBranchModal] = useState(false);
@@ -153,20 +159,36 @@ export default function BookAppointmentScreen() {
 
     if (initialList.length > 0) {
       setSavedProfiles(initialList);
+      const chosenInit =
+        (selectedProfileIdRef.current &&
+          initialList.find((p) => p.id === selectedProfileIdRef.current)) ||
+        initialList[0];
+      setSelectedProfileId(chosenInit.id);
+      setSelectedRegistrationId(chosenInit.registrationId || null);
+      setPatientName((curr) => curr || chosenInit.patientName);
+      setPhone((curr) => curr || chosenInit.phone);
+      setDiseases((curr) => curr || chosenInit.diseases);
+      if (chosenInit.marketingSource && !sourceRef.current) {
+        setSource(chosenInit.marketingSource);
+      }
     }
 
     const syncedList = await syncPatientProfilesFromServer(session?.phone);
     setSavedProfiles(syncedList);
 
     if (syncedList.length > 0) {
-      setSelectedProfileId((prevId) => {
-        const chosen = (prevId && syncedList.find((p) => p.id === prevId)) || syncedList[0];
-        setSelectedRegistrationId(chosen.registrationId || null);
-        setPatientName((curr) => curr || chosen.patientName);
-        setPhone((curr) => curr || chosen.phone);
-        setDiseases((curr) => curr || chosen.diseases);
-        return chosen.id;
-      });
+      const chosen =
+        (selectedProfileIdRef.current &&
+          syncedList.find((p) => p.id === selectedProfileIdRef.current)) ||
+        syncedList[0];
+      setSelectedProfileId(chosen.id);
+      setSelectedRegistrationId(chosen.registrationId || null);
+      setPatientName((curr) => curr || chosen.patientName);
+      setPhone((curr) => curr || chosen.phone);
+      setDiseases((curr) => curr || chosen.diseases);
+      if (chosen.marketingSource && !sourceRef.current) {
+        setSource(chosen.marketingSource);
+      }
     } else if (session) {
       setPatientName((curr) => curr || session.patientName || "");
       setPhone((curr) => curr || session.phone || "");
@@ -320,6 +342,7 @@ export default function BookAppointmentScreen() {
     setPatientName(prof.patientName);
     setPhone(prof.phone);
     setDiseases(prof.diseases);
+    setSource(prof.marketingSource || "");
   };
 
   const handleNewProfile = () => {
@@ -328,6 +351,7 @@ export default function BookAppointmentScreen() {
     setPatientName("");
     setPhone("");
     setDiseases("");
+    setSource("");
   };
 
   const handleSaveProfileManual = async () => {
@@ -403,6 +427,7 @@ export default function BookAppointmentScreen() {
       const activeProfile = savedProfiles.find((p) => p.id === selectedProfileId);
       const regIdToSend = selectedRegistrationId || activeProfile?.registrationId || "";
 
+      const resolvedBranch = selectedBranch || branches[0] || "KPHB Branch";
       const res = await patientFetch<any>("/patient-app/appointments", {
         method: "POST",
         body: JSON.stringify({
@@ -413,7 +438,7 @@ export default function BookAppointmentScreen() {
           timeSlot,
           source,
           consultationMode,
-          branch: consultationMode === "Online" ? "Online" : selectedBranch,
+          branch: resolvedBranch,
           doctorId: selectedDoctorObj.id,
           doctorName: selectedDoctorObj.name,
           registrationId: regIdToSend || undefined,
@@ -427,7 +452,7 @@ export default function BookAppointmentScreen() {
           phone: cleanPhone,
           diseases: diseases.trim(),
           registrationId: assignedRegId,
-          branch: consultationMode === "Online" ? "Online" : selectedBranch,
+          branch: resolvedBranch,
         });
         setSavedProfiles(updatedProfiles);
         if (assignedRegId) {
@@ -1257,32 +1282,32 @@ const styles = StyleSheet.create({
   slotsGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 6,
   },
   slotChip: {
-    width: "31.5%",
+    width: "23.4%",
     alignItems: "center",
-    backgroundColor: "#f7fee7",
+    backgroundColor: "#f1f5f9",
     borderWidth: 1,
-    borderColor: "#d9f99d",
-    paddingHorizontal: 6,
-    paddingVertical: 8,
-    borderRadius: 11,
+    borderColor: "#cbd5e1",
+    paddingHorizontal: 3,
+    paddingVertical: 7,
+    borderRadius: 10,
     gap: 2,
   },
   slotChipActive: {
-    backgroundColor: "#8ab82d",
-    borderColor: "#8ab82d",
+    backgroundColor: "#268ec8",
+    borderColor: "#268ec8",
   },
   slotChipFull: {
-    backgroundColor: "#f1f5f9",
+    backgroundColor: "#f8fafc",
     borderColor: "#e2e8f0",
-    opacity: 0.65,
+    opacity: 0.6,
   },
   slotChipText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "800",
-    color: "#3f6212",
+    color: "#334155",
   },
   slotChipTextActive: {
     color: "#ffffff",
@@ -1291,12 +1316,12 @@ const styles = StyleSheet.create({
     color: "#94a3b8",
   },
   slotCapText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: "600",
-    color: "#65a30d",
+    color: "#64748b",
   },
   slotCapTextActive: {
-    color: "#ecfccb",
+    color: "#e0f2fe",
   },
   slotCapTextFull: {
     color: "#ef4444",

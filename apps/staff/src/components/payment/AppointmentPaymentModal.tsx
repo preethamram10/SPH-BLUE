@@ -199,7 +199,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
     Number(appointment?.dietPlanFee || (appointment as any)?.dietFee || 0) > 0
   );
   const rawDietFee = Number(appointment?.dietPlanFee ?? (appointment as any)?.dietFee ?? 0);
-  const canChargeDiet = hasPrescribedDiet && rawDietFee > 0;
+  const canChargeDiet = rawDietFee > 0;
 
   // Medicine Discount
   const [discountStatus, setDiscountStatus] = useState<"NONE" | "PENDING" | "APPROVED" | "REJECTED">(
@@ -241,6 +241,47 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
   } | null>(null);
   const [isCheckingCardStatus, setIsCheckingCardStatus] = useState(false);
   const isPollingUpiRef = useRef(false);
+
+  // Send Pay to App live status & acknowledgement
+  const [appPayStatus, setAppPayStatus] = useState<"idle" | "waiting" | "paid">("idle");
+  const [appPaidAppointment, setAppPaidAppointment] = useState<any>(null);
+  const [isCancellingAppPay, setIsCancellingAppPay] = useState(false);
+
+  useEffect(() => {
+    if (!visible) {
+      setAppPayStatus("idle");
+      setAppPaidAppointment(null);
+      return;
+    }
+    if (appointment?.pendingAppPayment) {
+      setSelectedMethod("Send Pay to app");
+      setAppPayStatus("waiting");
+    } else {
+      setAppPayStatus("idle");
+      setAppPaidAppointment(null);
+    }
+  }, [visible, appointment?.id, appointment?.pendingAppPayment]);
+
+  useEffect(() => {
+    if (!visible || !appointment?.id || selectedMethod !== "Send Pay to app" || appPayStatus !== "waiting") {
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await apiFetch<any>(`/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`);
+        if (!cancelled && res?.paid) {
+          setAppPayStatus("paid");
+          setAppPaidAppointment(res.appointment);
+        }
+      } catch { }
+    };
+    const interval = setInterval(poll, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [visible, appointment?.id, selectedMethod, appPayStatus]);
 
   // Split payment breakdown state
   const [splitUpi, setSplitUpi] = useState<number>(0);
@@ -315,24 +356,24 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
           const rawExistingMeds = a.medicines || a.medicinesList;
           const existingMeds: MedicineItem[] = Array.isArray(rawExistingMeds) && rawExistingMeds.length > 0
             ? rawExistingMeds
-                .filter((m: any) => m !== null && m !== undefined)
-                .map((m: any, mIdx: number) =>
-                  typeof m === "string"
-                    ? {
-                        id: `med-${idx}-${mIdx}`,
-                        name: m,
-                        type: "Pills",
-                        timing: "1 - 0 - 1",
-                        amount: 0,
-                      }
-                    : {
-                        id: m.id || `med-${idx}-${mIdx}`,
-                        name: m.name || "",
-                        type: m.type || "Pills",
-                        timing: m.timing || "1 - 0 - 1",
-                        amount: Number(m.amount) || 0,
-                      }
-                )
+              .filter((m: any) => m !== null && m !== undefined)
+              .map((m: any, mIdx: number) =>
+                typeof m === "string"
+                  ? {
+                    id: `med-${idx}-${mIdx}`,
+                    name: m,
+                    type: "Pills",
+                    timing: "1 - 0 - 1",
+                    amount: 0,
+                  }
+                  : {
+                    id: m.id || `med-${idx}-${mIdx}`,
+                    name: m.name || "",
+                    type: m.type || "Pills",
+                    timing: m.timing || "1 - 0 - 1",
+                    amount: Number(m.amount) || 0,
+                  }
+              )
             : [];
           const hasPrescribedMeds = existingMeds.length > 0;
           const mFee = typeof a.medicineFee === "number" && a.medicineFee > 0
@@ -506,7 +547,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             items = [
               {
                 id: (items[0] && items[0].id) || `med-${appointmentId}-split`,
-                name: (items[0] && items[0].name) || "Prescribed Homeo Kit",
+                name: (items[0] && items[0].name) || "",
                 type: (items[0] && items[0].type) || "Pills",
                 timing: (items[0] && items[0].timing) || "1 - 0 - 1",
                 amount: target - half,
@@ -569,7 +610,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
           items = [
             {
               id: (items[0] && items[0].id) || `med-${appointmentId}-split`,
-              name: (items[0] && items[0].name) || "Prescribed Homeo Kit",
+              name: (items[0] && items[0].name) || "",
               type: (items[0] && items[0].type) || "Pills",
               timing: (items[0] && items[0].timing) || "1 - 0 - 1",
               amount: target - half,
@@ -593,7 +634,6 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       })
     );
   };
-
   const handleUpdateMemberField = (appointmentId: string, field: keyof MultiPayMember, value: any) => {
     setMultiPayMembers((prev) =>
       prev.map((m) => {
@@ -808,19 +848,19 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
           .map((m: any, idx: number) =>
             typeof m === "string"
               ? {
-                  id: `med-${idx}-${Date.now()}`,
-                  name: m,
-                  type: "Pills",
-                  timing: "M - N - N",
-                  amount: 0,
-                }
+                id: `med-${idx}-${Date.now()}`,
+                name: m,
+                type: "Pills",
+                timing: "M - N - N",
+                amount: 0,
+              }
               : {
-                  id: m.id || `med-${idx}-${Date.now()}`,
-                  name: m.name || "",
-                  type: m.type || "Pills",
-                  timing: m.timing || "M - N - N",
-                  amount: typeof m.amount === "number" ? m.amount : Number(m.amount) || 0,
-                }
+                id: m.id || `med-${idx}-${Date.now()}`,
+                name: m.name || "",
+                type: m.type || "Pills",
+                timing: m.timing || "M - N - N",
+                amount: typeof m.amount === "number" ? m.amount : Number(m.amount) || 0,
+              }
           );
       } else if (appointment.prescriptionText && typeof appointment.prescriptionText === "string") {
         const remedyLines = appointment.prescriptionText
@@ -1544,6 +1584,10 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       });
 
       if (res && res.success) {
+        if (res.pendingAppPayment || method === "Send Pay to app") {
+          setAppPayStatus("waiting");
+          return res.appointment;
+        }
         const medsToSend = getMedsToSend();
         const updated = res.appointment ? {
           ...res.appointment,
@@ -1574,11 +1618,58 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       }
     };
 
+    if (selectedMethod === "Send Pay to app" && appPayStatus === "paid" && appPaidAppointment) {
+      setCompletedInvoice(appPaidAppointment);
+      setCurrentView("invoice_receipt");
+      onPaymentSuccess(appPaidAppointment);
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       await completePaymentWithPayload();
     } catch (err: any) {
       Alert.alert("Submission Error", err.message || "Failed to communicate with server.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleSendToPatientApp = async () => {
+    if (!appointment?.id) return;
+    setIsSubmitting(true);
+    try {
+      const payload = {
+        appointmentId: appointment.id,
+        paymentType: isPackageMode ? "package" : paymentType,
+        consultationFee: isPackageMode ? 0 : isTelecallerPrePaid ? telecallerConsultAmt : (includeConsult ? consultationFee : 0),
+        medicineFee: isPackageMode ? 0 : (includeMedicine ? medicineFee : 0),
+        dietPlanFee: isPackageMode ? 0 : (canChargeDiet && includeDiet ? dietFee : 0),
+        totalAmountDue,
+        totalPaid: effectivePaidToday,
+        hasPackage: isPackageMode,
+        isRegularBilling: !isPackageMode,
+        skipPackagePayment: !isPackageMode,
+        paymentMethod: "SEND_TO_APP",
+        paymentMode: "Send Pay to app",
+        medicinesList: getMedsToSend(),
+        medicines: getMedsToSend(),
+        medicineDuration,
+        discountApproved: (!isPackageMode && discountStatus === "APPROVED") ? discountApprovedAmount : 0,
+        discountNotes,
+        discountStatus,
+      };
+      const res = await apiFetch<any>("/reception/payment", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      if (res?.success) {
+        setAppPayStatus("waiting");
+      } else {
+        Alert.alert("Send Failed", res?.error || "Could not send payment request to Patient App.");
+      }
+    } catch (err: any) {
+      Alert.alert("Send Failed", err?.message || "Could not send payment request to Patient App.");
     } finally {
       setIsSubmitting(false);
     }
@@ -2300,7 +2391,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                 razorpayQrData?.qrImageUrl ||
                 `https://api.qrserver.com/v1/create-qr-code/?size=260x260&margin=8&data=${encodeURIComponent(
                   razorpayQrData?.upiIntentUri ||
-                    `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${qrAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`
+                  `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${qrAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`
                 )}`,
             }}
             style={{ width: 220, height: 220, borderRadius: 8 }}
@@ -3200,8 +3291,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                           member.consultationFee > 0
                                             ? member.consultationFee
                                             : member.paymentType === "consultation" || member.paymentType === "consult_and_med"
-                                            ? member.targetAmount || 0
-                                            : 0
+                                              ? member.targetAmount || 0
+                                              : 0
                                         )}
                                         onChangeText={(txt) =>
                                           handleUpdateMemberField(member.appointmentId, "consultationFee", Math.max(0, Number(txt) || 0))
@@ -3794,202 +3885,202 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                         <>
                           {/* 3. CONSULTATION FEE CARD (Hidden when Prescribed Medicines Only is selected) */}
                           {paymentType !== "split" && (
-                          <View style={[styles.feeCard, includeConsult && styles.feeCardActive]}>
-                            <View style={styles.feeCardHeaderRow}>
-                              <TouchableOpacity
-                                style={styles.feeCardCheckboxTouch}
-                                onPress={() => !isTelecallerPrePaid && handleToggleConsult()}
-                                activeOpacity={isTelecallerPrePaid ? 1 : 0.7}
-                              >
-                                <Ionicons
-                                  name={(isTelecallerPrePaid || includeConsult) ? "checkmark-circle" : "ellipse-outline"}
-                                  size={22}
-                                  color={isTelecallerPrePaid ? "#16a34a" : (includeConsult ? "#0284c7" : "#cbd5e1")}
-                                />
-                                <View style={styles.feeCardTextCol}>
-                                  <Text style={styles.feeCardTitle}>
-                                    {isTelecallerPrePaid
-                                      ? `Consultation Fee • Already Paid (₹${telecallerConsultAmt})`
-                                      : paymentType === "consult_and_med"
-                                        ? "Consultation & Medicine Fee"
-                                        : "Consultation Fee"}
-                                  </Text>
-                                  <Text style={styles.feeCardSub}>
-                                    {isTelecallerPrePaid
-                                      ? "Consultation fee is already collected, no need to enter"
-                                      : paymentType === "consult_and_med"
-                                        ? "Combined Doctor Consultation & Prescribed Remedies Fee"
-                                        : "Doctor Requested Consultation Fee"}
-                                  </Text>
-                                </View>
-                              </TouchableOpacity>
+                            <View style={[styles.feeCard, includeConsult && styles.feeCardActive]}>
+                              <View style={styles.feeCardHeaderRow}>
+                                <TouchableOpacity
+                                  style={styles.feeCardCheckboxTouch}
+                                  onPress={() => !isTelecallerPrePaid && handleToggleConsult()}
+                                  activeOpacity={isTelecallerPrePaid ? 1 : 0.7}
+                                >
+                                  <Ionicons
+                                    name={(isTelecallerPrePaid || includeConsult) ? "checkmark-circle" : "ellipse-outline"}
+                                    size={22}
+                                    color={isTelecallerPrePaid ? "#16a34a" : (includeConsult ? "#0284c7" : "#cbd5e1")}
+                                  />
+                                  <View style={styles.feeCardTextCol}>
+                                    <Text style={styles.feeCardTitle}>
+                                      {isTelecallerPrePaid
+                                        ? `Consultation Fee • Already Paid (₹${telecallerConsultAmt})`
+                                        : paymentType === "consult_and_med"
+                                          ? "Consultation & Medicine Fee"
+                                          : "Consultation Fee"}
+                                    </Text>
+                                    <Text style={styles.feeCardSub}>
+                                      {isTelecallerPrePaid
+                                        ? "Consultation fee is already collected, no need to enter"
+                                        : paymentType === "consult_and_med"
+                                          ? "Combined Doctor Consultation & Prescribed Remedies Fee"
+                                          : "Doctor Requested Consultation Fee"}
+                                    </Text>
+                                  </View>
+                                </TouchableOpacity>
 
-                              <View style={styles.amountInputBox}>
-                                <Text style={styles.inputRupee}>₹</Text>
-                                <TextInput
-                                  style={[
-                                    styles.amountInputText,
-                                    (isTelecallerPrePaid || paymentType === "consultation" || paymentType === "consult_and_med") && { color: "#64748b" },
-                                  ]}
-                                  keyboardType="numeric"
-                                  editable={false}
-                                  placeholder="0"
-                                  placeholderTextColor="#94a3b8"
-                                  value={
-                                    isTelecallerPrePaid
-                                      ? String(telecallerConsultAmt)
-                                      : consultationFee > 0
-                                        ? String(consultationFee)
-                                        : (paymentType === "consultation" || paymentType === "consult_and_med" ? (targetAmount || "0") : "")
-                                  }
-                                  onChangeText={(txt) => !isTelecallerPrePaid && handleConsultFeeChange(txt)}
-                                />
+                                <View style={styles.amountInputBox}>
+                                  <Text style={styles.inputRupee}>₹</Text>
+                                  <TextInput
+                                    style={[
+                                      styles.amountInputText,
+                                      (isTelecallerPrePaid || paymentType === "consultation" || paymentType === "consult_and_med") && { color: "#64748b" },
+                                    ]}
+                                    keyboardType="numeric"
+                                    editable={false}
+                                    placeholder="0"
+                                    placeholderTextColor="#94a3b8"
+                                    value={
+                                      isTelecallerPrePaid
+                                        ? String(telecallerConsultAmt)
+                                        : consultationFee > 0
+                                          ? String(consultationFee)
+                                          : (paymentType === "consultation" || paymentType === "consult_and_med" ? (targetAmount || "0") : "")
+                                    }
+                                    onChangeText={(txt) => !isTelecallerPrePaid && handleConsultFeeChange(txt)}
+                                  />
+                                </View>
                               </View>
-                            </View>
 
-                            {/* MEDICINES EXPANSION INSIDE CONSULTATION & MEDICINE CARD */}
-                            {paymentType === "consult_and_med" && includeConsult && (
-                              <View style={styles.medicinesExpansionSection}>
-                                <View style={[styles.itemizedHeaderRow, { marginBottom: 6 }]}>
-                                  <Text style={styles.itemizedHeaderTitle}>Prescribed Medicines</Text>
-                                  <TouchableOpacity
-                                    style={styles.addMedicineBtn}
-                                    onPress={() => {
-                                      setShowDetailedMedicines(true);
-                                      handleAddMedicine();
-                                    }}
-                                    activeOpacity={0.7}
-                                  >
-                                    <Text style={styles.addMedicineBtnText}>+ Add Medicine</Text>
-                                  </TouchableOpacity>
-                                </View>
-
-                                {/* Duration selector chips */}
-                                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
-                                  {["15 Days", "1 Month", "2 Months", "3 Months", "6 Months", "1 Year"].map((dur) => (
+                              {/* MEDICINES EXPANSION INSIDE CONSULTATION & MEDICINE CARD */}
+                              {paymentType === "consult_and_med" && includeConsult && (
+                                <View style={styles.medicinesExpansionSection}>
+                                  <View style={[styles.itemizedHeaderRow, { marginBottom: 6 }]}>
+                                    <Text style={styles.itemizedHeaderTitle}>Prescribed Medicines</Text>
                                     <TouchableOpacity
-                                      key={dur}
-                                      style={[styles.durationChip, medicineDuration === dur && styles.durationChipActive]}
-                                      onPress={() => setMedicineDuration(dur)}
+                                      style={styles.addMedicineBtn}
+                                      onPress={() => {
+                                        setShowDetailedMedicines(true);
+                                        handleAddMedicine();
+                                      }}
                                       activeOpacity={0.7}
                                     >
-                                      <Text style={[styles.durationChipText, medicineDuration === dur && styles.durationChipTextActive]}>
-                                        {dur}
-                                      </Text>
+                                      <Text style={styles.addMedicineBtnText}>+ Add Medicine</Text>
                                     </TouchableOpacity>
-                                  ))}
-                                </ScrollView>
+                                  </View>
 
-                                {showDetailedMedicines ? (
-                                  <View style={{ gap: 8, marginTop: 4 }}>
-                                    {medicines.map((med, idx) => (
-                                      <View key={med.id} style={styles.medicineItemCard}>
-                                        <View style={styles.medRowTop}>
-                                          <View style={styles.medIndexBadge}>
-                                            <Text style={styles.medIndexBadgeText}>#{idx + 1}</Text>
-                                          </View>
-                                          <TextInput
-                                            style={styles.medNameInput}
-                                            placeholder="Enter Medicine Name (e.g. Arnica 30C)"
-                                            placeholderTextColor="#94a3b8"
-                                            value={med.name}
-                                            onChangeText={(txt) => handleUpdateMedicine(med.id, { name: txt })}
-                                          />
-                                          <TouchableOpacity
-                                            onPress={() => handleRemoveMedicine(med.id)}
-                                            style={{ padding: 4 }}
-                                          >
-                                            <Ionicons name="trash-outline" size={16} color="#ef4444" />
-                                          </TouchableOpacity>
-                                        </View>
-
-                                        <View style={styles.medRowBottom}>
-                                          <TouchableOpacity
-                                            style={styles.dropdownMiniBtn}
-                                            onPress={() => setActiveTypeMedId(med.id)}
-                                            activeOpacity={0.7}
-                                          >
-                                            <Text style={styles.dropdownMiniText} numberOfLines={1}>{med.type || "Type"}</Text>
-                                            <Ionicons name="chevron-down" size={12} color="#64748b" />
-                                          </TouchableOpacity>
-
-                                          <TouchableOpacity
-                                            style={styles.dropdownMiniBtn}
-                                            onPress={() => setActiveTimingMedId(med.id)}
-                                            activeOpacity={0.7}
-                                          >
-                                            <Text style={styles.dropdownMiniText} numberOfLines={1}>{med.timing || "Timing"}</Text>
-                                            <Ionicons name="chevron-down" size={12} color="#64748b" />
-                                          </TouchableOpacity>
-
-                                          <View style={styles.medAmountBox}>
-                                            <Text style={styles.inputRupee}>₹</Text>
-                                            <TextInput
-                                              style={styles.medAmountText}
-                                              keyboardType="numeric"
-                                              placeholder="0"
-                                              placeholderTextColor="#94a3b8"
-                                              value={med.amount !== undefined && med.amount !== 0 ? String(med.amount) : ""}
-                                              onChangeText={(txt) => {
-                                                const num = parseFloat(txt) || 0;
-                                                const target = parseFloat(targetAmount) || 0;
-                                                const otherSum = medicines.filter((m) => m.id !== med.id).reduce((acc, m) => acc + (m.amount || 0), 0);
-                                                const maxAllowed = target > 0 ? Math.max(0, target - otherSum) : num;
-                                                const effectiveVal = target > 0 ? Math.min(num, maxAllowed) : num;
-                                                handleUpdateMedicine(med.id, { amount: effectiveVal });
-                                              }}
-                                            />
-                                          </View>
-                                        </View>
-                                      </View>
-                                    ))}
-
-                                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+                                  {/* Duration selector chips */}
+                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
+                                    {["15 Days", "1 Month", "2 Months", "3 Months", "6 Months", "1 Year"].map((dur) => (
                                       <TouchableOpacity
-                                        onPress={() => setShowDetailedMedicines(false)}
-                                        style={{ alignSelf: "flex-start" }}
+                                        key={dur}
+                                        style={[styles.durationChip, medicineDuration === dur && styles.durationChipActive]}
+                                        onPress={() => setMedicineDuration(dur)}
+                                        activeOpacity={0.7}
                                       >
-                                        <Text style={{ fontSize: 10, color: "#64748b", fontWeight: "600" }}>
-                                          Hide Medicine Details
+                                        <Text style={[styles.durationChipText, medicineDuration === dur && styles.durationChipTextActive]}>
+                                          {dur}
                                         </Text>
                                       </TouchableOpacity>
+                                    ))}
+                                  </ScrollView>
 
-                                      <View style={{
-                                        backgroundColor: medicines.reduce((acc, m) => acc + (m.amount || 0), 0) === (parseFloat(targetAmount) || 0) ? "#ecfdf5" : "#fffbeb",
-                                        paddingHorizontal: 8,
-                                        paddingVertical: 3,
-                                        borderRadius: 6,
-                                        borderWidth: 1,
-                                        borderColor: medicines.reduce((acc, m) => acc + (m.amount || 0), 0) === (parseFloat(targetAmount) || 0) ? "#a7f3d0" : "#fde68a"
-                                      }}>
-                                        <Text style={{
-                                          fontSize: 10,
-                                          fontWeight: "800",
-                                          color: medicines.reduce((acc, m) => acc + (m.amount || 0), 0) === (parseFloat(targetAmount) || 0) ? "#047857" : "#b45309"
+                                  {showDetailedMedicines ? (
+                                    <View style={{ gap: 8, marginTop: 4 }}>
+                                      {medicines.map((med, idx) => (
+                                        <View key={med.id} style={styles.medicineItemCard}>
+                                          <View style={styles.medRowTop}>
+                                            <View style={styles.medIndexBadge}>
+                                              <Text style={styles.medIndexBadgeText}>#{idx + 1}</Text>
+                                            </View>
+                                            <TextInput
+                                              style={styles.medNameInput}
+                                              placeholder="Enter Medicine Name (e.g. Arnica 30C)"
+                                              placeholderTextColor="#94a3b8"
+                                              value={med.name}
+                                              onChangeText={(txt) => handleUpdateMedicine(med.id, { name: txt })}
+                                            />
+                                            <TouchableOpacity
+                                              onPress={() => handleRemoveMedicine(med.id)}
+                                              style={{ padding: 4 }}
+                                            >
+                                              <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                                            </TouchableOpacity>
+                                          </View>
+
+                                          <View style={styles.medRowBottom}>
+                                            <TouchableOpacity
+                                              style={styles.dropdownMiniBtn}
+                                              onPress={() => setActiveTypeMedId(med.id)}
+                                              activeOpacity={0.7}
+                                            >
+                                              <Text style={styles.dropdownMiniText} numberOfLines={1}>{med.type || "Type"}</Text>
+                                              <Ionicons name="chevron-down" size={12} color="#64748b" />
+                                            </TouchableOpacity>
+
+                                            <TouchableOpacity
+                                              style={styles.dropdownMiniBtn}
+                                              onPress={() => setActiveTimingMedId(med.id)}
+                                              activeOpacity={0.7}
+                                            >
+                                              <Text style={styles.dropdownMiniText} numberOfLines={1}>{med.timing || "Timing"}</Text>
+                                              <Ionicons name="chevron-down" size={12} color="#64748b" />
+                                            </TouchableOpacity>
+
+                                            <View style={styles.medAmountBox}>
+                                              <Text style={styles.inputRupee}>₹</Text>
+                                              <TextInput
+                                                style={styles.medAmountText}
+                                                keyboardType="numeric"
+                                                placeholder="0"
+                                                placeholderTextColor="#94a3b8"
+                                                value={med.amount !== undefined && med.amount !== 0 ? String(med.amount) : ""}
+                                                onChangeText={(txt) => {
+                                                  const num = parseFloat(txt) || 0;
+                                                  const target = parseFloat(targetAmount) || 0;
+                                                  const otherSum = medicines.filter((m) => m.id !== med.id).reduce((acc, m) => acc + (m.amount || 0), 0);
+                                                  const maxAllowed = target > 0 ? Math.max(0, target - otherSum) : num;
+                                                  const effectiveVal = target > 0 ? Math.min(num, maxAllowed) : num;
+                                                  handleUpdateMedicine(med.id, { amount: effectiveVal });
+                                                }}
+                                              />
+                                            </View>
+                                          </View>
+                                        </View>
+                                      ))}
+
+                                      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+                                        <TouchableOpacity
+                                          onPress={() => setShowDetailedMedicines(false)}
+                                          style={{ alignSelf: "flex-start" }}
+                                        >
+                                          <Text style={{ fontSize: 10, color: "#64748b", fontWeight: "600" }}>
+                                            Hide Medicine Details
+                                          </Text>
+                                        </TouchableOpacity>
+
+                                        <View style={{
+                                          backgroundColor: medicines.reduce((acc, m) => acc + (m.amount || 0), 0) === (parseFloat(targetAmount) || 0) ? "#ecfdf5" : "#fffbeb",
+                                          paddingHorizontal: 8,
+                                          paddingVertical: 3,
+                                          borderRadius: 6,
+                                          borderWidth: 1,
+                                          borderColor: medicines.reduce((acc, m) => acc + (m.amount || 0), 0) === (parseFloat(targetAmount) || 0) ? "#a7f3d0" : "#fde68a"
                                         }}>
-                                          Total Remedies: ₹{medicines.reduce((acc, m) => acc + (m.amount || 0), 0)} / ₹{parseFloat(targetAmount) || 0}
-                                        </Text>
+                                          <Text style={{
+                                            fontSize: 10,
+                                            fontWeight: "800",
+                                            color: medicines.reduce((acc, m) => acc + (m.amount || 0), 0) === (parseFloat(targetAmount) || 0) ? "#047857" : "#b45309"
+                                          }}>
+                                            Total Remedies: ₹{medicines.reduce((acc, m) => acc + (m.amount || 0), 0)} / ₹{parseFloat(targetAmount) || 0}
+                                          </Text>
+                                        </View>
                                       </View>
                                     </View>
-                                  </View>
-                                ) : (
-                                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
-                                    <Text style={{ fontSize: 11, color: "#64748b" }}>
-                                      {medicines.some((m) => m.name) ? `${medicines.filter((m) => m.name).length} medicines loaded` : "Standard prescription remedies"}
-                                    </Text>
-                                    <TouchableOpacity
-                                      onPress={() => setShowDetailedMedicines(true)}
-                                      style={{ paddingVertical: 2, paddingHorizontal: 6 }}
-                                    >
-                                      <Text style={{ fontSize: 11, fontWeight: "700", color: "#0284c7" }}>
-                                        View Details ▾
+                                  ) : (
+                                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 4 }}>
+                                      <Text style={{ fontSize: 11, color: "#64748b" }}>
+                                        {medicines.some((m) => m.name) ? `${medicines.filter((m) => m.name).length} medicines loaded` : "Standard prescription remedies"}
                                       </Text>
-                                    </TouchableOpacity>
-                                  </View>
-                                )}
-                              </View>
-                            )}
-                          </View>
+                                      <TouchableOpacity
+                                        onPress={() => setShowDetailedMedicines(true)}
+                                        style={{ paddingVertical: 2, paddingHorizontal: 6 }}
+                                      >
+                                        <Text style={{ fontSize: 11, fontWeight: "700", color: "#0284c7" }}>
+                                          View Details ▾
+                                        </Text>
+                                      </TouchableOpacity>
+                                    </View>
+                                  )}
+                                </View>
+                              )}
+                            </View>
                           )}
 
                           {/* 4. PRESCRIBED MEDICINES CARD (Shown for Split & Consultation modes) */}
@@ -4500,6 +4591,93 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
                         {/* RAZORPAY UPI QR CODE CARD (MOBILE APP) - ONLY FOR UPI / QR CODE */}
                         {selectedMethod === "UPI / QR Code" && renderRazorpayUpiQrCard(isPayLater ? effectivePaidToday : totalAmountDue)}
+
+                        {/* SEND PAY TO APP LIVE TRACKER, CANCEL & ACKNOWLEDGEMENT */}
+                        {selectedMethod === "Send Pay to app" && (
+                          <View style={{ marginTop: 14, backgroundColor: "#f8fafc", borderWidth: 1.5, borderColor: "#cbd5e1", borderRadius: 18, padding: 14, gap: 10 }}>
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                              <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: appPayStatus === "paid" ? "#059669" : "#0284c7", alignItems: "center", justifyContent: "center" }}>
+                                <Ionicons name="phone-portrait-outline" size={20} color="#ffffff" />
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 13, fontWeight: "800", color: "#0f172a" }}>Send Pay to Patient App</Text>
+                                <Text style={{ fontSize: 11, color: "#64748b" }}>
+                                  Amount: ₹{(isPayLater ? effectivePaidToday : totalAmountDue).toLocaleString()} • Notifies only {appointment?.patientName || "this patient"}
+                                </Text>
+                              </View>
+                            </View>
+
+                            {appPayStatus === "idle" && (
+                              <TouchableOpacity
+                                style={{ backgroundColor: "#0284c7", paddingVertical: 11, borderRadius: 12, alignItems: "center", opacity: isSubmitting ? 0.6 : 1 }}
+                                disabled={isSubmitting}
+                                onPress={handleSendToPatientApp}
+                              >
+                                <Text style={{ color: "#ffffff", fontSize: 12.5, fontWeight: "800" }}>
+                                  {isSubmitting ? "Sending..." : `Send Payment Request (₹${(isPayLater ? effectivePaidToday : totalAmountDue).toLocaleString()})`}
+                                </Text>
+                              </TouchableOpacity>
+                            )}
+
+                            {appPayStatus === "waiting" && (
+                              <View style={{ backgroundColor: "#ffffff", borderRadius: 12, padding: 11, borderWidth: 1, borderColor: "#fde68a", gap: 9 }}>
+                                <Text style={{ fontSize: 12, fontWeight: "700", color: "#92400e" }}>
+                                  Waiting for {appointment?.patientName || "patient"} to pay ₹{(isPayLater ? effectivePaidToday : totalAmountDue).toLocaleString()} in Patient App...
+                                </Text>
+                                <View style={{ flexDirection: "row", gap: 8 }}>
+                                  <TouchableOpacity
+                                    style={{ flex: 1, backgroundColor: "#e0f2fe", paddingVertical: 9, borderRadius: 10, alignItems: "center" }}
+                                    onPress={async () => {
+                                      if (!appointment?.id) return;
+                                      const res = await apiFetch<any>(`/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`);
+                                      if (res?.paid) {
+                                        setAppPayStatus("paid");
+                                        setAppPaidAppointment(res.appointment);
+                                      } else {
+                                        Alert.alert("Still Pending", "Patient has not completed payment in the app yet.");
+                                      }
+                                    }}
+                                  >
+                                    <Text style={{ color: "#0369a1", fontSize: 11.5, fontWeight: "800" }}>Check Status</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={{ flex: 1, backgroundColor: "#fef2f2", borderWidth: 1, borderColor: "#fecaca", paddingVertical: 9, borderRadius: 10, alignItems: "center" }}
+                                    disabled={isCancellingAppPay}
+                                    onPress={async () => {
+                                      if (!appointment?.id) return;
+                                      setIsCancellingAppPay(true);
+                                      try {
+                                        await apiFetch(`/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`, { method: "DELETE" });
+                                        setAppPayStatus("idle");
+                                        setSelectedMethod(null);
+                                      } finally {
+                                        setIsCancellingAppPay(false);
+                                      }
+                                    }}
+                                  >
+                                    <Text style={{ color: "#dc2626", fontSize: 11.5, fontWeight: "800" }}>
+                                      {isCancellingAppPay ? "Cancelling..." : "Cancel & Change"}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            )}
+
+                            {appPayStatus === "paid" && (
+                              <View style={{ backgroundColor: "#ecfdf5", borderWidth: 1, borderColor: "#6ee7b7", borderRadius: 12, padding: 11, flexDirection: "row", alignItems: "center", gap: 8 }}>
+                                <Ionicons name="checkmark-circle" size={20} color="#059669" />
+                                <View style={{ flex: 1 }}>
+                                  <Text style={{ fontSize: 12.5, fontWeight: "800", color: "#065f46" }}>
+                                    Payment Received via Patient App ✓ (₹{(appPaidAppointment?.totalPaid ?? (isPayLater ? effectivePaidToday : totalAmountDue)).toLocaleString()})
+                                  </Text>
+                                  <Text style={{ fontSize: 11, fontWeight: "600", color: "#047857", marginTop: 2 }}>
+                                    Tap &quot;Confirm Payment &amp; Generate Invoice ✓&quot; below to complete.
+                                  </Text>
+                                </View>
+                              </View>
+                            )}
+                          </View>
+                        )}
 
                         {/* COUNTER UPI (CLINIC DESK QR - SAME AS CASH) */}
                         {selectedMethod === "Counter UPI" && (
@@ -5076,7 +5254,7 @@ ${upiUri}`);
                                                   razorpayQrData?.qrImageUrl ||
                                                   `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
                                                     razorpayQrData?.upiIntentUri ||
-                                                      `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${splitUpi.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Split Payment for ' + (appointment?.patientName || 'Patient'))}`
+                                                    `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${splitUpi.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Split Payment for ' + (appointment?.patientName || 'Patient'))}`
                                                   )}`,
                                               }}
                                               style={{ width: 170, height: 170, borderRadius: 6, marginBottom: 8 }}
@@ -5422,18 +5600,34 @@ ${upiUri}`);
                       <TouchableOpacity
                         style={[
                           styles.confirmFooterBtn,
-                          (!hasPrescription || isSubmitting || !isMedicineTotalMatching || !selectedMethod) &&
+                          (!hasPrescription ||
+                            isSubmitting ||
+                            !isMedicineTotalMatching ||
+                            !selectedMethod ||
+                            (selectedMethod === "Send Pay to app" && appPayStatus !== "paid")) &&
                           styles.confirmFooterBtnDisabled,
                         ]}
                         onPress={handleConfirmPayment}
-                        disabled={!hasPrescription || isSubmitting || !isMedicineTotalMatching || !selectedMethod}
+                        disabled={
+                          !hasPrescription ||
+                          isSubmitting ||
+                          !isMedicineTotalMatching ||
+                          !selectedMethod ||
+                          (selectedMethod === "Send Pay to app" && appPayStatus !== "paid")
+                        }
                         activeOpacity={0.8}
                       >
                         {isSubmitting ? (
                           <ActivityIndicator size="small" color="#ffffff" />
                         ) : (
                           <Text style={styles.confirmFooterText}>
-                            {!hasPrescription ? "Prescription Required" : "Confirm Payment & Generate Invoice ✓"}
+                            {!hasPrescription
+                              ? "Prescription Required"
+                              : selectedMethod === "Send Pay to app" && appPayStatus !== "paid"
+                                ? appPayStatus === "waiting"
+                                  ? "Waiting for Patient App Payment..."
+                                  : "Send Payment Request Above First"
+                                : "Confirm Payment & Generate Invoice ✓"}
                           </Text>
                         )}
                       </TouchableOpacity>

@@ -133,6 +133,11 @@ export function AppointmentPaymentWebModal({
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Send Pay to App live status & acknowledgement
+  const [appPayStatus, setAppPayStatus] = useState<"idle" | "waiting" | "paid">("idle");
+  const [appPaidAppointment, setAppPaidAppointment] = useState<any>(null);
+  const [isCancellingAppPay, setIsCancellingAppPay] = useState(false);
+
   // Split payment breakdown state
   const [splitUpi, setSplitUpi] = useState<number>(0);
   const [splitCash, setSplitCash] = useState<number>(0);
@@ -202,8 +207,38 @@ export function AppointmentPaymentWebModal({
       setSplitCardRef("");
       setDiscountStatus(appointment.discountStatus || "NONE");
       setDiscountApprovedAmount(appointment.discountApproved || 0);
+      setAppPayStatus(appointment.pendingAppPayment ? "waiting" : "idle");
+      setAppPaidAppointment(null);
+      if (appointment.pendingAppPayment) {
+        setSelectedMethod("Send Pay to app");
+      }
     }
   }, [isOpen, appointment]);
+
+  // Poll Patient App payment status every 3s while waiting
+  useEffect(() => {
+    if (!isOpen || !appointment?.id || selectedMethod !== "Send Pay to app" || appPayStatus !== "waiting") {
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`, {
+          cache: "no-store",
+        });
+        const data = await res.json().catch(() => null);
+        if (!cancelled && data?.paid) {
+          setAppPayStatus("paid");
+          setAppPaidAppointment(data.appointment);
+        }
+      } catch {}
+    };
+    const interval = setInterval(poll, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isOpen, appointment?.id, selectedMethod, appPayStatus]);
 
   const handlePaymentTypeChange = (type: "consultation" | "consult_and_med" | "split" | "package") => {
     setPaymentType(type);
@@ -537,6 +572,10 @@ export function AppointmentPaymentWebModal({
       });
       const data = await res.json();
       if (data.success) {
+        if (effectiveMethod === "Send Pay to app") {
+          setAppPayStatus("waiting");
+          return;
+        }
         const splitMsg = effectiveMethod === "Split" ? ` (UPI: ₹${splitUpi}, Cash: ₹${splitCash}${splitCard ? `, Card: ₹${splitCard}` : ""})` : "";
         alert(`Payment of ₹${totalAmountDue} recorded successfully via ${effectiveMethod}${splitMsg}! Consultation completed.`);
         onPaymentSuccess(data.appointment);
@@ -1337,6 +1376,99 @@ export function AppointmentPaymentWebModal({
               </div>
             )}
 
+            {/* SEND PAY TO APP LIVE TRACKER, CANCEL & ACKNOWLEDGEMENT */}
+            {selectedMethod === "Send Pay to app" && (
+              <div className="bg-slate-50 border-2 border-slate-300 rounded-2xl p-4 space-y-3 animate-in fade-in duration-200">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-white shadow-xs ${appPayStatus === "paid" ? "bg-emerald-600" : "bg-[#0284c7]"}`}>
+                      <Smartphone className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <span className="font-black text-slate-900 text-xs block">
+                        Send Pay to Patient App
+                      </span>
+                      <span className="text-[10.5px] text-slate-500 font-medium">
+                        Amount: <strong className="text-slate-900">₹{totalAmountDue.toLocaleString()}</strong> • Only {appointment?.patientName || "this patient"} gets notified
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {appPayStatus === "idle" && (
+                  <button
+                    type="button"
+                    disabled={isSubmitting || totalAmountDue <= 0}
+                    onClick={() => handleConfirmPayment("Send Pay to app")}
+                    className="w-full py-2.5 px-4 rounded-xl bg-[#0284c7] hover:bg-sky-700 text-white font-extrabold text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
+                  >
+                    {isSubmitting ? "Sending to Patient App..." : `Send Payment Request (₹${totalAmountDue.toLocaleString()})`}
+                  </button>
+                )}
+
+                {appPayStatus === "waiting" && (
+                  <div className="bg-white rounded-xl border border-amber-200 p-3 space-y-2.5">
+                    <div className="flex items-center gap-2 text-xs font-extrabold text-amber-800">
+                      <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping" />
+                      <span>Waiting for {appointment?.patientName || "patient"} to pay ₹{totalAmountDue.toLocaleString()} in Patient App...</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!appointment?.id) return;
+                          const r = await fetch(`/api/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`, { cache: "no-store" });
+                          const d = await r.json().catch(() => null);
+                          if (d?.paid) {
+                            setAppPayStatus("paid");
+                            setAppPaidAppointment(d.appointment);
+                          }
+                        }}
+                        className="flex-1 py-2 px-3 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-[11px] transition cursor-pointer flex items-center justify-center gap-1"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Check Status</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isCancellingAppPay}
+                        onClick={async () => {
+                          if (!appointment?.id) return;
+                          setIsCancellingAppPay(true);
+                          try {
+                            await fetch(`/api/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`, { method: "DELETE" });
+                            setAppPayStatus("idle");
+                            setSelectedMethod(null);
+                          } finally {
+                            setIsCancellingAppPay(false);
+                          }
+                        }}
+                        className="flex-1 py-2 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] transition cursor-pointer"
+                      >
+                        {isCancellingAppPay ? "Cancelling..." : "Cancel & Change Method"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {appPayStatus === "paid" && (
+                  <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Check className="w-4 h-4 text-emerald-700 stroke-[3]" />
+                      <div>
+                        <p className="text-xs font-black text-emerald-900">
+                          Payment Received via Patient App ✓ (₹{(appPaidAppointment?.totalPaid ?? totalAmountDue).toLocaleString()})
+                        </p>
+                        <p className="text-[10.5px] font-semibold text-emerald-700">
+                          Click &quot;Confirm Payment &amp; Generate Invoice&quot; below to finish.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* SPLIT PAYMENT BREAKDOWN OPTIONS */}
             {selectedMethod === "Split" && (
               <div className="bg-sky-50/80 border-2 border-sky-400 rounded-2xl p-4 space-y-4 shadow-sm animate-in fade-in slide-in-from-top-2 duration-200">
@@ -1917,12 +2049,30 @@ export function AppointmentPaymentWebModal({
             ) : (
               <button
                 type="button"
-                disabled={isSubmitting || !selectedMethod || !isMedicineAmountMatched}
-                onClick={() => handleConfirmPayment()}
+                disabled={
+                  isSubmitting ||
+                  !selectedMethod ||
+                  !isMedicineAmountMatched ||
+                  (selectedMethod === "Send Pay to app" && appPayStatus !== "paid")
+                }
+                onClick={() => {
+                  if (selectedMethod === "Send Pay to app" && appPayStatus === "paid" && appPaidAppointment) {
+                    onPaymentSuccess(appPaidAppointment);
+                    onClose();
+                    return;
+                  }
+                  handleConfirmPayment();
+                }}
                 className="flex-1 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs transition-all shadow-md active:scale-98 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {isSubmitting ? (
                   <span>Processing Payment...</span>
+                ) : selectedMethod === "Send Pay to app" && appPayStatus !== "paid" ? (
+                  <span>
+                    {appPayStatus === "waiting"
+                      ? "Waiting for Patient App Payment..."
+                      : "Send Payment Request Above First"}
+                  </span>
                 ) : (
                   <>
                     <span>Confirm Payment & Generate Invoice</span>

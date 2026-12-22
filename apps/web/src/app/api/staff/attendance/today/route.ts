@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { staffAttendanceService, employeeService, staffLeaveService } from "@spiritualhomeo/database";
+import { staffAttendanceService, employeeService, staffLeaveService, branchHolidayService } from "@spiritualhomeo/database";
 
 export const dynamic = "force-dynamic";
 
@@ -13,10 +13,13 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: "staffId is required" }, { status: 400 });
     }
 
-    const [record, allEmployees, approvedLeaveToday] = await Promise.all([
+    const branchParam = searchParams.get("branch") || "";
+
+    const [record, allEmployees, approvedLeaveToday, approvedPermissionToday] = await Promise.all([
       staffAttendanceService.getTodayRecord(staffId, date),
       employeeService.getAllEmployees().catch(() => []),
       staffLeaveService.hasApprovedLeaveOnDate(staffId, date).catch(() => null),
+      staffLeaveService.getApprovedPermissionOnDate(staffId, date).catch(() => null),
     ]);
 
     const cleanTarget = staffId.replace(/\D/g, "").slice(-10);
@@ -25,6 +28,9 @@ export async function GET(req: Request) {
         e.id === staffId ||
         (cleanTarget.length >= 10 && String(e.phone || "").replace(/\D/g, "").slice(-10) === cleanTarget)
     );
+
+    const resolvedBranch = String((emp as any)?.branch || branchParam || "KPHB Branch").trim();
+    const holidayCheck = await branchHolidayService.isBranchHoliday(resolvedBranch, date).catch(() => ({ isHoliday: false, reason: undefined }));
 
     const employeeShift = emp
       ? {
@@ -45,6 +51,9 @@ export async function GET(req: Request) {
       employeeShift,
       isOnApprovedLeaveToday: Boolean(approvedLeaveToday),
       approvedLeaveToday,
+      approvedPermissionToday,
+      isBranchHoliday: Boolean(holidayCheck.isHoliday),
+      branchHolidayReason: holidayCheck.reason || null,
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to fetch attendance" }, { status: 500 });

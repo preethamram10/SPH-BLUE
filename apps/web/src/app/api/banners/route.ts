@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
-import { uploadMediaBufferToS3 } from "@/utils/s3Upload";
+import { deleteMediaFromS3, uploadMediaBufferToS3 } from "@/utils/s3Upload";
 
 export const dynamic = "force-dynamic";
 
@@ -75,9 +75,9 @@ export async function POST(req: NextRequest) {
           ? [singleFile]
           : [];
 
-    const title = String(formData.get("title") || "Clinic Offer").trim();
+    const title = String(formData.get("title") || "").trim();
     const subtitle = String(formData.get("subtitle") || "").trim();
-    const cta = String(formData.get("cta") || "Book Appointment").trim();
+    const cta = String(formData.get("cta") || "").trim();
     const targetAudience = String(formData.get("targetAudience") || "Patient App Home").trim();
 
     if (files.length === 0) {
@@ -100,7 +100,7 @@ export async function POST(req: NextRequest) {
 
       const newBanner: BannerRecord = {
         id: `BN-${Date.now().toString().slice(-6)}-${i}`,
-        title: files.length > 1 ? `${title} (${i + 1})` : title,
+        title: title ? (files.length > 1 ? `${title} (${i + 1})` : title) : "",
         subtitle,
         cta,
         targetAudience,
@@ -161,6 +161,10 @@ export async function DELETE(req: NextRequest) {
         const fname = path.basename(target.imageUrl);
         const fpath = path.join(getBannersUploadDir(), fname);
         if (fs.existsSync(fpath)) fs.unlinkSync(fpath);
+      } catch {}
+    } else if (target?.imageUrl?.includes("amazonaws.com")) {
+      try {
+        await deleteMediaFromS3(target.imageUrl);
       } catch {}
     }
 

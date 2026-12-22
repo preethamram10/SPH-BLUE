@@ -14,8 +14,11 @@ export async function GET(req: NextRequest) {
     const nameParam = req.nextUrl.searchParams.get("name") || decoded?.name || undefined;
     const regParam = req.nextUrl.searchParams.get("registrationId") || undefined;
 
-    const wallet = await rewardsService.getWalletByPhone(phoneParam, nameParam, regParam);
-    return NextResponse.json({ success: true, wallet });
+    const [wallet, medicineNotificationTimings] = await Promise.all([
+      rewardsService.getWalletByPhone(phoneParam, nameParam, regParam),
+      rewardsService.getMedicineNotificationTimings(),
+    ]);
+    return NextResponse.json({ success: true, wallet, medicineNotificationTimings });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || "Failed to load patient rewards" },

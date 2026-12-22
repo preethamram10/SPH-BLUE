@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { appointmentService, registrationSequenceService, rewardsService } from "@spiritualhomeo/database";
+import {
+  appointmentService,
+  patientService,
+  registrationSequenceService,
+  rewardsService,
+} from "@spiritualhomeo/database";
 import { verifyPatientAppToken } from "@/lib/patient-auth";
 import { sendFcmNotification } from "@/lib/fcm";
 
@@ -50,7 +55,9 @@ export async function POST(req: NextRequest) {
     const cleanPhone = String(phone || "").replace(/\D/g, "").slice(-10);
     const cleanDiseases = String(diseases || "").trim();
     const cleanMode = String(consultationMode || "In-Clinic").trim();
-    const cleanBranch = String(branch || "KPHB Branch").trim();
+    const rawBranch = String(branch || "KPHB Branch").trim();
+    const cleanBranch =
+      !rawBranch || rawBranch.toLowerCase() === "online" ? "KPHB Branch" : rawBranch;
     const cleanDate = String(appointmentDate || "").trim();
     const cleanSlot = String(timeSlot || "10:00 AM - 01:00 PM").trim();
     const cleanSource = String(source || "Patient App").trim();
@@ -75,9 +82,29 @@ export async function POST(req: NextRequest) {
     }
 
     const providedRegId = String(registrationId || "").trim().toUpperCase();
-    const regId = providedRegId
-      ? providedRegId
-      : await registrationSequenceService.getNextRegistrationId(cleanBranch);
+    let matchedPatient: any = providedRegId ? await patientService.getByRegId(providedRegId) : null;
+    if (!matchedPatient && cleanPhone.length === 10) {
+      const profilesByPhone = await patientService.getProfilesByPhone(cleanPhone);
+      if (profilesByPhone.length > 0) {
+        matchedPatient =
+          profilesByPhone.find(
+            (p: any) => String(p.name || "").trim().toLowerCase() === cleanName.toLowerCase()
+          ) || (profilesByPhone.length === 1 ? profilesByPhone[0] : null);
+      }
+    }
+
+    const regId = matchedPatient?.regId
+      ? matchedPatient.regId
+      : providedRegId || (await registrationSequenceService.getNextRegistrationId(cleanBranch));
+
+    const finalIsReback = Boolean(matchedPatient);
+    let resolvedMarketingSource = cleanSource || "Patient App";
+    if (finalIsReback) {
+      const srcInfo = patientService.resolveNextAppointmentSourceForProfile(regId, matchedPatient);
+      resolvedMarketingSource = srcInfo.preserveOriginalSource
+        ? srcInfo.nextAppointmentSource
+        : cleanSource || "Old Patient";
+    }
 
     const { pointsPerAppointment } = await rewardsService.getConfig();
 
@@ -92,11 +119,11 @@ export async function POST(req: NextRequest) {
       branch: cleanBranch,
       doctorId: String(doctorId || "doc-1"),
       doctorName: String(doctorName || "Clinic Specialist"),
-      marketingSource: cleanSource,
+      marketingSource: resolvedMarketingSource,
       bookedVia: "PATIENT_APP",
       rewardPointsSnapshot: pointsPerAppointment,
-      visitType: providedRegId ? "REVISIT" : "NEW",
-      isReback: false,
+      visitType: finalIsReback ? "REVISIT" : "NEW",
+      isReback: finalIsReback,
     });
 
     sendFcmNotification({
@@ -106,6 +133,15 @@ export async function POST(req: NextRequest) {
       phones: [cleanPhone],
       includeAllBranchesForRoles: [],
       data: { type: "PATIENT_APPOINTMENT_BOOKED", appointmentId: String(created.id || "") },
+    }).catch(() => {});
+
+    sendFcmNotification({
+      title: `New Patient App Booking (${created.branch})`,
+      body: `${created.patientName} booked ${created.consultationMode} with ${created.doctorName || "Doctor"} on ${created.appointmentDate} at ${created.timeSlot}.`,
+      roles: ["RECEPTION"],
+      branch: created.branch,
+      includeAllBranchesForRoles: [],
+      data: { type: "RECEPTION_NEW_APPOINTMENT", appointmentId: String(created.id || "") },
     }).catch(() => {});
 
     return NextResponse.json({

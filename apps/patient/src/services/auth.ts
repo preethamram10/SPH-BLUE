@@ -75,6 +75,8 @@ export interface SavedPatientProfile {
   phone: string;
   diseases: string;
   branch?: string;
+  marketingSource?: string;
+  isFirstConsultation?: boolean;
 }
 
 export async function getSavedPatientProfiles(): Promise<SavedPatientProfile[]> {
@@ -150,6 +152,8 @@ export async function mergeAndSaveServerProfiles(
     phone?: string;
     diseases?: string;
     branch?: string;
+    marketingSource?: string;
+    isFirstConsultation?: boolean;
   }>
 ): Promise<SavedPatientProfile[]> {
   const existing = await getSavedPatientProfiles();
@@ -182,6 +186,11 @@ export async function mergeAndSaveServerProfiles(
         phone: cleanPhone,
         diseases: cleanDiseases || merged[idx].diseases,
         branch: cleanBranch || merged[idx].branch,
+        marketingSource: sp.marketingSource?.trim() || merged[idx].marketingSource,
+        isFirstConsultation:
+          sp.isFirstConsultation !== undefined
+            ? sp.isFirstConsultation
+            : merged[idx].isFirstConsultation,
       };
     } else {
       merged.push({
@@ -191,6 +200,8 @@ export async function mergeAndSaveServerProfiles(
         phone: cleanPhone,
         diseases: cleanDiseases,
         branch: cleanBranch,
+        marketingSource: sp.marketingSource?.trim() || undefined,
+        isFirstConsultation: sp.isFirstConsultation,
       });
     }
   }

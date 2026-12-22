@@ -402,7 +402,11 @@ export default function MobileStaffDashboard() {
 
   // Punch Verification Modal State
   const [punchModalVisible, setPunchModalVisible] = useState(false);
-  const [punchTypeToConfirm, setPunchTypeToConfirm] = useState<"in" | "out">("in");
+  const [punchTypeToConfirm, setPunchTypeToConfirm] = useState<"in" | "out" | "permission_out" | "permission_in">("in");
+  const [approvedPermissionToday, setApprovedPermissionToday] = useState<any | null>(null);
+  const [isBranchHoliday, setIsBranchHoliday] = useState(false);
+  const [branchHolidayReason, setBranchHolidayReason] = useState<string | null>(null);
+  const [employeeShiftData, setEmployeeShiftData] = useState<any | null>(null);
   const [selfiePhoto, setSelfiePhoto] = useState<string | null>(null);
   const [detectingLocation, setDetectingLocation] = useState(false);
   const [detectedLocation, setDetectedLocation] = useState("Acquiring GPS location...");
@@ -422,6 +426,9 @@ export default function MobileStaffDashboard() {
   // Apply Leave Modal State
   const [applyModalVisible, setApplyModalVisible] = useState(false);
   const [leaveType, setLeaveType] = useState("Casual Leave");
+  const [permissionFromTime, setPermissionFromTime] = useState("");
+  const [permissionToTime, setPermissionToTime] = useState("");
+  const [halfDaySlot, setHalfDaySlot] = useState<"Morning Half" | "Evening Half">("Morning Half");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [returnDate, setReturnDate] = useState("");
@@ -590,8 +597,12 @@ export default function MobileStaffDashboard() {
       if (res.ok) {
         const data = await res.json();
         setIsOnApprovedLeaveToday(Boolean(data.isOnApprovedLeaveToday));
+        setApprovedPermissionToday(data.approvedPermissionToday || null);
+        setIsBranchHoliday(Boolean(data.isBranchHoliday));
+        setBranchHolidayReason(data.branchHolidayReason || null);
         if (data.success && data.employeeShift) {
           const empShift = data.employeeShift;
+          setEmployeeShiftData(empShift);
           if (empShift.shiftType) setStaffShiftType(empShift.shiftType);
           if (empShift.shiftType === "MULTI_STRICT") {
             const s1 = empShift.shift1Start && empShift.shift1End ? `${empShift.shift1Start} - ${empShift.shift1End}` : "";
@@ -921,7 +932,17 @@ export default function MobileStaffDashboard() {
   };
 
   // Open Punch Modal
-  const openPunchModal = (type: "in" | "out", targetShift?: "shift1" | "shift2") => {
+  const openPunchModal = (
+    type: "in" | "out" | "permission_out" | "permission_in",
+    targetShift?: "shift1" | "shift2"
+  ) => {
+    if (isBranchHoliday) {
+      Alert.alert(
+        "Branch Holiday Today",
+        `Today is marked as a Holiday (${branchHolidayReason || "Branch Holiday"}) for ${branchName}. Punch In & Punch Out are disabled.`
+      );
+      return;
+    }
     if (isOnApprovedLeaveToday) {
       Alert.alert(
         "On Approved Leave Today",
@@ -1018,6 +1039,10 @@ export default function MobileStaffDashboard() {
           photo: selfiePhoto,
           location: detectedLocation,
           coords: detectedCoords,
+          leaveId: approvedPermissionToday?.id,
+          leaveType: approvedPermissionToday?.leaveType,
+          permissionFromTime: approvedPermissionToday?.permissionFromTime,
+          permissionToTime: approvedPermissionToday?.permissionToTime,
         }),
       });
 
@@ -1032,7 +1057,19 @@ export default function MobileStaffDashboard() {
       const isMulti = staffShiftType === "MULTI_STRICT" || data.shiftType === "MULTI_STRICT";
       const shiftLabel = punchShiftToConfirm === "shift2" ? "Shift 2 (Evening)" : "Shift 1 (Morning)";
 
-      if (punchTypeToConfirm === "in") {
+      if (punchTypeToConfirm === "permission_out") {
+        showToast(`Permission Log Out (${currentTime}) ✓`, "success");
+        Alert.alert(
+          "Permission Log Out Recorded",
+          `Logged out for permission at ${currentTime}. Remember to Punch In when you return.`
+        );
+      } else if (punchTypeToConfirm === "permission_in") {
+        showToast(`Returned from Permission (${currentTime}) ✓`, "success");
+        Alert.alert(
+          "Return Punch-In Recorded",
+          `Welcome back! Punched back in at ${currentTime}. Only actual working hours are counted.`
+        );
+      } else if (punchTypeToConfirm === "in") {
         showToast(`Punched In (${currentTime}) ✓`, "success");
         setIsPunchedIn(true);
         setPunchInTime(data.shift1PunchInTime || data.punchInTime || currentTime);
@@ -1076,10 +1113,62 @@ export default function MobileStaffDashboard() {
     }
   };
 
+  const parseHourMinute = (t?: string, fallbackH = 9, fallbackM = 0) => {
+    const s = String(t || "").trim();
+    const m = s.match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+    if (!m) return { h: fallbackH, m: fallbackM };
+    let h = parseInt(m[1], 10);
+    const min = parseInt(m[2], 10);
+    const ampm = m[3]?.toUpperCase();
+    if (ampm === "PM" && h < 12) h += 12;
+    if (ampm === "AM" && h === 12) h = 0;
+    return { h, m: min };
+  };
+
+  const formatMinsTo12H = (totalMins: number) => {
+    const h24 = Math.floor(totalMins / 60) % 24;
+    const min = totalMins % 60;
+    const period = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return `${String(h12).padStart(2, "0")}:${String(min).padStart(2, "0")} ${period}`;
+  };
+
+  const permissionTimeSlots = useMemo(() => {
+    const hourMatch = leaveType.match(/^(\d+)\s*Hour/i);
+    if (!hourMatch) return [];
+    const durationHrs = parseInt(hourMatch[1], 10) || 1;
+    const startObj = parseHourMinute(
+      employeeShiftData?.shiftStartTime || employeeShiftData?.shift1Start || shiftStart || "10:00 AM",
+      10,
+      0
+    );
+    const endObj = parseHourMinute(
+      employeeShiftData?.shiftEndTime || employeeShiftData?.shift2End || employeeShiftData?.shift1End || "07:00 PM",
+      19,
+      0
+    );
+    const startMins = startObj.h * 60 + startObj.m;
+    let endMins = endObj.h * 60 + endObj.m;
+    if (endMins <= startMins) endMins = startMins + 9 * 60;
+
+    const slots: Array<{ from: string; to: string; label: string }> = [];
+    for (let m = startMins; m + durationHrs * 60 <= endMins; m += 60) {
+      const from = formatMinsTo12H(m);
+      const to = formatMinsTo12H(m + durationHrs * 60);
+      slots.push({ from, to, label: `${from} - ${to}` });
+    }
+    return slots;
+  }, [leaveType, employeeShiftData, shiftStart]);
+
   // Apply Leave Submission
   const handleApplyLeave = async () => {
     if (!fromDate.trim() || !toDate.trim()) {
       Alert.alert("Missing Dates", "Please specify both Start Date and End Date.");
+      return;
+    }
+    const isHourlyPerm = /^(\d+)\s*Hour/i.test(leaveType);
+    if (isHourlyPerm && (!permissionFromTime || !permissionToTime)) {
+      Alert.alert("Select Permission Hour", "Please select which hour(s) within your working shift you need permission.");
       return;
     }
     if (!leaveReason.trim()) {
@@ -1097,6 +1186,9 @@ export default function MobileStaffDashboard() {
           staffName,
           branch: branchName,
           leaveType,
+          permissionFromTime: isHourlyPerm ? permissionFromTime : undefined,
+          permissionToTime: isHourlyPerm ? permissionToTime : undefined,
+          halfDaySlot: leaveType === "Half Day" ? halfDaySlot : undefined,
           fromDate,
           toDate,
           joiningDate: returnDate.trim() || toDate,
@@ -1113,6 +1205,8 @@ export default function MobileStaffDashboard() {
       setFromDate("");
       setToDate("");
       setReturnDate("");
+      setPermissionFromTime("");
+      setPermissionToTime("");
       setLeaveReason("");
 
       Alert.alert(
@@ -1481,6 +1575,96 @@ export default function MobileStaffDashboard() {
                   </View>
                 )
               )}
+
+              {/* Branch Holiday Banner */}
+              {isBranchHoliday && (
+                <View
+                  style={{
+                    marginBottom: 10,
+                    padding: 12,
+                    borderRadius: 12,
+                    backgroundColor: "#fef2f2",
+                    borderWidth: 1,
+                    borderColor: "#fecaca",
+                  }}
+                >
+                  <Text style={{ fontSize: 12.5, fontWeight: "800", color: "#b91c1c" }}>
+                    Branch Holiday Today ({branchHolidayReason || "Holiday"})
+                  </Text>
+                  <Text style={{ fontSize: 11, color: "#7f1d1d", marginTop: 2 }}>
+                    Punch In is disabled for {branchName} today.
+                  </Text>
+                </View>
+              )}
+
+              {/* Approved Permission Log Out / Return Punch In Card */}
+              {isPunchedIn && !isPunchedOut && approvedPermissionToday && (() => {
+                const breaks: any[] = todayRecord?.permissionBreaks || [];
+                const openBreak = breaks.find((b) => !b.inTime);
+                const completedBreak = breaks.find((b) => b.outTime && b.inTime);
+                return (
+                  <View
+                    style={{
+                      marginTop: 12,
+                      padding: 12,
+                      borderRadius: 14,
+                      backgroundColor: "#fffbeb",
+                      borderWidth: 1,
+                      borderColor: "#fde68a",
+                      gap: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "800", color: "#92400e" }}>
+                        Approved Permission: {approvedPermissionToday.leaveType}
+                      </Text>
+                      {approvedPermissionToday.permissionFromTime && approvedPermissionToday.permissionToTime ? (
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: "#b45309" }}>
+                          {approvedPermissionToday.permissionFromTime} – {approvedPermissionToday.permissionToTime}
+                        </Text>
+                      ) : approvedPermissionToday.halfDaySlot ? (
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: "#b45309" }}>
+                          {approvedPermissionToday.halfDaySlot}
+                        </Text>
+                      ) : null}
+                    </View>
+
+                    {openBreak ? (
+                      <TouchableOpacity
+                        style={[styles.punchActionBtn, styles.punchActionIn, { paddingVertical: 11 }]}
+                        onPress={() => openPunchModal("permission_in")}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="log-in-outline" size={20} color={COLORS.white} />
+                        <View style={{ alignItems: "center" }}>
+                          <Text style={styles.punchActionText}>RETURN PUNCH IN</Text>
+                          <Text style={styles.punchActionSubText}>
+                            Logged out at {openBreak.outTime} • Tap to resume duty
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ) : completedBreak ? (
+                      <Text style={{ fontSize: 11.5, fontWeight: "700", color: "#15803d" }}>
+                        Permission Break Logged: {completedBreak.outTime} → {completedBreak.inTime} ✓
+                      </Text>
+                    ) : (
+                      <TouchableOpacity
+                        style={[styles.punchActionBtn, { backgroundColor: "#d97706", paddingVertical: 11 }]}
+                        onPress={() => openPunchModal("permission_out")}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="log-out-outline" size={20} color={COLORS.white} />
+                        <View style={{ alignItems: "center" }}>
+                          <Text style={styles.punchActionText}>PERMISSION LOG OUT</Text>
+                          <Text style={styles.punchActionSubText}>
+                            Punch out for approved permission &amp; punch in when back
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })()}
             </View>
 
             {/* Attendance & Late Login Summary KPIs */}
@@ -2083,7 +2267,13 @@ export default function MobileStaffDashboard() {
             <View style={styles.modalHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.modalTitle}>
-                  {punchTypeToConfirm === "in" ? "Verify Attendance Punch In" : "Verify Attendance Punch Out"}
+                  {punchTypeToConfirm === "permission_out"
+                    ? "Permission Log Out"
+                    : punchTypeToConfirm === "permission_in"
+                      ? "Return from Permission"
+                      : punchTypeToConfirm === "in"
+                        ? "Verify Attendance Punch In"
+                        : "Verify Attendance Punch Out"}
                 </Text>
                 <Text style={styles.modalSub}>Facial Selfie &amp; Location Verification</Text>
               </View>
@@ -2180,7 +2370,9 @@ export default function MobileStaffDashboard() {
             <TouchableOpacity
               style={[
                 styles.confirmPunchBtn,
-                punchTypeToConfirm === "in" ? styles.confirmIn : styles.confirmOut,
+                punchTypeToConfirm === "in" || punchTypeToConfirm === "permission_in"
+                  ? styles.confirmIn
+                  : styles.confirmOut,
                 (!selfiePhoto || submittingPunch || !detectedCoords || detectingLocation) && styles.confirmDisabled,
               ]}
               onPress={handleConfirmPunch}
@@ -2197,9 +2389,13 @@ export default function MobileStaffDashboard() {
                       ? "ACQUIRING GPS..."
                       : !detectedCoords
                         ? "GPS REQUIRED"
-                        : punchTypeToConfirm === "in"
-                          ? "CONFIRM PUNCH IN"
-                          : "CONFIRM PUNCH OUT"}
+                        : punchTypeToConfirm === "permission_out"
+                          ? "CONFIRM PERMISSION LOG OUT"
+                          : punchTypeToConfirm === "permission_in"
+                            ? "CONFIRM RETURN PUNCH IN"
+                            : punchTypeToConfirm === "in"
+                              ? "CONFIRM PUNCH IN"
+                              : "CONFIRM PUNCH OUT"}
                   </Text>
                 </>
               )}
@@ -2250,6 +2446,8 @@ export default function MobileStaffDashboard() {
                       style={[styles.typePill, sel && styles.typePillActive]}
                       onPress={() => {
                         setLeaveType(type);
+                        setPermissionFromTime("");
+                        setPermissionToTime("");
                         if (["Half Day", "1 Hour", "2 Hours", "3 Hours", "4 Hours", "5 Hours"].includes(type) && fromDate) {
                           if (!toDate) setToDate(fromDate);
                           if (!returnDate) setReturnDate(fromDate);
@@ -2264,6 +2462,60 @@ export default function MobileStaffDashboard() {
                   );
                 })}
               </View>
+
+              {/* Working-Hours Permission Slot Picker */}
+              {permissionTimeSlots.length > 0 && (
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={styles.fieldLabel}>
+                    SELECT PERMISSION HOUR (WITHIN WORKING HOURS) *
+                  </Text>
+                  <View style={styles.typePillsRow}>
+                    {permissionTimeSlots.map((slot) => {
+                      const active =
+                        permissionFromTime === slot.from && permissionToTime === slot.to;
+                      return (
+                        <TouchableOpacity
+                          key={slot.label}
+                          style={[styles.typePill, active && styles.typePillActive]}
+                          onPress={() => {
+                            setPermissionFromTime(slot.from);
+                            setPermissionToTime(slot.to);
+                          }}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={[styles.typePillText, active && styles.typePillTextActive]}>
+                            {slot.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
+              {/* Half Day Slot Picker */}
+              {leaveType === "Half Day" && (
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={styles.fieldLabel}>SELECT HALF DAY SESSION *</Text>
+                  <View style={styles.typePillsRow}>
+                    {(["Morning Half", "Evening Half"] as const).map((slot) => {
+                      const active = halfDaySlot === slot;
+                      return (
+                        <TouchableOpacity
+                          key={slot}
+                          style={[styles.typePill, active && styles.typePillActive]}
+                          onPress={() => setHalfDaySlot(slot)}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={[styles.typePillText, active && styles.typePillTextActive]}>
+                            {slot}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
 
               {/* Start Date & End Date Picker Buttons */}
               <View style={styles.datesGrid}>
@@ -2316,7 +2568,7 @@ export default function MobileStaffDashboard() {
                     Total Leave Duration:{" "}
                     <Text style={{ fontWeight: "800", color: "#0284c7" }}>
                       {["1 Hour", "2 Hours", "3 Hours", "4 Hours", "5 Hours", "Half Day"].includes(leaveType) &&
-                      leaveDurationDays === 1
+                        leaveDurationDays === 1
                         ? leaveType
                         : `${leaveDurationDays} ${leaveDurationDays === 1 ? "Day" : "Days"}`}
                     </Text>

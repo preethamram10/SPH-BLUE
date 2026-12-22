@@ -31,6 +31,7 @@ import {
   ChevronLeft,
   ChevronRight,
   History,
+  Utensils,
 } from "lucide-react";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
@@ -109,6 +110,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
       title: "OVERVIEW & CLINIC",
       items: [
         { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
+        { label: "Incomplete Appts", href: "/admin/incomplete-appointments", icon: Clock },
         { label: "Website Bookings", href: "/admin/website-bookings", icon: Globe },
         { label: "Branch Management", href: "/admin/branch-management", icon: Building2 },
         { label: "Staff Management", href: "/admin/employee-management", icon: Users },
@@ -154,6 +156,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
       items: [
         { label: "Manage Banners", href: "/admin/manage-banners", icon: ImageIcon },
         { label: "Rewards Points", href: "/admin/rewards", icon: Crown },
+        { label: "Diet Plan Master", href: "/admin/diet-plans", icon: Utensils },
         { label: "Generate OTP", href: "/admin/generate-otp", icon: Shield },
         { label: "Delete Profiles (Phone)", href: "/admin/delete-profiles", icon: Trash2 },
         { label: "Clinic Settings", href: "/admin/settings", icon: Settings },

@@ -30,6 +30,7 @@ interface BranchItem {
   phone?: string;
   address?: string;
   photoUrl?: string;
+  photoUrls?: string[];
 }
 
 interface DoctorItem {
@@ -52,12 +53,11 @@ export default function ManageBannersView() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
 
-  const [title, setTitle] = useState("");
-  const [subtitle, setSubtitle] = useState("");
-  const [cta, setCta] = useState("Book Appointment");
-  const [targetAudience, setTargetAudience] = useState("Patient App Home");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
+  const [optimizing, setOptimizing] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   // Branches & Doctors state
   const [branches, setBranches] = useState<BranchItem[]>([]);
@@ -68,9 +68,9 @@ export default function ManageBannersView() {
     try {
       setLoading(true);
       const [banRes, brRes, docRes] = await Promise.all([
-        fetch("/api/banners").then((r) => r.json()).catch(() => null),
-        fetch("/api/branches").then((r) => r.json()).catch(() => null),
-        fetch("/api/patient-app/doctors").then((r) => r.json()).catch(() => null),
+        fetch("/api/banners", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
+        fetch("/api/branches", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
+        fetch("/api/patient-app/doctors", { cache: "no-store" }).then((r) => r.json()).catch(() => null),
       ]);
       if (banRes?.success && Array.isArray(banRes.banners)) setBanners(banRes.banners);
       if (brRes?.success && Array.isArray(brRes.branches)) setBranches(brRes.branches);
@@ -84,15 +84,77 @@ export default function ManageBannersView() {
     loadAll();
   }, []);
 
-  const handleFilesChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  /**
+   * Resize oversized banner images (max 1200px wide) and compress to WebP/JPEG (85% quality)
+   * so file size & resolution stay fast for mobile without losing visual quality.
+   */
+  const optimizeBannerImage = (file: File): Promise<File> => {
+    return new Promise((resolve) => {
+      if (!file.type.startsWith("image/")) {
+        resolve(file);
+        return;
+      }
+      const img = new window.Image();
+      const objUrl = URL.createObjectURL(file);
+      img.onload = () => {
+        URL.revokeObjectURL(objUrl);
+        const MAX_W = 1200;
+        const MAX_H = 640;
+        let { width, height } = img;
+        const scale = Math.min(1, MAX_W / width, MAX_H / height);
+        const targetW = Math.max(1, Math.round(width * scale));
+        const targetH = Math.max(1, Math.round(height * scale));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(file);
+          return;
+        }
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+
+        const outMime = "image/webp";
+        canvas.toBlob(
+          (blob) => {
+            if (!blob || (scale === 1 && blob.size >= file.size)) {
+              resolve(file);
+              return;
+            }
+            const baseName = file.name.replace(/\.[^.]+$/, "");
+            resolve(new File([blob], `${baseName}.webp`, { type: outMime }));
+          },
+          outMime,
+          0.86
+        );
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objUrl);
+        resolve(file);
+      };
+      img.src = objUrl;
+    });
+  };
+
+  const handleFilesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
-    setSelectedFiles(files);
-    setPreviewUrls(files.map((f) => URL.createObjectURL(f)));
+    setOptimizing(true);
+    try {
+      const optimized = await Promise.all(files.map(optimizeBannerImage));
+      setSelectedFiles(optimized);
+      setPreviewUrls(optimized.map((f) => URL.createObjectURL(f)));
+    } finally {
+      setOptimizing(false);
+    }
   };
 
   const handleAddBanner = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading || optimizing) return;
     if (selectedFiles.length === 0) {
       alert("Please select at least one banner image.");
       return;
@@ -101,10 +163,6 @@ export default function ManageBannersView() {
       setUploading(true);
       const fd = new FormData();
       selectedFiles.forEach((f) => fd.append("files", f));
-      fd.append("title", title.trim() || "Clinic Offer");
-      fd.append("subtitle", subtitle.trim());
-      fd.append("cta", cta.trim() || "Book Appointment");
-      fd.append("targetAudience", targetAudience);
 
       const res = await fetch("/api/banners", { method: "POST", body: fd });
       const data = await res.json();
@@ -116,8 +174,6 @@ export default function ManageBannersView() {
             : [];
         setBanners((prev) => [...added, ...prev]);
         setIsAddOpen(false);
-        setTitle("");
-        setSubtitle("");
         setSelectedFiles([]);
         setPreviewUrls([]);
       } else {
@@ -146,58 +202,95 @@ export default function ManageBannersView() {
   };
 
   const deleteBanner = async (id: string) => {
-    if (!confirm("Delete this banner permanently?")) return;
     try {
-      const res = await fetch(`/api/banners?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-      const data = await res.json();
-      if (data.success) {
+      setDeletingId(id);
+      const res = await fetch(`/api/banners?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        cache: "no-store",
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
         setBanners((prev) => prev.filter((b) => b.id !== id));
+        setConfirmDeleteId(null);
+      } else {
+        alert(data?.error || `Failed to delete banner (HTTP ${res.status})`);
       }
-    } catch {}
+    } catch (err: any) {
+      alert(err?.message || "Failed to delete banner");
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const uploadToS3AndSave = async (
     folder: "branches" | "doctors",
     itemId: string,
-    file: File
+    filesInput: File | File[]
   ) => {
+    const fileList = Array.isArray(filesInput) ? filesInput : [filesInput];
+    if (fileList.length === 0) return;
+
     try {
       setUploadingId(itemId);
-      const fd = new FormData();
-      fd.append("file", file);
-      fd.append("folder", folder);
+      const uploadedUrls: string[] = [];
 
-      const upRes = await fetch("/api/media/upload", { method: "POST", body: fd });
-      const upData = await upRes.json();
-      if (!upData.success || !upData.url) {
-        alert(upData.error || "Failed to upload image to AWS S3");
-        return;
+      for (const rawFile of fileList) {
+        const optimized = await optimizeBannerImage(rawFile);
+        const fd = new FormData();
+        fd.append("file", optimized);
+        fd.append("folder", folder);
+
+        const upRes = await fetch("/api/media/upload", { method: "POST", body: fd });
+        const upData = await upRes.json();
+        if (!upData.success || !upData.url) {
+          alert(upData.error || "Failed to upload image to AWS S3");
+          return;
+        }
+        uploadedUrls.push(upData.url);
       }
 
       if (folder === "branches") {
+        const existingBranch = branches.find((b) => b.id === itemId);
+        const prevList =
+          Array.isArray(existingBranch?.photoUrls) && existingBranch.photoUrls.length > 0
+            ? existingBranch.photoUrls
+            : existingBranch?.photoUrl
+              ? [existingBranch.photoUrl]
+              : [];
+        const nextPhotoUrls = [...prevList, ...uploadedUrls];
+        const primaryUrl = nextPhotoUrls[0] || "";
+
         const saveRes = await fetch("/api/branches", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: itemId, photoUrl: upData.url, photoName: file.name }),
+          body: JSON.stringify({
+            id: itemId,
+            photoUrl: primaryUrl,
+            photoUrls: nextPhotoUrls,
+            photoName: fileList[0].name,
+          }),
         });
         const saveData = await saveRes.json();
         if (saveData.success) {
           setBranches((prev) =>
-            prev.map((b) => (b.id === itemId ? { ...b, photoUrl: upData.url } : b))
+            prev.map((b) =>
+              b.id === itemId ? { ...b, photoUrl: primaryUrl, photoUrls: nextPhotoUrls } : b
+            )
           );
         } else {
           alert(saveData.error || "Failed to update branch image");
         }
       } else {
+        const newUrl = uploadedUrls[0];
         const saveRes = await fetch("/api/patient-app/doctors", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: itemId, photoUrl: upData.url }),
+          body: JSON.stringify({ id: itemId, photoUrl: newUrl }),
         });
         const saveData = await saveRes.json();
         if (saveData.success) {
           setDoctors((prev) =>
-            prev.map((d) => (d.id === itemId ? { ...d, photoUrl: upData.url } : d))
+            prev.map((d) => (d.id === itemId ? { ...d, photoUrl: newUrl } : d))
           );
         } else {
           alert(saveData.error || "Failed to update doctor photo");
@@ -205,6 +298,43 @@ export default function ManageBannersView() {
       }
     } catch (err: any) {
       alert(err.message || "Upload failed");
+    } finally {
+      setUploadingId(null);
+    }
+  };
+
+  const removeBranchPhoto = async (branch: BranchItem, urlToRemove: string) => {
+    const prevList =
+      Array.isArray(branch.photoUrls) && branch.photoUrls.length > 0
+        ? branch.photoUrls
+        : branch.photoUrl
+          ? [branch.photoUrl]
+          : [];
+    const nextPhotoUrls = prevList.filter((u) => u !== urlToRemove);
+    const primaryUrl = nextPhotoUrls[0] || "";
+    try {
+      setUploadingId(branch.id);
+      const saveRes = await fetch("/api/branches", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: branch.id,
+          photoUrl: primaryUrl,
+          photoUrls: nextPhotoUrls,
+        }),
+      });
+      const saveData = await saveRes.json();
+      if (saveData.success) {
+        setBranches((prev) =>
+          prev.map((b) =>
+            b.id === branch.id ? { ...b, photoUrl: primaryUrl, photoUrls: nextPhotoUrls } : b
+          )
+        );
+      } else {
+        alert(saveData.error || "Failed to remove branch image");
+      }
+    } catch (err: any) {
+      alert(err.message || "Remove failed");
     } finally {
       setUploadingId(null);
     }
@@ -327,12 +457,11 @@ export default function ManageBannersView() {
 
                   <div className="p-4 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <h3 className="text-sm font-extrabold text-slate-900 truncate">{b.title}</h3>
-                      {b.subtitle && (
-                        <p className="text-xs text-slate-500 truncate mt-0.5">{b.subtitle}</p>
-                      )}
-                      <p className="text-[10.5px] font-semibold text-slate-400 mt-1">
-                        {b.targetAudience} • {b.id}
+                      <h3 className="text-sm font-extrabold text-slate-900 truncate">
+                        {b.title || "Home Banner"}
+                      </h3>
+                      <p className="text-[10.5px] font-semibold text-slate-400 mt-0.5">
+                        Patient App Home • {b.id}
                       </p>
                     </div>
 
@@ -349,14 +478,35 @@ export default function ManageBannersView() {
                           <ToggleLeft className="w-5 h-5 text-slate-400" />
                         )}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteBanner(b.id)}
-                        className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                        title="Delete Banner"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {confirmDeleteId === b.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={deletingId === b.id}
+                            onClick={() => deleteBanner(b.id)}
+                            className="px-2.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingId === b.id ? "Deleting..." : "Confirm"}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingId === b.id}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-[11px] font-bold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(b.id)}
+                          className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                          title="Delete Banner"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -367,23 +517,44 @@ export default function ManageBannersView() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
             {branches.map((branch) => {
               const isBusy = uploadingId === branch.id;
+              const branchPhotos =
+                Array.isArray(branch.photoUrls) && branch.photoUrls.length > 0
+                  ? branch.photoUrls
+                  : branch.photoUrl
+                    ? [branch.photoUrl]
+                    : [];
               return (
                 <div
                   key={branch.id}
                   className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden flex flex-col justify-between"
                 >
-                  <div className="relative h-40 bg-slate-100 flex items-center justify-center overflow-hidden">
-                    {branch.photoUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={branch.photoUrl}
-                        alt={branch.name}
-                        className="w-full h-full object-cover"
-                      />
+                  <div className="relative min-h-40 bg-slate-100 flex items-center justify-center overflow-hidden p-2">
+                    {branchPhotos.length > 0 ? (
+                      <div className="grid grid-cols-2 gap-2 w-full">
+                        {branchPhotos.map((pUrl, idx) => (
+                          <div key={`${pUrl}-${idx}`} className="relative h-32 rounded-xl overflow-hidden bg-slate-200">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={pUrl}
+                              alt={`${branch.name} ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => removeBranchPhoto(branch, pUrl)}
+                              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-rose-600/90 hover:bg-rose-700 text-white flex items-center justify-center shadow cursor-pointer"
+                              title="Remove image"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     ) : (
-                      <div className="text-center text-slate-400 space-y-1">
+                      <div className="text-center text-slate-400 space-y-1 py-8">
                         <Building2 className="w-8 h-8 mx-auto opacity-50" />
-                        <p className="text-[11px] font-semibold">No Branch Image</p>
+                        <p className="text-[11px] font-semibold">No Branch Images</p>
                       </div>
                     )}
                   </div>
@@ -393,20 +564,21 @@ export default function ManageBannersView() {
                         {branch.name}
                       </h3>
                       <p className="text-xs text-slate-500 truncate mt-0.5">
-                        {branch.address || branch.phone || "Clinic Branch"}
+                        {branch.address || branch.phone || "Clinic Branch"} ({branchPhotos.length} photo{branchPhotos.length === 1 ? "" : "s"})
                       </p>
                     </div>
                     <label className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold cursor-pointer">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>{isBusy ? "Uploading..." : "Upload Image"}</span>
+                      <span>{isBusy ? "Uploading..." : "Add Image(s)"}</span>
                       <input
                         type="file"
                         accept="image/*"
+                        multiple
                         disabled={isBusy}
                         className="hidden"
                         onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (file) uploadToS3AndSave("branches", branch.id, file);
+                          const files = Array.from(e.target.files || []);
+                          if (files.length > 0) uploadToS3AndSave("branches", branch.id, files);
                           e.target.value = "";
                         }}
                       />
@@ -493,23 +665,39 @@ export default function ManageBannersView() {
                   Banner Image(s) * (You can select multiple)
                 </label>
                 <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-xl p-4 bg-slate-50 hover:bg-slate-100 cursor-pointer transition">
-                  {previewUrls.length > 0 ? (
-                    <div className="grid grid-cols-2 gap-2 w-full">
-                      {previewUrls.map((url, i) => (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          key={i}
-                          src={url}
-                          alt={`Preview ${i + 1}`}
-                          className="h-24 w-full object-cover rounded-lg"
-                        />
-                      ))}
+                  {optimizing ? (
+                    <span className="text-xs font-bold text-[#0284c7] py-4">
+                      Optimizing image size &amp; resolution...
+                    </span>
+                  ) : previewUrls.length > 0 ? (
+                    <div className="w-full space-y-2">
+                      <div className="grid grid-cols-2 gap-2 w-full">
+                        {previewUrls.map((url, i) => (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            key={i}
+                            src={url}
+                            alt={`Preview ${i + 1}`}
+                            className="h-24 w-full object-cover rounded-lg"
+                          />
+                        ))}
+                      </div>
+                      <p className="text-[11px] font-semibold text-emerald-700 text-center">
+                        {selectedFiles.length} image(s) optimized (
+                        {Math.round(
+                          selectedFiles.reduce((sum, f) => sum + f.size, 0) / 1024
+                        )}{" "}
+                        KB total) — Click to change
+                      </p>
                     </div>
                   ) : (
                     <>
                       <Upload className="w-6 h-6 text-[#0284c7] mb-1.5" />
                       <span className="text-xs font-bold text-slate-600 text-center">
-                        Click to select one or multiple banner images (PNG / JPG)
+                        Click to select one or multiple banner images (PNG / JPG / WebP)
+                      </span>
+                      <span className="text-[10.5px] text-slate-400 mt-1">
+                        Auto-optimized for fast loading while keeping crisp quality
                       </span>
                     </>
                   )}
@@ -521,50 +709,6 @@ export default function ManageBannersView() {
                     className="hidden"
                   />
                 </label>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Banner Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g. Immunity & Allergy Care"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0284c7]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Subtitle (Optional)</label>
-                <input
-                  type="text"
-                  value={subtitle}
-                  onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder="e.g. Book your consultation today"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0284c7]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Target</label>
-                  <input
-                    type="text"
-                    value={targetAudience}
-                    onChange={(e) => setTargetAudience(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Button Label</label>
-                  <input
-                    type="text"
-                    value={cta}
-                    onChange={(e) => setCta(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold"
-                  />
-                </div>
               </div>
             </div>
 
@@ -578,7 +722,7 @@ export default function ManageBannersView() {
               </button>
               <button
                 type="submit"
-                disabled={uploading}
+                disabled={uploading || optimizing}
                 className="px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {uploading ? "Uploading to S3..." : `Upload ${selectedFiles.length || ""} Banner(s)`}

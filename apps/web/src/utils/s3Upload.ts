@@ -3,7 +3,7 @@ import crypto from "crypto";
 const DEFAULT_REGION = "ap-south-1";
 const DEFAULT_PRESCRIPTION_BUCKET = "sph-prescriptions";
 const DEFAULT_CLEANING_BUCKET = "cleaning-branch-sph";
-const DEFAULT_MEDIA_BUCKET = "sph-banner-docotrs";
+const DEFAULT_MEDIA_BUCKET = "banners-sph-657701283938-ap-south-1-an";
 
 function hmac(key: Buffer | string, data: string): Buffer {
   return crypto.createHmac("sha256", key).update(data, "utf8").digest();
@@ -463,4 +463,75 @@ export async function uploadMediaBufferToS3(
     accessKeyId: creds.accessKeyId,
     secretAccessKey: creds.secretAccessKey,
   });
+}
+
+/**
+ * Delete a media object (banner, branch image, or doctor photo) from the Media S3 bucket.
+ */
+export async function deleteMediaFromS3(inputUrlOrKey: string): Promise<boolean> {
+  const cleanKey = extractS3Key(inputUrlOrKey);
+  if (!cleanKey) return false;
+
+  const creds = getMediaS3Credentials();
+  const host = `${creds.bucket}.s3.${creds.region}.amazonaws.com`;
+  const url = `https://${host}/${encodeURI(cleanKey)}`;
+
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = hashSha256("");
+
+  const canonicalHeaders =
+    `host:${host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest =
+    `DELETE\n` +
+    `/${encodeURI(cleanKey)}\n` +
+    `\n` +
+    canonicalHeaders +
+    `\n` +
+    `${signedHeaders}\n` +
+    payloadHash;
+
+  const algorithm = "AWS4-HMAC-SHA256";
+  const credentialScope = `${dateStamp}/${creds.region}/s3/aws4_request`;
+  const stringToSign =
+    `${algorithm}\n` +
+    `${amzDate}\n` +
+    `${credentialScope}\n` +
+    hashSha256(canonicalRequest);
+
+  const kDate = hmac("AWS4" + creds.secretAccessKey, dateStamp);
+  const kRegion = hmac(kDate, creds.region);
+  const kService = hmac(kRegion, "s3");
+  const kSigning = hmac(kService, "aws4_request");
+  const signature = crypto
+    .createHmac("sha256", kSigning)
+    .update(stringToSign, "utf8")
+    .digest("hex");
+
+  const authorizationHeader =
+    `${algorithm} ` +
+    `Credential=${creds.accessKeyId}/${credentialScope}, ` +
+    `SignedHeaders=${signedHeaders}, ` +
+    `Signature=${signature}`;
+
+  const response = await fetch(url, {
+    method: "DELETE",
+    headers: {
+      Host: host,
+      "x-amz-date": amzDate,
+      "x-amz-content-sha256": payloadHash,
+      Authorization: authorizationHeader,
+    },
+  });
+
+  if (!response.ok && response.status !== 404) {
+    const errText = await response.text().catch(() => "");
+    console.warn("S3 Delete warning:", response.status, errText);
+    return false;
+  }
+  return true;
 }

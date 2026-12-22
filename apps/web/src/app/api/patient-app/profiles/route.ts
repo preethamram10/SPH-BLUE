@@ -21,16 +21,22 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      profiles: profiles.map((p) => ({
-        id: p.id,
-        registrationId: p.regId,
-        patientName: p.name,
-        phone: p.phone,
-        branch: p.branch,
-        diseases: p.diseases || "",
-        appointmentCount: p.appointmentCount || 0,
-        lastVisit: p.lastVisit,
-      })),
+      profiles: profiles.map((p) => {
+        const srcInfo = patientService.resolveNextAppointmentSourceForProfile(p.regId, p);
+        return {
+          id: p.id,
+          registrationId: p.regId,
+          patientName: p.name,
+          phone: p.phone,
+          branch: p.branch,
+          diseases: p.diseases || "",
+          appointmentCount: p.appointmentCount || 0,
+          lastVisit: p.lastVisit,
+          marketingSource: srcInfo.nextAppointmentSource || p.marketingSource || "",
+          preserveOriginalSource: srcInfo.preserveOriginalSource,
+          isFirstConsultation: srcInfo.preserveOriginalSource,
+        };
+      }),
     });
   } catch (err: any) {
     return NextResponse.json(

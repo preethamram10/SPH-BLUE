@@ -38,7 +38,7 @@ export default function PatientLoginScreen() {
 
   const [mobileNumber, setMobileNumber] = useState("");
   const [step, setStep] = useState<"INPUT" | "OTP" | "NEW_USER">("INPUT");
-  const [otp, setOtp] = useState("1234");
+  const [otp, setOtp] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(true);
   const [showTermsModal, setShowTermsModal] = useState(false);
 

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import AdminSidebar from "@/components/AdminSidebar";
+import BranchHolidayPanel from "@/components/BranchHolidayPanel";
 import { formatToIST12Hour } from "@/utils/timeFormat";
 import {
   UserCheck,
@@ -308,6 +309,12 @@ export default function EmployeeAttendancePage() {
         {/* ========================================================================= */}
         {viewMode === "daily" && (
           <div className="p-7 max-w-7xl space-y-6">
+            <BranchHolidayPanel
+              branches={branches}
+              selectedBranch={selectedBranch}
+              selectedDate={selectedDate}
+              markedBy="Admin"
+            />
             {/* Summary Row */}
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">

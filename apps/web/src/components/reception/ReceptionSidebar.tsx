@@ -20,6 +20,7 @@ import {
   ChevronRight,
   FolderOpen,
   Truck,
+  Clock,
 } from "lucide-react";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
@@ -97,6 +98,12 @@ export default function ReceptionSidebar({ activePage }: ReceptionSidebarProps) 
       name: "Appointments",
       href: "/reception/appointments",
       icon: Calendar,
+    },
+    {
+      id: "incomplete-appointments",
+      name: "Incomplete Appts",
+      href: "/reception/incomplete-appointments",
+      icon: Clock,
     },
     {
       id: "web-appointments",

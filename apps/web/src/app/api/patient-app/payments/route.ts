@@ -77,12 +77,23 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({
           amount: amountInPaise,
           currency: "INR",
+          upi_link: true,
           description: `Spiritual Homeopathy - ${appt.patientName} (${appt.branch || "Clinic"})`,
           customer: {
             name: appt.patientName || "Patient",
             contact: cleanPhone.length === 10 ? `+91${cleanPhone}` : undefined,
+            email: (appt as any).email || "payments@spiritualhomeoclinic.com",
           },
           notify: { sms: false, email: false, whatsapp: false },
+          options: {
+            checkout: {
+              readonly: {
+                contact: true,
+                email: true,
+                name: true,
+              },
+            },
+          },
           notes: {
             appointment_id: appt.id,
             patient_name: appt.patientName,
@@ -173,6 +184,15 @@ export async function POST(req: NextRequest) {
         phones: [appt.phone || ""],
         includeAllBranchesForRoles: [],
         data: { type: "PATIENT_PAYMENT_COMPLETED", appointmentId: String(appt.id || "") },
+      }).catch(() => {});
+
+      sendFcmNotification({
+        title: "Patient App Payment Received ✓",
+        body: `${appt.patientName || "Patient"} paid ₹${paidAmount} via Patient App (${updated?.branch || appt.branch || "Clinic"})`,
+        roles: ["RECEPTION", "STAFF", "HR"],
+        branch: updated?.branch || appt.branch,
+        includeAllBranchesForRoles: ["HR"],
+        data: { type: "PAYMENT_COMPLETED", appointmentId: String(appt.id || "") },
       }).catch(() => {});
 
       return NextResponse.json({

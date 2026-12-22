@@ -174,10 +174,10 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
   const [medicineItems, setMedicineItems] = useState<MedicineItem[]>([
     {
       id: "1",
-      name: "Prescribed Homeo Kit",
+      name: "",
       type: "Pills",
-      timing: "Morning & Night",
-      amount: 1500,
+      timing: "M - N - N",
+      amount: 0,
     },
   ]);
 
@@ -220,6 +220,50 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
   const [isRazorpayQROpen, setIsRazorpayQROpen] = useState(false);
   const [razorpayQRAmount, setRazorpayQRAmount] = useState(0);
 
+  // Send Pay to App live status & acknowledgement
+  const [appPayStatus, setAppPayStatus] = useState<"idle" | "waiting" | "paid">("idle");
+  const [appPaidAppointment, setAppPaidAppointment] = useState<any>(null);
+  const [isCancellingAppPay, setIsCancellingAppPay] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setAppPayStatus("idle");
+      setAppPaidAppointment(null);
+      return;
+    }
+    if ((appointment as any)?.pendingAppPayment) {
+      setPaymentMode("Send Pay to app");
+      setAppPayStatus("waiting");
+    } else {
+      setAppPayStatus("idle");
+      setAppPaidAppointment(null);
+    }
+  }, [isOpen, appointment?.id, (appointment as any)?.pendingAppPayment]);
+
+  useEffect(() => {
+    if (!isOpen || !appointment?.id || paymentMode !== "Send Pay to app" || appPayStatus !== "waiting") {
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetch(`/api/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`, {
+          cache: "no-store",
+        });
+        const data = await res.json().catch(() => null);
+        if (!cancelled && data?.paid) {
+          setAppPayStatus("paid");
+          setAppPaidAppointment(data.appointment);
+        }
+      } catch { }
+    };
+    const interval = setInterval(poll, 3000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [isOpen, appointment?.id, paymentMode, appPayStatus]);
+
   // Package member installment state - strictly based on Patient File registration
   const isPackageMember = Boolean(
     appointment?.hasPackage ||
@@ -247,7 +291,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
     Number(appointment?.dietPlanFee || (appointment as any)?.dietFee || 0) > 0
   );
   const rawDietFee = Number(appointment?.dietPlanFee ?? (appointment as any)?.dietFee ?? 0);
-  const canChargeDiet = hasPrescribedDiet && rawDietFee > 0;
+  const canChargeDiet = rawDietFee > 0;
 
   // Target Total Amount & Payment Type Mode (Matching Mobile App - Default: Consultation & Medicine)
   const [targetAmount, setTargetAmount] = useState<number>(0);
@@ -325,7 +369,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
           const isCurrent = a.id === appointment?.id;
           // Target Amount from doctor:
           const cFee = typeof a.consultationFee === "number" && a.consultationFee > 0 ? a.consultationFee : 0;
-          
+
           // Existing prescribed medicines if already entered for this appointment
           const existingMeds: MedicineItem[] = Array.isArray(a.medicines || a.medicinesList) && (a.medicines || a.medicinesList)!.length > 0
             ? (a.medicines || a.medicinesList)!.map((m, mIdx) => ({
@@ -340,8 +384,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
           const mFee = typeof a.medicineFee === "number" && a.medicineFee > 0
             ? a.medicineFee
             : hasPrescribedMeds
-            ? existingMeds.reduce((sum, mi) => sum + (Number(mi.amount) || 0), 0)
-            : 0;
+              ? existingMeds.reduce((sum, mi) => sum + (Number(mi.amount) || 0), 0)
+              : 0;
 
           const target = cFee + (hasPrescribedMeds ? mFee : 0);
           const defaultMedOnly = (hasPrescribedMeds && mFee > 0) || Boolean((a as any).firstConsultOnlyCompleted);
@@ -512,9 +556,9 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
             items = [
               {
                 id: (items[0] && items[0].id) || `med-${appointmentId}-split`,
-                name: (items[0] && items[0].name) || "Prescribed Homeo Kit",
+                name: (items[0] && items[0].name) || "",
                 type: (items[0] && items[0].type) || "Pills",
-                timing: (items[0] && items[0].timing) || "Morning & Night",
+                timing: (items[0] && items[0].timing) || "M - N - N",
                 amount: target - half,
               },
             ];
@@ -575,9 +619,9 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
           items = [
             {
               id: (items[0] && items[0].id) || `med-${appointmentId}-split`,
-              name: (items[0] && items[0].name) || "Prescribed Homeo Kit",
+              name: (items[0] && items[0].name) || "",
               type: (items[0] && items[0].type) || "Pills",
-              timing: (items[0] && items[0].timing) || "Morning & Night",
+              timing: (items[0] && items[0].timing) || "M - N - N",
               amount: target - half,
             },
           ];
@@ -833,18 +877,18 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
       const rawMeds = appointment.medicines || appointment.medicinesList || [];
       const meds = Array.isArray(rawMeds)
         ? rawMeds
-            .filter((m: any) => m !== null && m !== undefined)
-            .map((m: any, idx: number) =>
-              typeof m === "string"
-                ? { id: String(idx + 1), name: m, type: "Pills", timing: "M - N - N", amount: 0 }
-                : {
-                    id: m.id || String(idx + 1),
-                    name: m.name || "",
-                    type: m.type || "Pills",
-                    timing: m.timing || "M - N - N",
-                    amount: typeof m.amount === "number" ? m.amount : Number(m.amount) || 0,
-                  }
-            )
+          .filter((m: any) => m !== null && m !== undefined)
+          .map((m: any, idx: number) =>
+            typeof m === "string"
+              ? { id: String(idx + 1), name: m, type: "Pills", timing: "M - N - N", amount: 0 }
+              : {
+                id: m.id || String(idx + 1),
+                name: m.name || "",
+                type: m.type || "Pills",
+                timing: m.timing || "M - N - N",
+                amount: typeof m.amount === "number" ? m.amount : Number(m.amount) || 0,
+              }
+          )
         : [];
       if (meds.length > 0) {
         setMedicineItems(meds);
@@ -1629,6 +1673,64 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
     }
   };
 
+  const handleSendToPatientApp = async (targetAmount: number) => {
+    if (!appointment?.id) return;
+    if (!hasPrescription) {
+      alert("Prescription is mandatory before sending payment request.");
+      return;
+    }
+    if (targetAmount <= 0) {
+      alert("Amount due must be greater than ₹0 to send to Patient App.");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const validMeds = (Array.isArray(medicineItems) ? medicineItems : []).filter(
+        (m) =>
+          (m.name && m.name.trim().length > 0) ||
+          Number(m.amount) > 0 ||
+          (m.type && m.type.toLowerCase() === "reserve") ||
+          (m.timing && m.timing.toLowerCase() === "reserve")
+      );
+      const webMedsToSend =
+        validMeds.length > 0
+          ? validMeds
+          : !isPackageMode && (includeMedicineFee || paymentType === "consult_and_med")
+            ? medicineItems
+            : [];
+      const res = await fetch("/api/reception/payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointmentId: appointment.id,
+          paymentType: isPackageMode ? "package" : paymentType,
+          consultationFee: isPackageMode ? 0 : isTelecallerPrePaid ? telecallerConsultAmt : (includeConsultFee ? Number(consultationFee) || 0 : 0),
+          medicineFee: isPackageMode ? 0 : totalMedicineAmount,
+          dietPlanFee: isPackageMode ? 0 : (canChargeDiet && includeDietFee ? Number(dietFee) || 0 : 0),
+          otherCharges: Number(otherCharges) || 0,
+          discount: !isPackageMode ? Number(discount) || 0 : 0,
+          discountReason: !isPackageMode ? discountReason || undefined : undefined,
+          totalAmountDue: targetAmount,
+          paymentMethod: "SEND_TO_APP",
+          paymentMode: "Send Pay to app",
+          medicines: webMedsToSend,
+          medicinesList: webMedsToSend,
+          medicineDuration: !isPackageMode && (includeMedicineFee || paymentType === "consult_and_med") ? medicineDuration : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        setAppPayStatus("waiting");
+      } else {
+        alert(data?.error || "Failed to send payment request to Patient App.");
+      }
+    } catch (err: any) {
+      alert(err?.message || "Failed to send payment request.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   // --- BROWSER PRINT RECEIPT ---
   const handlePrintReceipt = () => {
     window.print();
@@ -1738,795 +1840,888 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
     requireRxCheck: boolean
   ) => (
     <>
-                    {/* RAZORPAY DYNAMIC QR CODE DISPLAY - ONLY FOR ONLINE UPI / QR CODE */}
-                    {paymentMode === "UPI / QR Code" && (
-                      <div className="mt-3 bg-sky-50/90 border-2 border-sky-400 rounded-2xl p-4 shadow-sm space-y-3 animate-in fade-in duration-200">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-xs">
-                              <QrCode className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <span className="font-black text-slate-900 text-xs block">
-                                Razorpay Dynamic UPI QR Code
-                              </span>
-                              <span className="text-[10.5px] text-slate-500 font-medium">
-                                Amount: <strong className="text-slate-900">₹{targetAmount.toLocaleString()}</strong> • Auto-detects payment when scanned
-                              </span>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRazorpayQRAmount(targetAmount);
-                              setIsRazorpayQROpen(true);
-                            }}
-                            className="py-1.5 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-[11px] shadow-xs transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
-                          >
-                            <QrCode className="w-3.5 h-3.5" />
-                            <span>Open Full Screen QR</span>
-                          </button>
-                        </div>
+      {/* SEND PAY TO APP LIVE TRACKER, CANCEL & ACKNOWLEDGEMENT */}
+      {paymentMode === "Send Pay to app" && (
+        <div className="mt-3 bg-slate-50 border-2 border-slate-300 rounded-2xl p-4 space-y-3 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className={`w-9 h-9 rounded-xl text-white flex items-center justify-center shadow-xs ${appPayStatus === "paid" ? "bg-emerald-600" : "bg-sky-600"}`}>
+                <Smartphone className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="font-black text-slate-900 text-xs block">
+                  Send Pay to Patient App
+                </span>
+                <span className="text-[10.5px] text-slate-500 font-medium">
+                  Amount: <strong className="text-slate-900">₹{targetAmount.toLocaleString()}</strong> • Only {appointment?.patientName || "this patient"} gets notified
+                </span>
+              </div>
+            </div>
+          </div>
 
-                        {/* Dynamic Razorpay QR launcher (avoids untracked static VPA QR) */}
-                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-sky-200">
-                          <div className="space-y-1 text-left">
-                            <div className="flex items-center gap-2 text-xs font-bold text-sky-800">
-                              <span className="w-2.5 h-2.5 rounded-full bg-sky-500 animate-pulse" />
-                              <span>Click &quot;Open Full Screen QR&quot; to generate live Razorpay QR</span>
-                            </div>
-                            <p className="text-[11px] text-slate-600">
-                              Generates a tracked <strong>₹{targetAmount.toLocaleString()}</strong> Razorpay UPI QR that auto-accepts as soon as the patient pays via <strong>GPay, PhonePe, Paytm, or CRED</strong>.
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRazorpayQRAmount(targetAmount);
-                              setIsRazorpayQROpen(true);
-                            }}
-                            className="py-2 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition cursor-pointer flex items-center gap-1.5 shrink-0 shadow-xs"
-                          >
-                            <QrCode className="w-3.5 h-3.5" />
-                            <span>Generate QR</span>
-                          </button>
-                        </div>
+          {appPayStatus === "idle" && (
+            <button
+              type="button"
+              disabled={isSubmitting || targetAmount <= 0}
+              onClick={() => handleSendToPatientApp(targetAmount)}
+              className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs shadow-xs transition cursor-pointer disabled:opacity-50"
+            >
+              {isSubmitting ? "Sending to Patient App..." : `Send Payment Request (₹${targetAmount.toLocaleString()})`}
+            </button>
+          )}
+
+          {appPayStatus === "waiting" && (
+            <div className="bg-white rounded-xl border border-amber-200 p-3 space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-amber-800">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping" />
+                <span>Pending Payment — Waiting for {appointment?.patientName || "patient"} to pay ₹{targetAmount.toLocaleString()} in Patient App...</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!appointment?.id) return;
+                    const r = await fetch(`/api/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`, { cache: "no-store" });
+                    const d = await r.json().catch(() => null);
+                    if (d?.paid) {
+                      setAppPayStatus("paid");
+                      setAppPaidAppointment(d.appointment);
+                    } else {
+                      alert("Payment is still pending in Patient App.");
+                    }
+                  }}
+                  className="flex-1 py-2 px-3 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-[11px] transition cursor-pointer flex items-center justify-center gap-1"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Check Status</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isCancellingAppPay}
+                  onClick={async () => {
+                    if (!appointment?.id) return;
+                    setIsCancellingAppPay(true);
+                    try {
+                      await fetch(`/api/reception/payment?appointmentId=${encodeURIComponent(appointment.id)}`, { method: "DELETE" });
+                      setAppPayStatus("idle");
+                      setPaymentMode("Counter UPI");
+                    } finally {
+                      setIsCancellingAppPay(false);
+                    }
+                  }}
+                  className="flex-1 py-2 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] transition cursor-pointer"
+                >
+                  {isCancellingAppPay ? "Cancelling..." : "Cancel & Change Method"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {appPayStatus === "paid" && (
+            <div className="bg-emerald-50 border border-emerald-300 rounded-xl p-3 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <div>
+                <p className="text-xs font-black text-emerald-900">
+                  Payment Received via Patient App ✓ (₹{(appPaidAppointment?.totalPaid ?? targetAmount).toLocaleString()})
+                </p>
+                <p className="text-[10.5px] font-semibold text-emerald-700">
+                  Click &quot;Confirm &amp; Generate Bill&quot; below to complete.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* RAZORPAY DYNAMIC QR CODE DISPLAY - ONLY FOR ONLINE UPI / QR CODE */}
+      {paymentMode === "UPI / QR Code" && (
+        <div className="mt-3 bg-sky-50/90 border-2 border-sky-400 rounded-2xl p-4 shadow-sm space-y-3 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-xs">
+                <QrCode className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="font-black text-slate-900 text-xs block">
+                  Razorpay Dynamic UPI QR Code
+                </span>
+                <span className="text-[10.5px] text-slate-500 font-medium">
+                  Amount: <strong className="text-slate-900">₹{targetAmount.toLocaleString()}</strong> • Auto-detects payment when scanned
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRazorpayQRAmount(targetAmount);
+                setIsRazorpayQROpen(true);
+              }}
+              className="py-1.5 px-3 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-[11px] shadow-xs transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Open Full Screen QR</span>
+            </button>
+          </div>
+
+          {/* Dynamic Razorpay QR launcher (avoids untracked static VPA QR) */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white p-3.5 rounded-xl border border-sky-200">
+            <div className="space-y-1 text-left">
+              <div className="flex items-center gap-2 text-xs font-bold text-sky-800">
+                <span className="w-2.5 h-2.5 rounded-full bg-sky-500 animate-pulse" />
+                <span>Click &quot;Open Full Screen QR&quot; to generate live Razorpay QR</span>
+              </div>
+              <p className="text-[11px] text-slate-600">
+                Generates a tracked <strong>₹{targetAmount.toLocaleString()}</strong> Razorpay UPI QR that auto-accepts as soon as the patient pays via <strong>GPay, PhonePe, Paytm, or CRED</strong>.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setRazorpayQRAmount(targetAmount);
+                setIsRazorpayQROpen(true);
+              }}
+              className="py-2 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-xs transition cursor-pointer flex items-center gap-1.5 shrink-0 shadow-xs"
+            >
+              <QrCode className="w-3.5 h-3.5" />
+              <span>Generate QR</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* COUNTER UPI (SAME AS CASH) */}
+      {paymentMode === "Counter UPI" && (
+        <div className="mt-3 bg-sky-50/60 border border-sky-200 rounded-2xl p-4 shadow-xs space-y-2.5 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-xs">
+                <Smartphone className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="font-black text-slate-900 text-xs block">
+                  Counter UPI (Clinic Desk QR)
+                </span>
+                <span className="text-[10.5px] text-slate-500 font-medium">
+                  Patient scans printed static QR on reception desk • Handled same as Cash
+                </span>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-200">
+              DIRECT DESK
+            </span>
+          </div>
+          <div className="bg-white rounded-xl p-3 border border-sky-200/80 text-xs text-slate-700 font-medium leading-relaxed">
+            • Patient scans clinic counter static QR code directly. Collect <strong className="text-slate-900">₹{targetAmount.toLocaleString()}</strong> at reception.
+            <br />
+            • Click <strong>&quot;Complete &amp; Print Bill&quot;</strong> below to confirm (No online gateway popup).
+          </div>
+        </div>
+      )}
+
+      {/* CARD PAYMENT DETAILS (RAZORPAY CARD / POS) */}
+      {paymentMode === "Card" && (
+        <div className="mt-3 bg-fuchsia-50/80 border-2 border-fuchsia-300 rounded-2xl p-4 shadow-sm space-y-3 animate-in fade-in duration-200">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-fuchsia-600 text-white flex items-center justify-center shadow-xs">
+                <CreditCard className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="font-black text-slate-900 text-xs block">
+                  Razorpay Card / POS Payment
+                </span>
+                <span className="text-[10.5px] text-slate-500 font-medium">
+                  Enter card details or pay via Razorpay Card Gateway
+                </span>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200">
+              CARD
+            </span>
+          </div>
+
+          {/* Card input fields */}
+          <div className="bg-white p-3 rounded-xl border border-fuchsia-200 space-y-2.5">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                Card Number
+              </label>
+              <input
+                type="text"
+                value={cardNumber}
+                onChange={(e) => {
+                  const clean = e.target.value.replace(/\D/g, "").slice(0, 16);
+                  const formatted = clean.match(/.{1,4}/g)?.join(" ") || clean;
+                  setCardNumber(formatted);
+                }}
+                placeholder="4532 •••• •••• ••••"
+                maxLength={19}
+                className="w-full px-3 py-2 text-xs font-bold text-slate-800 border border-slate-300 rounded-lg focus:outline-hidden focus:border-fuchsia-500 focus:ring-1 focus:ring-fuchsia-500 tracking-wider"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  Expiry (MM/YY)
+                </label>
+                <input
+                  type="text"
+                  value={cardExpiry}
+                  onChange={(e) => {
+                    const clean = e.target.value.replace(/\D/g, "").slice(0, 4);
+                    const formatted = clean.length > 2 ? `${clean.slice(0, 2)}/${clean.slice(2)}` : clean;
+                    setCardExpiry(formatted);
+                  }}
+                  placeholder="MM/YY"
+                  maxLength={5}
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 border border-slate-300 rounded-lg focus:outline-hidden focus:border-fuchsia-500 focus:ring-1 focus:ring-fuchsia-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                  CVV
+                </label>
+                <input
+                  type="password"
+                  value={cardCvv}
+                  onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))}
+                  placeholder="•••"
+                  maxLength={4}
+                  className="w-full px-3 py-2 text-xs font-bold text-slate-800 border border-slate-300 rounded-lg focus:outline-hidden focus:border-fuchsia-500 focus:ring-1 focus:ring-fuchsia-500"
+                />
+              </div>
+            </div>
+
+            <div className="pt-1 space-y-2">
+              <button
+                type="button"
+                disabled={isCardProcessing}
+                onClick={() => handleOpenRazorpayCard(targetAmount)}
+                className="w-full py-2 px-3 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-extrabold text-xs shadow-xs transition cursor-pointer flex items-center justify-center gap-2"
+              >
+                <CreditCard className="w-4 h-4" />
+                <span>{isCardProcessing ? "Opening Razorpay Gateway..." : "Pay via Razorpay Card Gateway (Card Details & OTP)"}</span>
+              </button>
+
+              {cardPaymentLinkData?.paymentLinkUrl && (
+                <div className="p-3 rounded-xl bg-fuchsia-50/70 border border-fuchsia-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-extrabold text-fuchsia-800">
+                      ⏳ Auto-detecting Razorpay Card Payment...
+                    </span>
+                    <span className="text-[10px] font-bold text-fuchsia-600">Live Polling</span>
+                  </div>
+                  <div className="text-[11px] font-mono text-sky-700 break-all bg-white px-2.5 py-1.5 rounded-lg border border-fuchsia-100">
+                    {cardPaymentLinkData.paymentLinkUrl}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cleanPhone = String(appointment?.phoneNumber || appointment?.phone || "").replace(/\D/g, "").slice(-10);
+                        const msg = `Hello ${appointment?.patientName || "Patient"}, please complete your Card payment of ₹${cardPaymentLinkData.amount || grandTotalDue} for Spiritual Homeopathy Clinic using this Razorpay link:\n${cardPaymentLinkData.paymentLinkUrl}`;
+                        window.open(
+                          cleanPhone.length >= 10
+                            ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`
+                            : `https://wa.me/?text=${encodeURIComponent(msg)}`,
+                          "_blank",
+                          "noopener,noreferrer"
+                        );
+                      }}
+                      className="py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer"
+                    >
+                      Share WhatsApp Link
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isCheckingCardStatus}
+                      onClick={async () => {
+                        if (!appointment?.id) return;
+                        setIsCheckingCardStatus(true);
+                        try {
+                          const p = new URLSearchParams({
+                            amount: String(cardPaymentLinkData.amount || grandTotalDue),
+                            appointmentId: appointment.id,
+                            method: "card",
+                          });
+                          if (cardPaymentLinkData.orderId) p.set("orderId", cardPaymentLinkData.orderId);
+                          if (cardPaymentLinkData.paymentLinkId) p.set("paymentLinkId", cardPaymentLinkData.paymentLinkId);
+                          if (isPreConsultOnline) p.set("preConsultationPayment", "true");
+                          const res = await fetch(`/api/reception/razorpay/check-status?${p.toString()}`, { cache: "no-store" });
+                          const data = await res.json();
+                          if (data?.success && data?.isPaid) {
+                            setCardPaymentLinkData(null);
+                            if (isMultiPayApplicable && isMultiPayEnabled) {
+                              await handleConfirmMultiPayment("Card");
+                            } else {
+                              await handleConfirmPayment("Card");
+                            }
+                          } else {
+                            alert("Card payment is not confirmed yet by Razorpay. Please complete payment and check again.");
+                          }
+                        } finally {
+                          setIsCheckingCardStatus(false);
+                        }
+                      }}
+                      className="py-1.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] cursor-pointer disabled:opacity-60"
+                    >
+                      {isCheckingCardStatus ? "Checking..." : "Check Status"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => onConfirmMode("Card")}
+                className="w-full py-2.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs transition cursor-pointer flex items-center justify-center gap-2"
+              >
+                <CheckCircle2 size={16} />
+                <span>{isSubmitting ? "Completing Appointment..." : "Confirm Card Payment & Complete Appointment"}</span>
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[10px] text-fuchsia-800 font-semibold text-center">
+            Enter card details above or swipe on clinic POS machine, then click Complete below.
+          </p>
+        </div>
+      )}
+
+      {/* SPLIT BREAKDOWN INPUTS & PRESETS */}
+      {paymentMode === "Split" && (
+        <div className="mt-3 bg-sky-50/80 border-2 border-sky-400 rounded-2xl p-4 space-y-4 shadow-sm animate-in fade-in duration-200">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <span className="w-6 h-6 rounded-lg bg-sky-600 text-white flex items-center justify-center font-black text-xs">
+                ⚡
+              </span>
+              <div>
+                <span className="font-black text-slate-900 text-xs block">
+                  Split Payment Allocation
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  Amount to Pay Today: <strong className="text-slate-900">₹{targetAmount.toLocaleString()}</strong> — Opt-in modes, allocate amounts, and verify online payments
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  setOptedSplitModes(["cash", "upi"]);
+                  const half = Math.round(targetAmount / 2);
+                  setSplitUpi(half);
+                  setSplitCash(targetAmount - half);
+                  setSplitCounterUpi(0);
+                  setSplitCard(0);
+                  setIsSplitUpiPaid(false);
+                  setIsSplitCardPaid(false);
+                }}
+                className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer"
+              >
+                Cash + UPI
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOptedSplitModes(["cash", "card"]);
+                  const half = Math.round(targetAmount / 2);
+                  setSplitCard(half);
+                  setSplitCash(targetAmount - half);
+                  setSplitUpi(0);
+                  setSplitCounterUpi(0);
+                  setIsSplitUpiPaid(false);
+                  setIsSplitCardPaid(false);
+                }}
+                className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer"
+              >
+                Cash + Card
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOptedSplitModes(["cash", "counterUpi"]);
+                  const half = Math.round(targetAmount / 2);
+                  setSplitCounterUpi(half);
+                  setSplitCash(targetAmount - half);
+                  setSplitUpi(0);
+                  setSplitCard(0);
+                  setIsSplitUpiPaid(false);
+                  setIsSplitCardPaid(false);
+                }}
+                className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer"
+              >
+                Cash + Counter UPI
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOptedSplitModes(["cash", "counterUpi", "upi", "card"]);
+                  const quarter = Math.round(targetAmount / 4);
+                  setSplitCash(quarter);
+                  setSplitCounterUpi(quarter);
+                  setSplitUpi(quarter);
+                  setSplitCard(targetAmount - (quarter * 3));
+                }}
+                className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer"
+              >
+                All 4 Options
+              </button>
+            </div>
+          </div>
+
+          {/* OPT-IN SELECTOR BUTTONS */}
+          <div className="bg-white/90 p-3 rounded-xl border border-sky-200 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700">
+                Step 1: Choose Modes to Split Between (Tap to Opt-in / Opt-out)
+              </span>
+              <span className="text-[10px] font-bold text-sky-700">
+                {optedSplitModes.length} mode{optedSplitModes.length > 1 ? "s" : ""} opted
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                { id: "cash", label: "Cash", icon: Banknote },
+                { id: "counterUpi", label: "Counter UPI", icon: Smartphone },
+                { id: "upi", label: "Online UPI (QR)", icon: QrCode },
+                { id: "card", label: "Card / POS", icon: CreditCard },
+              ].map((opt) => {
+                const isOpted = optedSplitModes.includes(opt.id);
+                const Icon = opt.icon;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      if (isOpted) {
+                        if (optedSplitModes.length === 1) {
+                          alert("At least one payment mode must be selected in Split.");
+                          return;
+                        }
+                        setOptedSplitModes(optedSplitModes.filter((m) => m !== opt.id));
+                        if (opt.id === "cash") setSplitCash(0);
+                        if (opt.id === "counterUpi") setSplitCounterUpi(0);
+                        if (opt.id === "upi") { setSplitUpi(0); setIsSplitUpiPaid(false); setSplitUpiRef(""); }
+                        if (opt.id === "card") { setSplitCard(0); setIsSplitCardPaid(false); setSplitCardRef(""); }
+                      } else {
+                        const newOpted = [...optedSplitModes, opt.id];
+                        setOptedSplitModes(newOpted);
+                        const currentSum =
+                          (newOpted.includes("cash") ? splitCash : 0) +
+                          (newOpted.includes("counterUpi") ? splitCounterUpi : 0) +
+                          (newOpted.includes("upi") ? splitUpi : 0) +
+                          (newOpted.includes("card") ? splitCard : 0);
+                        const rem = Math.max(0, targetAmount - currentSum);
+                        if (rem > 0) {
+                          if (opt.id === "cash") setSplitCash(rem);
+                          else if (opt.id === "counterUpi") setSplitCounterUpi(rem);
+                          else if (opt.id === "upi") setSplitUpi(rem);
+                          else if (opt.id === "card") setSplitCard(rem);
+                        }
+                      }
+                    }}
+                    className={`py-2 px-2.5 rounded-xl border flex items-center justify-between text-xs font-black transition-all cursor-pointer ${isOpted
+                      ? "bg-sky-50 border-sky-500 text-sky-950 shadow-xs ring-1 ring-sky-500"
+                      : "bg-white border-slate-200 text-slate-400 hover:border-slate-300"
+                      }`}
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Icon className={`w-3.5 h-3.5 ${isOpted ? "text-sky-600" : "text-slate-400"}`} />
+                      <span>{opt.label}</span>
+                    </div>
+                    <span
+                      className={`w-4 h-4 rounded-full flex items-center justify-center text-[9.5px] font-black ${isOpted ? "bg-sky-600 text-white" : "border border-slate-300 text-transparent"
+                        }`}
+                    >
+                      ✓
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* OPTED INPUT CARDS */}
+          <div className="space-y-1">
+            <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700 block">
+              Step 2: Enter Amounts for Opted Modes
+            </span>
+
+            <div className={`grid grid-cols-1 ${optedSplitModes.length === 1 ? "sm:grid-cols-1" : optedSplitModes.length === 2 ? "sm:grid-cols-2" : optedSplitModes.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-4"} gap-2.5`}>
+              {/* 1. Cash (if opted) */}
+              {optedSplitModes.includes("cash") && (
+                <div className="bg-white p-3 rounded-xl border border-sky-200 shadow-2xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
+                      <Banknote className="w-3.5 h-3.5 text-emerald-600" /> Cash
+                    </label>
+                    {(() => {
+                      const alloc = (splitUpi || 0) + (splitCash || 0) + (splitCard || 0) + (splitCounterUpi || 0);
+                      return targetAmount - alloc !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rem = targetAmount - splitUpi - splitCard - splitCounterUpi;
+                            setSplitCash(Math.max(0, rem));
+                          }}
+                          className="text-[9.5px] font-bold text-sky-700 underline cursor-pointer"
+                        >
+                          Fill Remaining
+                        </button>
+                      );
+                    })()}
+                  </div>
+                  <div className="flex items-center gap-1 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50 focus-within:ring-2 focus-within:ring-sky-500 bg-white">
+                    <span className="text-slate-500 font-bold text-xs">₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max={targetAmount}
+                      value={splitCash || ""}
+                      onChange={(e) => {
+                        const raw = parseFloat(e.target.value) || 0;
+                        const other = (optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0) +
+                          (optedSplitModes.includes("upi") ? (splitUpi || 0) : 0) +
+                          (optedSplitModes.includes("card") ? (splitCard || 0) : 0);
+                        const maxAllowed = Math.max(0, targetAmount - other);
+                        setSplitCash(Math.max(0, Math.min(maxAllowed, raw)));
+                      }}
+                      placeholder="0"
+                      className="w-full font-black text-slate-900 text-sm focus:outline-none bg-transparent"
+                    />
+                  </div>
+                  <span className="text-[9.5px] text-slate-400 block">
+                    Counter Cash
+                  </span>
+                </div>
+              )}
+
+              {/* 2. Counter UPI (if opted) */}
+              {optedSplitModes.includes("counterUpi") && (
+                <div className="bg-white p-3 rounded-xl border border-sky-200 shadow-2xs space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
+                      <Smartphone className="w-3.5 h-3.5 text-slate-800" /> Counter UPI
+                    </label>
+                    {(() => {
+                      const alloc = (splitUpi || 0) + (splitCash || 0) + (splitCard || 0) + (splitCounterUpi || 0);
+                      return targetAmount - alloc !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rem = targetAmount - splitUpi - splitCard - splitCash;
+                            setSplitCounterUpi(Math.max(0, rem));
+                          }}
+                          className="text-[9.5px] font-bold text-sky-700 underline cursor-pointer"
+                        >
+                          Fill Remaining
+                        </button>
+                      );
+                    })()}
+                  </div>
+                  <div className="flex items-center gap-1 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50 focus-within:ring-2 focus-within:ring-sky-500 bg-white">
+                    <span className="text-slate-500 font-bold text-xs">₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max={targetAmount}
+                      value={splitCounterUpi || ""}
+                      onChange={(e) => {
+                        const raw = parseFloat(e.target.value) || 0;
+                        const other = (optedSplitModes.includes("cash") ? (splitCash || 0) : 0) +
+                          (optedSplitModes.includes("upi") ? (splitUpi || 0) : 0) +
+                          (optedSplitModes.includes("card") ? (splitCard || 0) : 0);
+                        const maxAllowed = Math.max(0, targetAmount - other);
+                        setSplitCounterUpi(Math.max(0, Math.min(maxAllowed, raw)));
+                      }}
+                      placeholder="0"
+                      className="w-full font-black text-slate-900 text-sm focus:outline-none bg-transparent"
+                    />
+                  </div>
+                  <span className="text-[9.5px] text-slate-400 block">
+                    Desk static QR (Same as Cash)
+                  </span>
+                </div>
+              )}
+
+              {/* 3. Online UPI (if opted) */}
+              {optedSplitModes.includes("upi") && (
+                <div className={`p-3 rounded-xl border shadow-2xs space-y-2 ${isSplitUpiPaid ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-sky-300"
+                  }`}>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
+                      <QrCode className="w-3.5 h-3.5 text-sky-600" /> Online UPI
+                    </label>
+                    {!isSplitUpiPaid && (() => {
+                      const alloc = (splitUpi || 0) + (splitCash || 0) + (splitCard || 0) + (splitCounterUpi || 0);
+                      return targetAmount - alloc !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rem = targetAmount - splitCash - splitCard - splitCounterUpi;
+                            setSplitUpi(Math.max(0, rem));
+                          }}
+                          className="text-[9.5px] font-bold text-sky-700 underline cursor-pointer"
+                        >
+                          Fill Remaining
+                        </button>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="flex items-center gap-1 border border-sky-300 rounded-lg px-2.5 py-1.5 bg-sky-50 focus-within:ring-2 focus-within:ring-sky-500">
+                    <span className="text-sky-700 font-bold text-xs">₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max={targetAmount}
+                      disabled={isSplitUpiPaid}
+                      value={splitUpi || ""}
+                      onChange={(e) => {
+                        const raw = parseFloat(e.target.value) || 0;
+                        const other = (optedSplitModes.includes("cash") ? (splitCash || 0) : 0) +
+                          (optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0) +
+                          (optedSplitModes.includes("card") ? (splitCard || 0) : 0);
+                        const maxAllowed = Math.max(0, targetAmount - other);
+                        setSplitUpi(Math.max(0, Math.min(maxAllowed, raw)));
+                      }}
+                      placeholder="0"
+                      className="w-full font-black text-slate-900 text-sm focus:outline-none bg-transparent disabled:opacity-60"
+                    />
+                  </div>
+
+                  {/* Status / Action for Split UPI */}
+                  {isSplitUpiPaid ? (
+                    <div className="p-2 rounded-lg bg-emerald-100 border border-emerald-300 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-emerald-900 font-extrabold text-[11px]">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>✓ ₹{splitUpi} UPI Paid</span>
+                        {splitUpiRef && <span className="text-[9.5px] font-bold text-emerald-700">({splitUpiRef.slice(-6)})</span>}
                       </div>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => { setIsSplitUpiPaid(false); setSplitUpiRef(""); }}
+                        className="text-[9.5px] font-bold text-emerald-800 underline cursor-pointer hover:text-emerald-950"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  ) : splitUpi > 0 ? (
+                    <div className="space-y-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRazorpayQRAmount(splitUpi);
+                          setIsRazorpayQROpen(true);
+                        }}
+                        className="w-full py-1.5 px-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-[10.5px] shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <QrCode className="w-3 h-3" />
+                        <span>Pay ₹{splitUpi} via Razorpay QR</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSplitUpiPaid(true);
+                          setSplitUpiRef(`MANUAL-${Date.now().toString().slice(-4)}`);
+                        }}
+                        className="w-full py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[9.5px] transition cursor-pointer"
+                      >
+                        Mark Paid ✓
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              )}
 
-                    {/* COUNTER UPI (SAME AS CASH) */}
-                    {paymentMode === "Counter UPI" && (
-                      <div className="mt-3 bg-sky-50/60 border border-sky-200 rounded-2xl p-4 shadow-xs space-y-2.5 animate-in fade-in duration-200">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shadow-xs">
-                              <Smartphone className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <span className="font-black text-slate-900 text-xs block">
-                                Counter UPI (Clinic Desk QR)
-                              </span>
-                              <span className="text-[10.5px] text-slate-500 font-medium">
-                                Patient scans printed static QR on reception desk • Handled same as Cash
-                              </span>
-                            </div>
-                          </div>
-                          <span className="px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-sky-100 text-sky-800 border border-sky-200">
-                            DIRECT DESK
-                          </span>
-                        </div>
-                        <div className="bg-white rounded-xl p-3 border border-sky-200/80 text-xs text-slate-700 font-medium leading-relaxed">
-                          • Patient scans clinic counter static QR code directly. Collect <strong className="text-slate-900">₹{targetAmount.toLocaleString()}</strong> at reception.
-                          <br />
-                          • Click <strong>&quot;Complete &amp; Print Bill&quot;</strong> below to confirm (No online gateway popup).
-                        </div>
+              {/* 4. Card / POS (if opted) */}
+              {optedSplitModes.includes("card") && (
+                <div className={`p-3 rounded-xl border shadow-2xs space-y-2 ${isSplitCardPaid ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-fuchsia-300"
+                  }`}>
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
+                      <CreditCard className="w-3.5 h-3.5 text-fuchsia-600" /> Card / POS
+                    </label>
+                    {!isSplitCardPaid && (() => {
+                      const alloc = (splitUpi || 0) + (splitCash || 0) + (splitCard || 0) + (splitCounterUpi || 0);
+                      return targetAmount - alloc !== 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const rem = targetAmount - splitCash - splitUpi - splitCounterUpi;
+                            setSplitCard(Math.max(0, rem));
+                          }}
+                          className="text-[9.5px] font-bold text-fuchsia-700 underline cursor-pointer"
+                        >
+                          Fill Remaining
+                        </button>
+                      );
+                    })()}
+                  </div>
+
+                  <div className="flex items-center gap-1 border border-fuchsia-300 rounded-lg px-2.5 py-1.5 bg-fuchsia-50 focus-within:ring-2 focus-within:ring-fuchsia-500">
+                    <span className="text-fuchsia-700 font-bold text-xs">₹</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max={targetAmount}
+                      disabled={isSplitCardPaid}
+                      value={splitCard || ""}
+                      onChange={(e) => {
+                        const raw = parseFloat(e.target.value) || 0;
+                        const other = (optedSplitModes.includes("cash") ? (splitCash || 0) : 0) +
+                          (optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0) +
+                          (optedSplitModes.includes("upi") ? (splitUpi || 0) : 0);
+                        const maxAllowed = Math.max(0, targetAmount - other);
+                        setSplitCard(Math.max(0, Math.min(maxAllowed, raw)));
+                      }}
+                      placeholder="0"
+                      className="w-full font-black text-slate-900 text-sm focus:outline-none bg-transparent disabled:opacity-60"
+                    />
+                  </div>
+
+                  {/* Status / Action for Split Card */}
+                  {isSplitCardPaid ? (
+                    <div className="p-2 rounded-lg bg-emerald-100 border border-emerald-300 flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 text-emerald-900 font-extrabold text-[11px]">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                        <span>✓ ₹{splitCard} Card Authorized</span>
+                        {splitCardRef && <span className="text-[9.5px] font-bold text-emerald-700">({splitCardRef.slice(-6)})</span>}
                       </div>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() => { setIsSplitCardPaid(false); setSplitCardRef(""); }}
+                        className="text-[9.5px] font-bold text-emerald-800 underline cursor-pointer hover:text-emerald-950"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  ) : splitCard > 0 ? (
+                    <div className="space-y-1.5 pt-0.5">
+                      <button
+                        type="button"
+                        disabled={isCardProcessing}
+                        onClick={() => handleOpenRazorpayCard(splitCard)}
+                        className="w-full py-1.5 px-2 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-extrabold text-[10.5px] shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer"
+                      >
+                        <CreditCard className="w-3 h-3" />
+                        <span>{isCardProcessing ? "Opening Gateway..." : `Pay ₹${splitCard} via Razorpay`}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSplitCardPaid(true);
+                          setSplitCardRef(`POS-${Date.now().toString().slice(-4)}`);
+                        }}
+                        className="w-full py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[9.5px] transition cursor-pointer"
+                      >
+                        Swipe on POS / Mark Paid ✓
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          </div>
 
-                    {/* CARD PAYMENT DETAILS (RAZORPAY CARD / POS) */}
-                    {paymentMode === "Card" && (
-                      <div className="mt-3 bg-fuchsia-50/80 border-2 border-fuchsia-300 rounded-2xl p-4 shadow-sm space-y-3 animate-in fade-in duration-200">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-xl bg-fuchsia-600 text-white flex items-center justify-center shadow-xs">
-                              <CreditCard className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <span className="font-black text-slate-900 text-xs block">
-                                Razorpay Card / POS Payment
-                              </span>
-                              <span className="text-[10.5px] text-slate-500 font-medium">
-                                Enter card details or pay via Razorpay Card Gateway
-                              </span>
-                            </div>
-                          </div>
-                          <span className="px-2.5 py-1 rounded-md text-[10px] font-extrabold bg-fuchsia-100 text-fuchsia-800 border border-fuchsia-200">
-                            CARD
-                          </span>
-                        </div>
+          {/* Status badge & Complete button */}
+          {(() => {
+            const activeCash = optedSplitModes.includes("cash") ? (splitCash || 0) : 0;
+            const activeCounterUpi = optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0;
+            const activeUpi = optedSplitModes.includes("upi") ? (splitUpi || 0) : 0;
+            const activeCard = optedSplitModes.includes("card") ? (splitCard || 0) : 0;
+            const allocated = activeCash + activeCounterUpi + activeUpi + activeCard;
+            const isMatch = allocated === targetAmount;
+            const diff = targetAmount - allocated;
 
-                        {/* Card input fields */}
-                        <div className="bg-white p-3 rounded-xl border border-fuchsia-200 space-y-2.5">
-                          <div>
-                            <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                              Card Number
-                            </label>
-                            <input
-                              type="text"
-                              value={cardNumber}
-                              onChange={(e) => {
-                                const clean = e.target.value.replace(/\D/g, "").slice(0, 16);
-                                const formatted = clean.match(/.{1,4}/g)?.join(" ") || clean;
-                                setCardNumber(formatted);
-                              }}
-                              placeholder="4532 •••• •••• ••••"
-                              maxLength={19}
-                              className="w-full px-3 py-2 text-xs font-bold text-slate-800 border border-slate-300 rounded-lg focus:outline-hidden focus:border-fuchsia-500 focus:ring-1 focus:ring-fuchsia-500 tracking-wider"
-                            />
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                                Expiry (MM/YY)
-                              </label>
-                              <input
-                                type="text"
-                                value={cardExpiry}
-                                onChange={(e) => {
-                                  const clean = e.target.value.replace(/\D/g, "").slice(0, 4);
-                                  const formatted = clean.length > 2 ? `${clean.slice(0, 2)}/${clean.slice(2)}` : clean;
-                                  setCardExpiry(formatted);
-                                }}
-                                placeholder="MM/YY"
-                                maxLength={5}
-                                className="w-full px-3 py-2 text-xs font-bold text-slate-800 border border-slate-300 rounded-lg focus:outline-hidden focus:border-fuchsia-500 focus:ring-1 focus:ring-fuchsia-500"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                                CVV
-                              </label>
-                              <input
-                                type="password"
-                                value={cardCvv}
-                                onChange={(e) => setCardCvv(e.target.value.replace(/\D/g, "").slice(0, 4))}
-                                placeholder="•••"
-                                maxLength={4}
-                                className="w-full px-3 py-2 text-xs font-bold text-slate-800 border border-slate-300 rounded-lg focus:outline-hidden focus:border-fuchsia-500 focus:ring-1 focus:ring-fuchsia-500"
-                              />
-                            </div>
-                          </div>
+            const isUpiSatisfied = !optedSplitModes.includes("upi") || activeUpi === 0 || isSplitUpiPaid;
+            const isCardSatisfied = !optedSplitModes.includes("card") || activeCard === 0 || isSplitCardPaid;
+            const canComplete = isMatch && isUpiSatisfied && isCardSatisfied;
 
-                          <div className="pt-1 space-y-2">
-                            <button
-                              type="button"
-                              disabled={isCardProcessing}
-                              onClick={() => handleOpenRazorpayCard(targetAmount)}
-                              className="w-full py-2 px-3 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-extrabold text-xs shadow-xs transition cursor-pointer flex items-center justify-center gap-2"
-                            >
-                              <CreditCard className="w-4 h-4" />
-                              <span>{isCardProcessing ? "Opening Razorpay Gateway..." : "Pay via Razorpay Card Gateway (Card Details & OTP)"}</span>
-                            </button>
+            const parts: string[] = [];
+            if (activeCash > 0) parts.push(`Cash ₹${activeCash}`);
+            if (activeCounterUpi > 0) parts.push(`Counter UPI ₹${activeCounterUpi}`);
+            if (activeUpi > 0) parts.push(`Online UPI ₹${activeUpi}${isSplitUpiPaid ? " (✓ Paid)" : " (⏳ Pending)"}`);
+            if (activeCard > 0) parts.push(`Card ₹${activeCard}${isSplitCardPaid ? " (✓ Paid)" : " (⏳ Pending)"}`);
 
-                            {cardPaymentLinkData?.paymentLinkUrl && (
-                              <div className="p-3 rounded-xl bg-fuchsia-50/70 border border-fuchsia-200 space-y-2">
-                                <div className="flex items-center justify-between">
-                                  <span className="text-[11px] font-extrabold text-fuchsia-800">
-                                    ⏳ Auto-detecting Razorpay Card Payment...
-                                  </span>
-                                  <span className="text-[10px] font-bold text-fuchsia-600">Live Polling</span>
-                                </div>
-                                <div className="text-[11px] font-mono text-sky-700 break-all bg-white px-2.5 py-1.5 rounded-lg border border-fuchsia-100">
-                                  {cardPaymentLinkData.paymentLinkUrl}
-                                </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const cleanPhone = String(appointment?.phoneNumber || appointment?.phone || "").replace(/\D/g, "").slice(-10);
-                                      const msg = `Hello ${appointment?.patientName || "Patient"}, please complete your Card payment of ₹${cardPaymentLinkData.amount || grandTotalDue} for Spiritual Homeopathy Clinic using this Razorpay link:\n${cardPaymentLinkData.paymentLinkUrl}`;
-                                      window.open(
-                                        cleanPhone.length >= 10
-                                          ? `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(msg)}`
-                                          : `https://wa.me/?text=${encodeURIComponent(msg)}`,
-                                        "_blank",
-                                        "noopener,noreferrer"
-                                      );
-                                    }}
-                                    className="py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-[11px] cursor-pointer"
-                                  >
-                                    Share WhatsApp Link
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isCheckingCardStatus}
-                                    onClick={async () => {
-                                      if (!appointment?.id) return;
-                                      setIsCheckingCardStatus(true);
-                                      try {
-                                        const p = new URLSearchParams({
-                                          amount: String(cardPaymentLinkData.amount || grandTotalDue),
-                                          appointmentId: appointment.id,
-                                          method: "card",
-                                        });
-                                        if (cardPaymentLinkData.orderId) p.set("orderId", cardPaymentLinkData.orderId);
-                                        if (cardPaymentLinkData.paymentLinkId) p.set("paymentLinkId", cardPaymentLinkData.paymentLinkId);
-                                        if (isPreConsultOnline) p.set("preConsultationPayment", "true");
-                                        const res = await fetch(`/api/reception/razorpay/check-status?${p.toString()}`, { cache: "no-store" });
-                                        const data = await res.json();
-                                        if (data?.success && data?.isPaid) {
-                                          setCardPaymentLinkData(null);
-                                          if (isMultiPayApplicable && isMultiPayEnabled) {
-                                            await handleConfirmMultiPayment("Card");
-                                          } else {
-                                            await handleConfirmPayment("Card");
-                                          }
-                                        } else {
-                                          alert("Card payment is not confirmed yet by Razorpay. Please complete payment and check again.");
-                                        }
-                                      } finally {
-                                        setIsCheckingCardStatus(false);
-                                      }
-                                    }}
-                                    className="py-1.5 px-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-[11px] cursor-pointer disabled:opacity-60"
-                                  >
-                                    {isCheckingCardStatus ? "Checking..." : "Check Status"}
-                                  </button>
-                                </div>
-                              </div>
-                            )}
+            return (
+              <div className="space-y-2.5 pt-1">
+                <div
+                  className={`p-2.5 rounded-xl border flex items-center justify-between text-xs font-bold transition-all ${isMatch
+                    ? "bg-emerald-50 border-emerald-300 text-emerald-800"
+                    : diff > 0
+                      ? "bg-amber-50 border-amber-300 text-amber-900"
+                      : "bg-rose-50 border-rose-300 text-rose-900"
+                    }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span>{isMatch ? "✓" : "⚠️"}</span>
+                    <span>
+                      {isMatch
+                        ? `Split Total Matched: ${parts.join(" + ")} = ₹${targetAmount.toLocaleString()}`
+                        : diff > 0
+                          ? `₹${diff.toLocaleString()} remaining to allocate (Amount to pay today: ₹${targetAmount.toLocaleString()})`
+                          : `Split exceeds amount to pay today by ₹${Math.abs(diff).toLocaleString()}`}
+                    </span>
+                  </div>
+                  {!isMatch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const firstMode = optedSplitModes[0] || "cash";
+                        if (firstMode === "cash") {
+                          const rem = targetAmount - activeCounterUpi - activeUpi - activeCard;
+                          setSplitCash(Math.max(0, rem));
+                        } else if (firstMode === "counterUpi") {
+                          const rem = targetAmount - activeCash - activeUpi - activeCard;
+                          setSplitCounterUpi(Math.max(0, rem));
+                        } else if (firstMode === "upi") {
+                          const rem = targetAmount - activeCash - activeCounterUpi - activeCard;
+                          setSplitUpi(Math.max(0, rem));
+                        } else if (firstMode === "card") {
+                          const rem = targetAmount - activeCash - activeCounterUpi - activeUpi;
+                          setSplitCard(Math.max(0, rem));
+                        }
+                      }}
+                      className="px-2 py-0.5 rounded bg-amber-200 hover:bg-amber-300 text-amber-900 text-[10px] font-black cursor-pointer shadow-2xs"
+                    >
+                      Auto-Balance Remaining
+                    </button>
+                  )}
+                </div>
 
-                            <button
-                              type="button"
-                              disabled={isSubmitting}
-                              onClick={() => onConfirmMode("Card")}
-                              className="w-full py-2.5 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs transition cursor-pointer flex items-center justify-center gap-2"
-                            >
-                              <CheckCircle2 size={16} />
-                              <span>{isSubmitting ? "Completing Appointment..." : "Confirm Card Payment & Complete Appointment"}</span>
-                            </button>
-                          </div>
-                        </div>
-
-                        <p className="text-[10px] text-fuchsia-800 font-semibold text-center">
-                          Enter card details above or swipe on clinic POS machine, then click Complete below.
-                        </p>
-                      </div>
-                    )}
-
-                    {/* SPLIT BREAKDOWN INPUTS & PRESETS */}
-                    {paymentMode === "Split" && (
-                      <div className="mt-3 bg-sky-50/80 border-2 border-sky-400 rounded-2xl p-4 space-y-4 shadow-sm animate-in fade-in duration-200">
-                        <div className="flex items-center justify-between flex-wrap gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="w-6 h-6 rounded-lg bg-sky-600 text-white flex items-center justify-center font-black text-xs">
-                              ⚡
-                            </span>
-                            <div>
-                              <span className="font-black text-slate-900 text-xs block">
-                                Split Payment Allocation
-                              </span>
-                              <span className="text-[10px] text-slate-500">
-                                Amount to Pay Today: <strong className="text-slate-900">₹{targetAmount.toLocaleString()}</strong> — Opt-in modes, allocate amounts, and verify online payments
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOptedSplitModes(["cash", "upi"]);
-                                const half = Math.round(targetAmount / 2);
-                                setSplitUpi(half);
-                                setSplitCash(targetAmount - half);
-                                setSplitCounterUpi(0);
-                                setSplitCard(0);
-                                setIsSplitUpiPaid(false);
-                                setIsSplitCardPaid(false);
-                              }}
-                              className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer"
-                            >
-                              Cash + UPI
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOptedSplitModes(["cash", "card"]);
-                                const half = Math.round(targetAmount / 2);
-                                setSplitCard(half);
-                                setSplitCash(targetAmount - half);
-                                setSplitUpi(0);
-                                setSplitCounterUpi(0);
-                                setIsSplitUpiPaid(false);
-                                setIsSplitCardPaid(false);
-                              }}
-                              className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer"
-                            >
-                              Cash + Card
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOptedSplitModes(["cash", "counterUpi"]);
-                                const half = Math.round(targetAmount / 2);
-                                setSplitCounterUpi(half);
-                                setSplitCash(targetAmount - half);
-                                setSplitUpi(0);
-                                setSplitCard(0);
-                                setIsSplitUpiPaid(false);
-                                setIsSplitCardPaid(false);
-                              }}
-                              className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer"
-                            >
-                              Cash + Counter UPI
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setOptedSplitModes(["cash", "counterUpi", "upi", "card"]);
-                                const quarter = Math.round(targetAmount / 4);
-                                setSplitCash(quarter);
-                                setSplitCounterUpi(quarter);
-                                setSplitUpi(quarter);
-                                setSplitCard(targetAmount - (quarter * 3));
-                              }}
-                              className="text-[10px] font-extrabold px-2.5 py-1 rounded-md bg-white border border-sky-300 text-sky-800 hover:bg-sky-100 transition shadow-2xs cursor-pointer"
-                            >
-                              All 4 Options
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* OPT-IN SELECTOR BUTTONS */}
-                        <div className="bg-white/90 p-3 rounded-xl border border-sky-200 space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700">
-                              Step 1: Choose Modes to Split Between (Tap to Opt-in / Opt-out)
-                            </span>
-                            <span className="text-[10px] font-bold text-sky-700">
-                              {optedSplitModes.length} mode{optedSplitModes.length > 1 ? "s" : ""} opted
-                            </span>
-                          </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                            {[
-                              { id: "cash", label: "Cash", icon: Banknote },
-                              { id: "counterUpi", label: "Counter UPI", icon: Smartphone },
-                              { id: "upi", label: "Online UPI (QR)", icon: QrCode },
-                              { id: "card", label: "Card / POS", icon: CreditCard },
-                            ].map((opt) => {
-                              const isOpted = optedSplitModes.includes(opt.id);
-                              const Icon = opt.icon;
-                              return (
-                                <button
-                                  key={opt.id}
-                                  type="button"
-                                  onClick={() => {
-                                    if (isOpted) {
-                                      if (optedSplitModes.length === 1) {
-                                        alert("At least one payment mode must be selected in Split.");
-                                        return;
-                                      }
-                                      setOptedSplitModes(optedSplitModes.filter((m) => m !== opt.id));
-                                      if (opt.id === "cash") setSplitCash(0);
-                                      if (opt.id === "counterUpi") setSplitCounterUpi(0);
-                                      if (opt.id === "upi") { setSplitUpi(0); setIsSplitUpiPaid(false); setSplitUpiRef(""); }
-                                      if (opt.id === "card") { setSplitCard(0); setIsSplitCardPaid(false); setSplitCardRef(""); }
-                                    } else {
-                                      const newOpted = [...optedSplitModes, opt.id];
-                                      setOptedSplitModes(newOpted);
-                                      const currentSum =
-                                        (newOpted.includes("cash") ? splitCash : 0) +
-                                        (newOpted.includes("counterUpi") ? splitCounterUpi : 0) +
-                                        (newOpted.includes("upi") ? splitUpi : 0) +
-                                        (newOpted.includes("card") ? splitCard : 0);
-                                      const rem = Math.max(0, targetAmount - currentSum);
-                                      if (rem > 0) {
-                                        if (opt.id === "cash") setSplitCash(rem);
-                                        else if (opt.id === "counterUpi") setSplitCounterUpi(rem);
-                                        else if (opt.id === "upi") setSplitUpi(rem);
-                                        else if (opt.id === "card") setSplitCard(rem);
-                                      }
-                                    }
-                                  }}
-                                  className={`py-2 px-2.5 rounded-xl border flex items-center justify-between text-xs font-black transition-all cursor-pointer ${isOpted
-                                      ? "bg-sky-50 border-sky-500 text-sky-950 shadow-xs ring-1 ring-sky-500"
-                                      : "bg-white border-slate-200 text-slate-400 hover:border-slate-300"
-                                    }`}
-                                >
-                                  <div className="flex items-center gap-1.5">
-                                    <Icon className={`w-3.5 h-3.5 ${isOpted ? "text-sky-600" : "text-slate-400"}`} />
-                                    <span>{opt.label}</span>
-                                  </div>
-                                  <span
-                                    className={`w-4 h-4 rounded-full flex items-center justify-center text-[9.5px] font-black ${isOpted ? "bg-sky-600 text-white" : "border border-slate-300 text-transparent"
-                                      }`}
-                                  >
-                                    ✓
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-
-                        {/* OPTED INPUT CARDS */}
-                        <div className="space-y-1">
-                          <span className="text-[10.5px] font-black uppercase tracking-wider text-slate-700 block">
-                            Step 2: Enter Amounts for Opted Modes
-                          </span>
-
-                          <div className={`grid grid-cols-1 ${optedSplitModes.length === 1 ? "sm:grid-cols-1" : optedSplitModes.length === 2 ? "sm:grid-cols-2" : optedSplitModes.length === 3 ? "sm:grid-cols-3" : "sm:grid-cols-2 lg:grid-cols-4"} gap-2.5`}>
-                            {/* 1. Cash (if opted) */}
-                            {optedSplitModes.includes("cash") && (
-                              <div className="bg-white p-3 rounded-xl border border-sky-200 shadow-2xs space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
-                                    <Banknote className="w-3.5 h-3.5 text-emerald-600" /> Cash
-                                  </label>
-                                  {(() => {
-                                    const alloc = (splitUpi || 0) + (splitCash || 0) + (splitCard || 0) + (splitCounterUpi || 0);
-                                    return targetAmount - alloc !== 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const rem = targetAmount - splitUpi - splitCard - splitCounterUpi;
-                                          setSplitCash(Math.max(0, rem));
-                                        }}
-                                        className="text-[9.5px] font-bold text-sky-700 underline cursor-pointer"
-                                      >
-                                        Fill Remaining
-                                      </button>
-                                    );
-                                  })()}
-                                </div>
-                                <div className="flex items-center gap-1 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50 focus-within:ring-2 focus-within:ring-sky-500 bg-white">
-                                  <span className="text-slate-500 font-bold text-xs">₹</span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max={targetAmount}
-                                    value={splitCash || ""}
-                                    onChange={(e) => {
-                                      const raw = parseFloat(e.target.value) || 0;
-                                      const other = (optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0) +
-                                        (optedSplitModes.includes("upi") ? (splitUpi || 0) : 0) +
-                                        (optedSplitModes.includes("card") ? (splitCard || 0) : 0);
-                                      const maxAllowed = Math.max(0, targetAmount - other);
-                                      setSplitCash(Math.max(0, Math.min(maxAllowed, raw)));
-                                    }}
-                                    placeholder="0"
-                                    className="w-full font-black text-slate-900 text-sm focus:outline-none bg-transparent"
-                                  />
-                                </div>
-                                <span className="text-[9.5px] text-slate-400 block">
-                                  Counter Cash
-                                </span>
-                              </div>
-                            )}
-
-                            {/* 2. Counter UPI (if opted) */}
-                            {optedSplitModes.includes("counterUpi") && (
-                              <div className="bg-white p-3 rounded-xl border border-sky-200 shadow-2xs space-y-1.5">
-                                <div className="flex items-center justify-between">
-                                  <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
-                                    <Smartphone className="w-3.5 h-3.5 text-slate-800" /> Counter UPI
-                                  </label>
-                                  {(() => {
-                                    const alloc = (splitUpi || 0) + (splitCash || 0) + (splitCard || 0) + (splitCounterUpi || 0);
-                                    return targetAmount - alloc !== 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const rem = targetAmount - splitUpi - splitCard - splitCash;
-                                          setSplitCounterUpi(Math.max(0, rem));
-                                        }}
-                                        className="text-[9.5px] font-bold text-sky-700 underline cursor-pointer"
-                                      >
-                                        Fill Remaining
-                                      </button>
-                                    );
-                                  })()}
-                                </div>
-                                <div className="flex items-center gap-1 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-slate-50 focus-within:ring-2 focus-within:ring-sky-500 bg-white">
-                                  <span className="text-slate-500 font-bold text-xs">₹</span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max={targetAmount}
-                                    value={splitCounterUpi || ""}
-                                    onChange={(e) => {
-                                      const raw = parseFloat(e.target.value) || 0;
-                                      const other = (optedSplitModes.includes("cash") ? (splitCash || 0) : 0) +
-                                        (optedSplitModes.includes("upi") ? (splitUpi || 0) : 0) +
-                                        (optedSplitModes.includes("card") ? (splitCard || 0) : 0);
-                                      const maxAllowed = Math.max(0, targetAmount - other);
-                                      setSplitCounterUpi(Math.max(0, Math.min(maxAllowed, raw)));
-                                    }}
-                                    placeholder="0"
-                                    className="w-full font-black text-slate-900 text-sm focus:outline-none bg-transparent"
-                                  />
-                                </div>
-                                <span className="text-[9.5px] text-slate-400 block">
-                                  Desk static QR (Same as Cash)
-                                </span>
-                              </div>
-                            )}
-
-                            {/* 3. Online UPI (if opted) */}
-                            {optedSplitModes.includes("upi") && (
-                              <div className={`p-3 rounded-xl border shadow-2xs space-y-2 ${isSplitUpiPaid ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-sky-300"
-                                }`}>
-                                <div className="flex items-center justify-between">
-                                  <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
-                                    <QrCode className="w-3.5 h-3.5 text-sky-600" /> Online UPI
-                                  </label>
-                                  {!isSplitUpiPaid && (() => {
-                                    const alloc = (splitUpi || 0) + (splitCash || 0) + (splitCard || 0) + (splitCounterUpi || 0);
-                                    return targetAmount - alloc !== 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const rem = targetAmount - splitCash - splitCard - splitCounterUpi;
-                                          setSplitUpi(Math.max(0, rem));
-                                        }}
-                                        className="text-[9.5px] font-bold text-sky-700 underline cursor-pointer"
-                                      >
-                                        Fill Remaining
-                                      </button>
-                                    );
-                                  })()}
-                                </div>
-
-                                <div className="flex items-center gap-1 border border-sky-300 rounded-lg px-2.5 py-1.5 bg-sky-50 focus-within:ring-2 focus-within:ring-sky-500">
-                                  <span className="text-sky-700 font-bold text-xs">₹</span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max={targetAmount}
-                                    disabled={isSplitUpiPaid}
-                                    value={splitUpi || ""}
-                                    onChange={(e) => {
-                                      const raw = parseFloat(e.target.value) || 0;
-                                      const other = (optedSplitModes.includes("cash") ? (splitCash || 0) : 0) +
-                                        (optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0) +
-                                        (optedSplitModes.includes("card") ? (splitCard || 0) : 0);
-                                      const maxAllowed = Math.max(0, targetAmount - other);
-                                      setSplitUpi(Math.max(0, Math.min(maxAllowed, raw)));
-                                    }}
-                                    placeholder="0"
-                                    className="w-full font-black text-slate-900 text-sm focus:outline-none bg-transparent disabled:opacity-60"
-                                  />
-                                </div>
-
-                                {/* Status / Action for Split UPI */}
-                                {isSplitUpiPaid ? (
-                                  <div className="p-2 rounded-lg bg-emerald-100 border border-emerald-300 flex items-center justify-between">
-                                    <div className="flex items-center gap-1.5 text-emerald-900 font-extrabold text-[11px]">
-                                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                                      <span>✓ ₹{splitUpi} UPI Paid</span>
-                                      {splitUpiRef && <span className="text-[9.5px] font-bold text-emerald-700">({splitUpiRef.slice(-6)})</span>}
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => { setIsSplitUpiPaid(false); setSplitUpiRef(""); }}
-                                      className="text-[9.5px] font-bold text-emerald-800 underline cursor-pointer hover:text-emerald-950"
-                                    >
-                                      Reset
-                                    </button>
-                                  </div>
-                                ) : splitUpi > 0 ? (
-                                  <div className="space-y-1.5 pt-0.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setRazorpayQRAmount(splitUpi);
-                                        setIsRazorpayQROpen(true);
-                                      }}
-                                      className="w-full py-1.5 px-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white font-extrabold text-[10.5px] shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer"
-                                    >
-                                      <QrCode className="w-3 h-3" />
-                                      <span>Pay ₹{splitUpi} via Razorpay QR</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setIsSplitUpiPaid(true);
-                                        setSplitUpiRef(`MANUAL-${Date.now().toString().slice(-4)}`);
-                                      }}
-                                      className="w-full py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[9.5px] transition cursor-pointer"
-                                    >
-                                      Mark Paid ✓
-                                    </button>
-                                  </div>
-                                ) : null}
-                              </div>
-                            )}
-
-                            {/* 4. Card / POS (if opted) */}
-                            {optedSplitModes.includes("card") && (
-                              <div className={`p-3 rounded-xl border shadow-2xs space-y-2 ${isSplitCardPaid ? "bg-emerald-50/70 border-emerald-300" : "bg-white border-fuchsia-300"
-                                }`}>
-                                <div className="flex items-center justify-between">
-                                  <label className="text-[11px] font-black text-slate-800 flex items-center gap-1">
-                                    <CreditCard className="w-3.5 h-3.5 text-fuchsia-600" /> Card / POS
-                                  </label>
-                                  {!isSplitCardPaid && (() => {
-                                    const alloc = (splitUpi || 0) + (splitCash || 0) + (splitCard || 0) + (splitCounterUpi || 0);
-                                    return targetAmount - alloc !== 0 && (
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const rem = targetAmount - splitCash - splitUpi - splitCounterUpi;
-                                          setSplitCard(Math.max(0, rem));
-                                        }}
-                                        className="text-[9.5px] font-bold text-fuchsia-700 underline cursor-pointer"
-                                      >
-                                        Fill Remaining
-                                      </button>
-                                    );
-                                  })()}
-                                </div>
-
-                                <div className="flex items-center gap-1 border border-fuchsia-300 rounded-lg px-2.5 py-1.5 bg-fuchsia-50 focus-within:ring-2 focus-within:ring-fuchsia-500">
-                                  <span className="text-fuchsia-700 font-bold text-xs">₹</span>
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max={targetAmount}
-                                    disabled={isSplitCardPaid}
-                                    value={splitCard || ""}
-                                    onChange={(e) => {
-                                      const raw = parseFloat(e.target.value) || 0;
-                                      const other = (optedSplitModes.includes("cash") ? (splitCash || 0) : 0) +
-                                        (optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0) +
-                                        (optedSplitModes.includes("upi") ? (splitUpi || 0) : 0);
-                                      const maxAllowed = Math.max(0, targetAmount - other);
-                                      setSplitCard(Math.max(0, Math.min(maxAllowed, raw)));
-                                    }}
-                                    placeholder="0"
-                                    className="w-full font-black text-slate-900 text-sm focus:outline-none bg-transparent disabled:opacity-60"
-                                  />
-                                </div>
-
-                                {/* Status / Action for Split Card */}
-                                {isSplitCardPaid ? (
-                                  <div className="p-2 rounded-lg bg-emerald-100 border border-emerald-300 flex items-center justify-between">
-                                    <div className="flex items-center gap-1.5 text-emerald-900 font-extrabold text-[11px]">
-                                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                                      <span>✓ ₹{splitCard} Card Authorized</span>
-                                      {splitCardRef && <span className="text-[9.5px] font-bold text-emerald-700">({splitCardRef.slice(-6)})</span>}
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => { setIsSplitCardPaid(false); setSplitCardRef(""); }}
-                                      className="text-[9.5px] font-bold text-emerald-800 underline cursor-pointer hover:text-emerald-950"
-                                    >
-                                      Reset
-                                    </button>
-                                  </div>
-                                ) : splitCard > 0 ? (
-                                  <div className="space-y-1.5 pt-0.5">
-                                    <button
-                                      type="button"
-                                      disabled={isCardProcessing}
-                                      onClick={() => handleOpenRazorpayCard(splitCard)}
-                                      className="w-full py-1.5 px-2 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-extrabold text-[10.5px] shadow-2xs transition flex items-center justify-center gap-1 cursor-pointer"
-                                    >
-                                      <CreditCard className="w-3 h-3" />
-                                      <span>{isCardProcessing ? "Opening Gateway..." : `Pay ₹${splitCard} via Razorpay`}</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setIsSplitCardPaid(true);
-                                        setSplitCardRef(`POS-${Date.now().toString().slice(-4)}`);
-                                      }}
-                                      className="w-full py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[9.5px] transition cursor-pointer"
-                                    >
-                                      Swipe on POS / Mark Paid ✓
-                                    </button>
-                                  </div>
-                                ) : null}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Status badge & Complete button */}
-                        {(() => {
-                          const activeCash = optedSplitModes.includes("cash") ? (splitCash || 0) : 0;
-                          const activeCounterUpi = optedSplitModes.includes("counterUpi") ? (splitCounterUpi || 0) : 0;
-                          const activeUpi = optedSplitModes.includes("upi") ? (splitUpi || 0) : 0;
-                          const activeCard = optedSplitModes.includes("card") ? (splitCard || 0) : 0;
-                          const allocated = activeCash + activeCounterUpi + activeUpi + activeCard;
-                          const isMatch = allocated === targetAmount;
-                          const diff = targetAmount - allocated;
-
-                          const isUpiSatisfied = !optedSplitModes.includes("upi") || activeUpi === 0 || isSplitUpiPaid;
-                          const isCardSatisfied = !optedSplitModes.includes("card") || activeCard === 0 || isSplitCardPaid;
-                          const canComplete = isMatch && isUpiSatisfied && isCardSatisfied;
-
-                          const parts: string[] = [];
-                          if (activeCash > 0) parts.push(`Cash ₹${activeCash}`);
-                          if (activeCounterUpi > 0) parts.push(`Counter UPI ₹${activeCounterUpi}`);
-                          if (activeUpi > 0) parts.push(`Online UPI ₹${activeUpi}${isSplitUpiPaid ? " (✓ Paid)" : " (⏳ Pending)"}`);
-                          if (activeCard > 0) parts.push(`Card ₹${activeCard}${isSplitCardPaid ? " (✓ Paid)" : " (⏳ Pending)"}`);
-
-                          return (
-                            <div className="space-y-2.5 pt-1">
-                              <div
-                                className={`p-2.5 rounded-xl border flex items-center justify-between text-xs font-bold transition-all ${isMatch
-                                    ? "bg-emerald-50 border-emerald-300 text-emerald-800"
-                                    : diff > 0
-                                      ? "bg-amber-50 border-amber-300 text-amber-900"
-                                      : "bg-rose-50 border-rose-300 text-rose-900"
-                                  }`}
-                              >
-                                <div className="flex items-center gap-2">
-                                  <span>{isMatch ? "✓" : "⚠️"}</span>
-                                  <span>
-                                    {isMatch
-                                      ? `Split Total Matched: ${parts.join(" + ")} = ₹${targetAmount.toLocaleString()}`
-                                      : diff > 0
-                                        ? `₹${diff.toLocaleString()} remaining to allocate (Amount to pay today: ₹${targetAmount.toLocaleString()})`
-                                        : `Split exceeds amount to pay today by ₹${Math.abs(diff).toLocaleString()}`}
-                                  </span>
-                                </div>
-                                {!isMatch && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const firstMode = optedSplitModes[0] || "cash";
-                                      if (firstMode === "cash") {
-                                        const rem = targetAmount - activeCounterUpi - activeUpi - activeCard;
-                                        setSplitCash(Math.max(0, rem));
-                                      } else if (firstMode === "counterUpi") {
-                                        const rem = targetAmount - activeCash - activeUpi - activeCard;
-                                        setSplitCounterUpi(Math.max(0, rem));
-                                      } else if (firstMode === "upi") {
-                                        const rem = targetAmount - activeCash - activeCounterUpi - activeCard;
-                                        setSplitUpi(Math.max(0, rem));
-                                      } else if (firstMode === "card") {
-                                        const rem = targetAmount - activeCash - activeCounterUpi - activeUpi;
-                                        setSplitCard(Math.max(0, rem));
-                                      }
-                                    }}
-                                    className="px-2 py-0.5 rounded bg-amber-200 hover:bg-amber-300 text-amber-900 text-[10px] font-black cursor-pointer shadow-2xs"
-                                  >
-                                    Auto-Balance Remaining
-                                  </button>
-                                )}
-                              </div>
-
-                              {/* Direct Complete Split Button */}
-                              {isMatch && (
-                                <button
-                                  type="button"
-                                  disabled={isSubmitting || (requireRxCheck && !hasPrescription) || !canComplete}
-                                  onClick={() => onConfirmMode("Split")}
-                                  className={`w-full py-2.5 px-3 rounded-xl font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${canComplete
-                                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                                      : "bg-amber-500 hover:bg-amber-600 text-white"
-                                    }`}
-                                >
-                                  <CheckCircle2 size={16} />
-                                  <span>
-                                    {isSubmitting
-                                      ? "Completing Appointment..."
-                                      : !isUpiSatisfied
-                                        ? `Awaiting Online UPI Payment (Pay ₹${activeUpi} via QR or Mark Paid)`
-                                        : !isCardSatisfied
-                                          ? `Awaiting Card Payment (Pay ₹${activeCard} or Swipe POS)`
-                                          : "Complete Consultation & Record Split Payment"}
-                                  </span>
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </div>
-                    )}
+                {/* Direct Complete Split Button */}
+                {isMatch && (
+                  <button
+                    type="button"
+                    disabled={isSubmitting || (requireRxCheck && !hasPrescription) || !canComplete}
+                    onClick={() => onConfirmMode("Split")}
+                    className={`w-full py-2.5 px-3 rounded-xl font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${canComplete
+                      ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                      : "bg-amber-500 hover:bg-amber-600 text-white"
+                      }`}
+                  >
+                    <CheckCircle2 size={16} />
+                    <span>
+                      {isSubmitting
+                        ? "Completing Appointment..."
+                        : !isUpiSatisfied
+                          ? `Awaiting Online UPI Payment (Pay ₹${activeUpi} via QR or Mark Paid)`
+                          : !isCardSatisfied
+                            ? `Awaiting Card Payment (Pay ₹${activeCard} or Swipe POS)`
+                            : "Complete Consultation & Record Split Payment"}
+                    </span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+        </div>
+      )}
     </>
   );
 
@@ -2666,8 +2861,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                       type="button"
                       onClick={() => setIsMultiPayEnabled(!isMultiPayEnabled)}
                       className={`px-4 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-2 shadow-xs ${isMultiPayEnabled
-                          ? "bg-sky-600 text-white hover:bg-sky-700"
-                          : "bg-white text-sky-700 border border-sky-300 hover:bg-sky-50"
+                        ? "bg-sky-600 text-white hover:bg-sky-700"
+                        : "bg-white text-sky-700 border border-sky-300 hover:bg-sky-50"
                         }`}
                     >
                       <Sparkles size={14} />
@@ -2791,8 +2986,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                         type="button"
                                         onClick={() => handleMemberPaymentTypeChange(member.appointmentId, t.id as any)}
                                         className={`min-h-[34px] px-2 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer border flex items-center justify-center text-center ${isSelectedTab
-                                            ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
-                                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                                          ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
+                                          : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                                           }`}
                                       >
                                         {t.label}
@@ -2836,8 +3031,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                           member.consultationFee > 0
                                             ? member.consultationFee
                                             : member.paymentType === "consultation" || member.paymentType === "consult_and_med"
-                                            ? member.targetAmount || 0
-                                            : ""
+                                              ? member.targetAmount || 0
+                                              : ""
                                         }
                                         onChange={(e) =>
                                           handleUpdateMemberField(
@@ -3008,8 +3203,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                             type="button"
                                             onClick={() => handleUpdateMemberField(member.appointmentId, "medicineDuration", dur)}
                                             className={`px-2 py-0.5 rounded text-[10.5px] font-bold border transition cursor-pointer ${member.medicineDuration === dur
-                                                ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
-                                                : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                                              ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
+                                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                                               }`}
                                           >
                                             {dur}
@@ -3195,8 +3390,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                         );
                                       }}
                                       className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${member.isPayLater
-                                          ? "bg-amber-500 text-white hover:bg-amber-600"
-                                          : "bg-white border border-amber-300 text-amber-800 hover:bg-amber-50"
+                                        ? "bg-amber-500 text-white hover:bg-amber-600"
+                                        : "bg-white border border-amber-300 text-amber-800 hover:bg-amber-50"
                                         }`}
                                     >
                                       {member.isPayLater ? "✓ Pay Later On" : "+ Pay Later"}
@@ -3275,10 +3470,9 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                 setIsRazorpayQROpen(true);
                               }
                             }}
-                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition ${
-                              isFreeDisabled
-                                ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-50"
-                                : active
+                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition ${isFreeDisabled
+                              ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-50"
+                              : active
                                 ? "border-sky-600 bg-sky-50 text-sky-800 shadow-xs ring-2 ring-sky-500 cursor-pointer"
                                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
                               }`}
@@ -3348,8 +3542,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                           type="button"
                           onClick={() => setIncludePreviousDue(true)}
                           className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border flex items-center gap-1.5 ${includePreviousDue
-                              ? "bg-amber-600 text-white border-amber-600 shadow-xs"
-                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                            ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                             }`}
                         >
                           <span>{includePreviousDue ? "✓" : "○"}</span>
@@ -3359,8 +3553,8 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                           type="button"
                           onClick={() => setIncludePreviousDue(false)}
                           className={`px-3 py-1.5 rounded-xl text-xs font-black transition cursor-pointer border flex items-center gap-1.5 ${!includePreviousDue
-                              ? "bg-amber-600 text-white border-amber-600 shadow-xs"
-                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                            ? "bg-amber-600 text-white border-amber-600 shadow-xs"
+                            : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
                             }`}
                         >
                           <span>{!includePreviousDue ? "✓" : "○"}</span>
@@ -3555,170 +3749,170 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                     <>
                       {/* 3. CONSULTATION FEE CARD (Hidden when Prescribed Medicines Only is selected) */}
                       {paymentType !== "split" && (
-                      <div className={`rounded-xl border p-4 transition-all ${isTelecallerPrePaid ? "border-emerald-300 bg-emerald-50/60" : includeConsultFee ? "border-sky-300 bg-sky-50/30" : "border-slate-200 bg-slate-50/50"}`}>
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2.5">
-                            <input
-                              type="checkbox"
-                              id="incConsult"
-                              disabled={isTelecallerPrePaid || paymentType === "consultation" || paymentType === "consult_and_med"}
-                              checked={isTelecallerPrePaid || includeConsultFee}
-                              onChange={(e) => !isTelecallerPrePaid && handleToggleConsult(e.target.checked)}
-                              className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer disabled:opacity-50"
-                            />
-                            <div>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <label htmlFor="incConsult" className="text-xs font-black text-slate-800 cursor-pointer block">
-                                  {paymentType === "consult_and_med" ? "Consultation & Medicine Fee" : "Consultation Fee"}
-                                </label>
-                                {isTelecallerPrePaid && (
-                                  <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black">
-                                    Already Paid (₹{telecallerConsultAmt})
-                                  </span>
-                                )}
+                        <div className={`rounded-xl border p-4 transition-all ${isTelecallerPrePaid ? "border-emerald-300 bg-emerald-50/60" : includeConsultFee ? "border-sky-300 bg-sky-50/30" : "border-slate-200 bg-slate-50/50"}`}>
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                              <input
+                                type="checkbox"
+                                id="incConsult"
+                                disabled={isTelecallerPrePaid || paymentType === "consultation" || paymentType === "consult_and_med"}
+                                checked={isTelecallerPrePaid || includeConsultFee}
+                                onChange={(e) => !isTelecallerPrePaid && handleToggleConsult(e.target.checked)}
+                                className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500 cursor-pointer disabled:opacity-50"
+                              />
+                              <div>
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <label htmlFor="incConsult" className="text-xs font-black text-slate-800 cursor-pointer block">
+                                    {paymentType === "consult_and_med" ? "Consultation & Medicine Fee" : "Consultation Fee"}
+                                  </label>
+                                  {isTelecallerPrePaid && (
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-black">
+                                      Already Paid (₹{telecallerConsultAmt})
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-500 font-medium">
+                                  {isTelecallerPrePaid
+                                    ? "Consultation fee is already collected, no need to enter"
+                                    : paymentType === "consult_and_med"
+                                      ? "Combined Doctor Consultation & Prescribed Remedies Fee (Locked to Target)"
+                                      : "Doctor Requested Consultation Fee"}
+                                </p>
                               </div>
-                              <p className="text-[11px] text-slate-500 font-medium">
-                                {isTelecallerPrePaid
-                                  ? "Consultation fee is already collected, no need to enter"
-                                  : paymentType === "consult_and_med"
-                                    ? "Combined Doctor Consultation & Prescribed Remedies Fee (Locked to Target)"
-                                    : "Doctor Requested Consultation Fee"}
-                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white shadow-2xs">
+                              <span className="text-xs font-bold text-slate-400">₹</span>
+                              <input
+                                type="number"
+                                disabled={isTelecallerPrePaid || !includeConsultFee || paymentType === "consultation" || paymentType === "consult_and_med"}
+                                value={isTelecallerPrePaid ? telecallerConsultAmt : (consultationFee > 0 ? consultationFee : (paymentType === "consultation" || paymentType === "consult_and_med" ? (targetAmount || 0) : ""))}
+                                onChange={(e) => !isTelecallerPrePaid && handleConsultFeeChange(Math.max(0, Number(e.target.value)))}
+                                placeholder="0"
+                                className="w-24 text-right text-xs md:text-sm font-black text-slate-800 disabled:bg-slate-100 disabled:text-slate-500 bg-transparent focus:outline-none"
+                              />
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white shadow-2xs">
-                            <span className="text-xs font-bold text-slate-400">₹</span>
-                            <input
-                              type="number"
-                              disabled={isTelecallerPrePaid || !includeConsultFee || paymentType === "consultation" || paymentType === "consult_and_med"}
-                              value={isTelecallerPrePaid ? telecallerConsultAmt : (consultationFee > 0 ? consultationFee : (paymentType === "consultation" || paymentType === "consult_and_med" ? (targetAmount || 0) : ""))}
-                              onChange={(e) => !isTelecallerPrePaid && handleConsultFeeChange(Math.max(0, Number(e.target.value)))}
-                              placeholder="0"
-                              className="w-24 text-right text-xs md:text-sm font-black text-slate-800 disabled:bg-slate-100 disabled:text-slate-500 bg-transparent focus:outline-none"
-                            />
-                          </div>
-                        </div>
 
-                        {/* MEDICINE DURATION & DETAILS FOR COMBINED CONSULTATION & MEDICINE */}
-                        {paymentType === "consult_and_med" && includeConsultFee && (
-                          <div className="mt-4 pt-3 border-t border-sky-200/80">
-                            <div className="flex items-center justify-between mb-3">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-slate-700">Prescription Duration:</span>
-                                <select
-                                  value={medicineDuration}
-                                  onChange={(e) => setMedicineDuration(e.target.value)}
-                                  className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-700"
-                                >
-                                  {DURATION_OPTIONS.map((d) => (
-                                    <option key={d} value={d}>
-                                      {d}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
+                          {/* MEDICINE DURATION & DETAILS FOR COMBINED CONSULTATION & MEDICINE */}
+                          {paymentType === "consult_and_med" && includeConsultFee && (
+                            <div className="mt-4 pt-3 border-t border-sky-200/80">
+                              <div className="flex items-center justify-between mb-3">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-bold text-slate-700">Prescription Duration:</span>
+                                  <select
+                                    value={medicineDuration}
+                                    onChange={(e) => setMedicineDuration(e.target.value)}
+                                    className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-700"
+                                  >
+                                    {DURATION_OPTIONS.map((d) => (
+                                      <option key={d} value={d}>
+                                        {d}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
 
-                              {!showDetailedMedicines ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setShowDetailedMedicines(true)}
-                                  className="inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-800 cursor-pointer"
-                                >
-                                  <Plus size={13} /> Add Medicine Items
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={handleAddMedicineRow}
-                                  className="inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-800 cursor-pointer"
-                                >
-                                  <Plus size={13} /> Add Medicine Item
-                                </button>
-                              )}
-                            </div>
-
-                            {showDetailedMedicines && (
-                              <div className="space-y-2">
-                                {medicineItems.map((item, idx) => (
-                                  <div key={item.id || idx} className="flex items-center gap-2">
-                                    <input
-                                      list="web-remedy-datalist"
-                                      type="text"
-                                      placeholder="Medicine Name (e.g. Arnica)"
-                                      value={item.name}
-                                      onChange={(e) => handleUpdateMedicine(item.id, "name", e.target.value)}
-                                      className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs md:text-sm text-slate-800 bg-white font-medium focus:outline-none focus:ring-1 focus:ring-sky-500"
-                                    />
-                                    <select
-                                      value={item.type || "Pills"}
-                                      onChange={(e) => handleUpdateMedicine(item.id, "type", e.target.value)}
-                                      className="w-24 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs md:text-sm text-slate-700 font-medium"
-                                    >
-                                      <option value="Pills">Pills</option>
-                                      <option value="Drops">Drops</option>
-                                      <option value="Dilution">Dilution</option>
-                                      <option value="Reserve">Reserve</option>
-                                      <option value="Tincture">Tincture</option>
-                                      <option value="Syrup">Syrup</option>
-                                      <option value="Kit">Kit</option>
-                                      <option value="Tablet">Tablet</option>
-                                      <option value="Other">Other</option>
-                                    </select>
-                                    <select
-                                      value={item.timing || "M - N - N"}
-                                      onChange={(e) => handleUpdateMedicine(item.id, "timing", e.target.value)}
-                                      className="w-28 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs md:text-sm font-bold text-slate-700"
-                                    >
-                                      <option value="M - N - N">M - N - N</option>
-                                      <option value="M - A - N">M - A - N</option>
-                                      <option value="M - N">M - N</option>
-                                      <option value="1 - 0 - 1">1 - 0 - 1</option>
-                                      <option value="1 - 1 - 1">1 - 1 - 1</option>
-                                      <option value="Reserve">Reserve</option>
-                                      <option value="M only">M only</option>
-                                      <option value="N only">N only</option>
-                                      <option value="SOS">SOS</option>
-                                    </select>
-                                    <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white w-24">
-                                      <span className="text-xs font-bold text-slate-400">₹</span>
-                                      <input
-                                        type="number"
-                                        placeholder="0"
-                                        value={item.amount !== undefined && item.amount !== 0 ? item.amount : ""}
-                                        onChange={(e) => handleUpdateMedicine(item.id, "amount", Math.max(0, Number(e.target.value)))}
-                                        className="w-full text-right text-xs md:text-sm font-black text-slate-800 bg-transparent focus:outline-none"
-                                      />
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveMedicineRow(item.id)}
-                                      className="p-1 text-red-500 hover:text-red-700"
-                                      title="Delete medicine item"
-                                    >
-                                      <Trash2 size={14} />
-                                    </button>
-                                  </div>
-                                ))}
-
-                                <div className="flex justify-between items-center pt-1">
+                                {!showDetailedMedicines ? (
                                   <button
                                     type="button"
-                                    onClick={() => setShowDetailedMedicines(false)}
-                                    className="text-xs text-slate-500 hover:text-slate-700 font-semibold"
+                                    onClick={() => setShowDetailedMedicines(true)}
+                                    className="inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-800 cursor-pointer"
                                   >
-                                    Hide Medicine Details
+                                    <Plus size={13} /> Add Medicine Items
                                   </button>
-                                  <div className="flex items-center gap-2">
-                                    <span className={`text-xs font-extrabold ${medicineItems.reduce((acc, m) => acc + (Number(m.amount) || 0), 0) === (targetAmount || 0) ? "text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200" : "text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200"}`}>
-                                      Total Remedies: ₹{medicineItems.reduce((acc, m) => acc + (Number(m.amount) || 0), 0)} / ₹{targetAmount || 0}
-                                    </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={handleAddMedicineRow}
+                                    className="inline-flex items-center gap-1 text-xs font-bold text-sky-600 hover:text-sky-800 cursor-pointer"
+                                  >
+                                    <Plus size={13} /> Add Medicine Item
+                                  </button>
+                                )}
+                              </div>
+
+                              {showDetailedMedicines && (
+                                <div className="space-y-2">
+                                  {medicineItems.map((item, idx) => (
+                                    <div key={item.id || idx} className="flex items-center gap-2">
+                                      <input
+                                        list="web-remedy-datalist"
+                                        type="text"
+                                        placeholder="Medicine Name (e.g. Arnica)"
+                                        value={item.name}
+                                        onChange={(e) => handleUpdateMedicine(item.id, "name", e.target.value)}
+                                        className="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs md:text-sm text-slate-800 bg-white font-medium focus:outline-none focus:ring-1 focus:ring-sky-500"
+                                      />
+                                      <select
+                                        value={item.type || "Pills"}
+                                        onChange={(e) => handleUpdateMedicine(item.id, "type", e.target.value)}
+                                        className="w-24 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs md:text-sm text-slate-700 font-medium"
+                                      >
+                                        <option value="Pills">Pills</option>
+                                        <option value="Drops">Drops</option>
+                                        <option value="Dilution">Dilution</option>
+                                        <option value="Reserve">Reserve</option>
+                                        <option value="Tincture">Tincture</option>
+                                        <option value="Syrup">Syrup</option>
+                                        <option value="Kit">Kit</option>
+                                        <option value="Tablet">Tablet</option>
+                                        <option value="Other">Other</option>
+                                      </select>
+                                      <select
+                                        value={item.timing || "M - N - N"}
+                                        onChange={(e) => handleUpdateMedicine(item.id, "timing", e.target.value)}
+                                        className="w-28 rounded-xl border border-slate-300 bg-white px-2 py-2 text-xs md:text-sm font-bold text-slate-700"
+                                      >
+                                        <option value="M - N - N">M - N - N</option>
+                                        <option value="M - A - N">M - A - N</option>
+                                        <option value="M - N">M - N</option>
+                                        <option value="1 - 0 - 1">1 - 0 - 1</option>
+                                        <option value="1 - 1 - 1">1 - 1 - 1</option>
+                                        <option value="Reserve">Reserve</option>
+                                        <option value="M only">M only</option>
+                                        <option value="N only">N only</option>
+                                        <option value="SOS">SOS</option>
+                                      </select>
+                                      <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white w-24">
+                                        <span className="text-xs font-bold text-slate-400">₹</span>
+                                        <input
+                                          type="number"
+                                          placeholder="0"
+                                          value={item.amount !== undefined && item.amount !== 0 ? item.amount : ""}
+                                          onChange={(e) => handleUpdateMedicine(item.id, "amount", Math.max(0, Number(e.target.value)))}
+                                          className="w-full text-right text-xs md:text-sm font-black text-slate-800 bg-transparent focus:outline-none"
+                                        />
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleRemoveMedicineRow(item.id)}
+                                        className="p-1 text-red-500 hover:text-red-700"
+                                        title="Delete medicine item"
+                                      >
+                                        <Trash2 size={14} />
+                                      </button>
+                                    </div>
+                                  ))}
+
+                                  <div className="flex justify-between items-center pt-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => setShowDetailedMedicines(false)}
+                                      className="text-xs text-slate-500 hover:text-slate-700 font-semibold"
+                                    >
+                                      Hide Medicine Details
+                                    </button>
+                                    <div className="flex items-center gap-2">
+                                      <span className={`text-xs font-extrabold ${medicineItems.reduce((acc, m) => acc + (Number(m.amount) || 0), 0) === (targetAmount || 0) ? "text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200" : "text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200"}`}>
+                                        Total Remedies: ₹{medicineItems.reduce((acc, m) => acc + (Number(m.amount) || 0), 0)} / ₹{targetAmount || 0}
+                                      </span>
+                                    </div>
                                   </div>
                                 </div>
-                              </div>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       )}
 
                       {/* 4. PRESCRIBED MEDICINES CARD */}
@@ -4149,10 +4343,9 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                 }
                               }
                             }}
-                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition ${
-                              isFreeDisabled
-                                ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-50"
-                                : active
+                            className={`flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border text-xs font-bold transition ${isFreeDisabled
+                              ? "border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed opacity-50"
+                              : active
                                 ? "border-sky-600 bg-sky-50 text-sky-800 shadow-xs ring-2 ring-sky-500 cursor-pointer"
                                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
                               }`}
@@ -4190,10 +4383,18 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => handleConfirmPayment()}
+                      onClick={() => {
+                        if (paymentMode === "Send Pay to app" && appPayStatus === "paid" && appPaidAppointment) {
+                          setCompletedInvoice(appPaidAppointment);
+                          setCurrentStep("invoice_receipt");
+                          return;
+                        }
+                        handleConfirmPayment();
+                      }}
                       disabled={
                         isSubmitting ||
                         !hasPrescription ||
+                        (paymentMode === "Send Pay to app" && appPayStatus !== "paid") ||
                         (paymentMode === "Split" && (
                           (optedSplitModes.includes("cash") ? splitCash : 0) +
                           (optedSplitModes.includes("counterUpi") ? splitCounterUpi : 0) +
@@ -4211,7 +4412,11 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                           ? "Recording..."
                           : !hasPrescription
                             ? "Prescription Required"
-                            : "Confirm & Generate Bill"}
+                            : paymentMode === "Send Pay to app" && appPayStatus !== "paid"
+                              ? appPayStatus === "waiting"
+                                ? "Waiting for Patient App Payment..."
+                                : "Send Payment Request Above First"
+                              : "Confirm & Generate Bill"}
                       </span>
                     </button>
                   </div>

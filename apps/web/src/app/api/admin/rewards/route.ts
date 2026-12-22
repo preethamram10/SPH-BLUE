@@ -18,15 +18,30 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const points = Number(body.pointsPerAppointment);
-    if (isNaN(points) || points < 0) {
-      return NextResponse.json(
-        { success: false, error: "Please enter a valid non-negative points value." },
-        { status: 400 }
-      );
+    const result: Record<string, any> = { success: true };
+
+    if (body.pointsPerAppointment !== undefined) {
+      const points = Number(body.pointsPerAppointment);
+      if (isNaN(points) || points < 0) {
+        return NextResponse.json(
+          { success: false, error: "Please enter a valid non-negative points value." },
+          { status: 400 }
+        );
+      }
+      const updated = await rewardsService.setPointsPerAppointment(points);
+      result.pointsPerAppointment = updated.pointsPerAppointment;
     }
-    const updated = await rewardsService.setPointsPerAppointment(points);
-    return NextResponse.json({ success: true, ...updated });
+
+    if (body.morningTime !== undefined || body.eveningTime !== undefined || body.enabled !== undefined) {
+      const updatedTimings = await rewardsService.setMedicineNotificationTimings({
+        enabled: typeof body.enabled === "boolean" ? body.enabled : undefined,
+        morningTime: body.morningTime,
+        eveningTime: body.eveningTime,
+      });
+      result.medicineNotificationTimings = updatedTimings;
+    }
+
+    return NextResponse.json(result);
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || "Failed to update reward settings" },

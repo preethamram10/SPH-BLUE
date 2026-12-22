@@ -300,7 +300,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
             else if (typeof pf.dietFee === "number") setDietPlanFee(pf.dietFee);
             else if (pf.dietPlanFee !== undefined && pf.dietPlanFee !== null && pf.dietPlanFee !== "") setDietPlanFee(Number(pf.dietPlanFee) || 0);
             else if (pf.dietFee !== undefined && pf.dietFee !== null && pf.dietFee !== "") setDietPlanFee(Number(pf.dietFee) || 0);
-            else setDietPlanFee(500);
+            else setDietPlanFee(0);
           } else {
             setDietPlanFee(0);
           }
@@ -630,7 +630,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
     try {
       const targetId = appointmentId || "temp-appt-id";
       const hasDiet = Boolean(dietPlan && dietPlan.trim().length > 0);
-      const effectiveDietFee = hasDiet ? (Number(dietPlanFee) || 0) : 0;
+      const effectiveDietFee = Number(dietPlanFee) || 0;
       const effectiveInterval =
         (!followUpInterval || followUpInterval === "Custom Date" || (followUpInterval === "No Follow-up" && followUpDate))
           ? (followUpDate || "1 Month")
@@ -1583,6 +1583,40 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                           onChangeText={setConsultationFee}
                           editable={!isCompleted && !isFeeAlreadyCollected && !patientData?.telecallerConsultationPaid}
                         />
+
+                        <Text style={styles.fieldLabel}>Diet Plan Amount (₹)</Text>
+                        <TextInput
+                          style={styles.feeTextInput}
+                          placeholder="0 (saved from Diet Plan or enter here)..."
+                          placeholderTextColor="#94a3b8"
+                          keyboardType="numeric"
+                          value={dietPlanFee > 0 ? String(dietPlanFee) : ""}
+                          onChangeText={(t) => setDietPlanFee(Math.max(0, parseInt(t.replace(/[^\d]/g, ""), 10) || 0))}
+                          editable={!isCompleted && !isFeeAlreadyCollected}
+                        />
+
+                        <View
+                          style={{
+                            marginTop: 6,
+                            marginBottom: 8,
+                            paddingHorizontal: 12,
+                            paddingVertical: 9,
+                            borderRadius: 10,
+                            backgroundColor: "#f8fafc",
+                            borderWidth: 1,
+                            borderColor: "#e2e8f0",
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                          }}
+                        >
+                          <Text style={{ fontSize: 12, fontWeight: "700", color: "#475569" }}>
+                            Total Amount (Target Amount):
+                          </Text>
+                          <Text style={{ fontSize: 13.5, fontWeight: "900", color: "#0f172a" }}>
+                            ₹{((parseFloat(consultationFee) || 0) + (Number(dietPlanFee) || 0)).toLocaleString()}
+                          </Text>
+                        </View>
                         {Boolean(patientData?.telecallerConsultationPaid) && (
                           <View
                             style={{

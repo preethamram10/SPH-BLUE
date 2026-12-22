@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -14,9 +14,17 @@ import {
   Image,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { patientFetch } from "../../../services/auth";
+import { API_BASE_URL } from "../../../config/api";
+
+const SERVER_ORIGIN = API_BASE_URL.replace(/\/api$/, "");
+
+function resolveMediaUri(url?: string): string {
+  if (!url) return "";
+  return url.startsWith("http") ? url : `${SERVER_ORIGIN}${url}`;
+}
 
 if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -104,23 +112,29 @@ export default function DoctorsScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState("");
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const loadDoctors = async () => {
+  const loadDoctors = useCallback(async () => {
     try {
+      setLoadError(null);
       const res = await patientFetch<any>("/patient-app/doctors");
       if (res.success && Array.isArray(res.doctors)) {
         setDoctors(res.doctors);
+      } else {
+        setLoadError(res?.error || "Unable to load doctors");
       }
-    } catch {
-      // Keep existing list on transient error
+    } catch (err: any) {
+      setLoadError(err?.message || "Cannot reach server");
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    loadDoctors();
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadDoctors();
+    }, [loadDoctors])
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -174,8 +188,14 @@ export default function DoctorsScreen() {
         ) : filteredDoctors.length === 0 ? (
           <View style={styles.emptyCard}>
             <MaterialCommunityIcons name="stethoscope" size={34} color="#94a3b8" />
-            <Text style={styles.emptyTitle}>No doctors found</Text>
-            <Text style={styles.emptySub}>Try searching with a different name or specialty.</Text>
+            <Text style={styles.emptyTitle}>
+              {loadError ? "Connection Issue" : "No doctors found"}
+            </Text>
+            <Text style={styles.emptySub}>
+              {loadError
+                ? `${loadError} (${API_BASE_URL})`
+                : "Try searching with a different name or specialty."}
+            </Text>
           </View>
         ) : (
           <View style={styles.listGap}>
@@ -192,12 +212,12 @@ export default function DoctorsScreen() {
                     <View style={styles.avatarBox}>
                       {doc.photoUrl ? (
                         <Image
-                          source={{ uri: doc.photoUrl }}
+                          source={{ uri: resolveMediaUri(doc.photoUrl) }}
                           style={styles.avatarImage}
                           resizeMode="cover"
                         />
                       ) : (
-                        <Text style={styles.avatarInitials}>{getInitials(doc.name)}</Text>
+                        <Ionicons name="person" size={24} color="#0284c7" />
                       )}
                     </View>
 
@@ -402,7 +422,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 10,
     borderWidth: 1,
-    borderColor: "#000000",
+    borderColor: "rgba(0, 0, 0, 0.15)",
   },
   cardTopRow: {
     flexDirection: "row",

@@ -667,25 +667,40 @@ export default function AdminTotalRevenuePage() {
       const consultAmount = (t.consultationFee && t.consultationFee > 0) ? t.consultationFee : 0;
 
       if (pType === "package" || pkgAmount > 0 || sLower.includes("package")) {
-        // Full Package payment or package installment
-        splitCarePackage += t.totalAmount;
-      } else if (pType === "acute" || sLower === "acute") {
-        splitAcute += t.totalAmount;
+        // Full Package payment or package installment (separate diet plan if also charged)
+        const dietPart = dietAmount > 0 ? Math.min(t.totalAmount, dietAmount) : 0;
+        const nonDietPart = Math.max(0, t.totalAmount - dietPart);
+        if (dietPart > 0) splitDietPlan += dietPart;
+        splitCarePackage += nonDietPart;
+      } else if (pType === "acute" || sLower.startsWith("acute")) {
+        const dietPart = dietAmount > 0 ? Math.min(t.totalAmount, dietAmount) : 0;
+        const nonDietPart = Math.max(0, t.totalAmount - dietPart);
+        if (dietPart > 0) splitDietPlan += dietPart;
+        splitAcute += nonDietPart;
       } else if (pType === "split") {
-        // Explicitly split: consultation fee to consultation, medicine fee to medicine
+        // Explicitly split: consultation fee to consultation, medicine fee to medicine, diet to diet
         if (consultAmount > 0) splitConsultation += consultAmount;
         if (medAmount > 0) splitMedicine += medAmount;
         if (dietAmount > 0) splitDietPlan += dietAmount;
         if (consultAmount <= 0 && medAmount <= 0 && dietAmount <= 0) splitMedicine += t.totalAmount;
       } else if (sLower === "medicine" || (medAmount > 0 && consultAmount === 0 && pType !== "consult_and_med")) {
-        // Pure Medicine payment (e.g. Split -> Prescribed Medicines only)
-        splitMedicine += t.totalAmount;
+        // Pure Medicine (+ optional Diet Plan)
+        const dietPart = dietAmount > 0 ? Math.min(t.totalAmount, dietAmount) : 0;
+        const nonDietPart = Math.max(0, t.totalAmount - dietPart);
+        if (dietPart > 0) splitDietPlan += dietPart;
+        splitMedicine += nonDietPart;
       } else if (pType === "consult_and_med" || (sLower.includes("medicine") && pType !== "split")) {
-        // Patient opted Consultation & Medicine combined
-        splitConsultationMed += t.totalAmount;
+        // Patient opted Consultation & Medicine (+ optional Diet Plan)
+        const dietPart = dietAmount > 0 ? Math.min(t.totalAmount, dietAmount) : 0;
+        const nonDietPart = Math.max(0, t.totalAmount - dietPart);
+        if (dietPart > 0) splitDietPlan += dietPart;
+        splitConsultationMed += nonDietPart;
       } else if (pType === "consultation" || (sLower.includes("consultation") && !sLower.includes("medicine"))) {
-        // Patient opted Consultation Only
-        splitConsultation += t.totalAmount;
+        // Patient opted Consultation (+ optional Diet Plan)
+        const dietPart = dietAmount > 0 ? Math.min(t.totalAmount, dietAmount) : 0;
+        const nonDietPart = Math.max(0, t.totalAmount - dietPart);
+        if (dietPart > 0) splitDietPlan += dietPart;
+        splitConsultation += nonDietPart;
       } else {
         // Legacy fallback
         const hasSpecificFee = (dietAmount > 0 || medAmount > 0 || consultAmount > 0);

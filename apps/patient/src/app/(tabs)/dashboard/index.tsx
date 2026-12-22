@@ -9,12 +9,18 @@ import {
   Dimensions,
   RefreshControl,
   Linking,
+  Modal,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { getPatientProfile, patientFetch, PatientSessionProfile } from "../../../services/auth";
-import { syncPatientFollowUpReminders } from "../../../services/notifications";
+import {
+  syncPatientDietPlanReminders,
+  syncPatientFollowUpReminders,
+  syncPatientMedicineReminders,
+} from "../../../services/notifications";
+import { DIET_MEAL_TIMES, getDietDayStatus } from "../../../utils/dietPlanSchedule";
 import { API_BASE_URL } from "../../../config/api";
 import {
   ActionableAppointment,
@@ -60,11 +66,15 @@ function formatDateDDMMYYYY(dateStr?: string): string {
 }
 
 interface BranchCardItem {
+  id?: string;
   name: string;
   address: string;
+  city?: string;
   timings: string;
   phone: string;
+  doctorsCount?: number;
   photoUrl?: string;
+  photoUrls?: string[];
 }
 
 const BRANCH_CARDS: BranchCardItem[] = [
@@ -72,25 +82,25 @@ const BRANCH_CARDS: BranchCardItem[] = [
     name: "Kphb Branch",
     address: "Plot no 27, near Ideal Kitchen, KPHB Phase...",
     timings: "10:00 AM - 8:30 PM",
-    phone: "+919000000001",
+    phone: "+91 90301 76176",
   },
   {
     name: "Chandanagar Branch",
     address: "Main Road, Chandanagar, Hyderabad...",
     timings: "10:00 AM - 8:30 PM",
-    phone: "+919000000002",
+    phone: "+91 95531 76176",
   },
   {
     name: "Dilshuknagar Branch",
     address: "Near Metro Station, Dilshuknagar...",
     timings: "10:00 AM - 8:30 PM",
-    phone: "+919000000003",
+    phone: "+91 98041 76176",
   },
   {
     name: "Nallagandla Branch",
     address: "Nallagandla Main Road, Hyderabad...",
     timings: "10:00 AM - 8:30 PM",
-    phone: "+919000000004",
+    phone: "+91 91321 76176",
   },
 ];
 
@@ -104,16 +114,28 @@ export default function PatientDashboardScreen() {
   const [rewardPoints, setRewardPoints] = useState(0);
   const [branchPhones, setBranchPhones] = useState<Record<string, string>>({});
   const [rescheduleTarget, setRescheduleTarget] = useState<ActionableAppointment | null>(null);
+  const [selectedBranch, setSelectedBranch] = useState<BranchCardItem | null>(null);
+  const [branchGalleryIdx, setBranchGalleryIdx] = useState(0);
+  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
+  const [activeDietAppt, setActiveDietAppt] = useState<any>(null);
+  const [dietQuickTab, setDietQuickTab] = useState<"TODAY" | "TOMORROW">("TODAY");
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const [videoTab, setVideoTab] = useState<"PUBLIC" | "SHARED">("PUBLIC");
   const [refreshing, setRefreshing] = useState(false);
   const bannerScrollRef = useRef<any>(null);
+  const bannerScrollIdxRef = useRef(1);
+  const bannerDraggingRef = useRef(false);
+  const bannerSnapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const bannerInitDoneRef = useRef(false);
 
   const loadData = useCallback(async () => {
     const prof = await getPatientProfile();
     setProfile(prof);
 
     const qs = prof?.phone ? `?phone=${encodeURIComponent(prof.phone)}` : "";
+
+    let fetchedAppointments: any[] = [];
+    let fetchedTimings: { enabled?: boolean; morningTime?: string; eveningTime?: string } | undefined;
 
     await Promise.all([
       patientFetch<any>("/banners?activeOnly=true")
@@ -126,12 +148,21 @@ export default function PatientDashboardScreen() {
       patientFetch<any>(`/patient-app/appointments${qs}`)
         .then((res) => {
           if (res?.success && Array.isArray(res.appointments)) {
+            fetchedAppointments = res.appointments;
             syncPatientFollowUpReminders(res.appointments).catch(() => {});
+            syncPatientDietPlanReminders(res.appointments).catch(() => {});
             const upcoming = res.appointments.filter((a: any) => {
               const st = String(a.status || "").toUpperCase();
               return st !== "COMPLETED" && st !== "CANCELLED";
             });
             setUpcomingAppointments(upcoming);
+            const paidDiet = res.appointments.find(
+              (a: any) =>
+                Boolean(a?.dietPlan && String(a.dietPlan).trim().length > 0) &&
+                Boolean(a?.isFeeCollected) &&
+                String(a?.status || "").toUpperCase() === "COMPLETED"
+            );
+            setActiveDietAppt(paidDiet || null);
           }
         })
         .catch(() => { }),
@@ -144,12 +175,29 @@ export default function PatientDashboardScreen() {
         .catch(() => { }),
       patientFetch<any>(`/patient-app/rewards${qs}`)
         .then((res) => {
-          if (res?.success && res.wallet) {
-            setRewardPoints(Number(res.wallet.activePoints || 0));
+          if (res?.success) {
+            if (res.wallet) {
+              setRewardPoints(Number(res.wallet.activePoints || 0));
+            }
+            if (res.medicineNotificationTimings) {
+              fetchedTimings = res.medicineNotificationTimings;
+            }
           }
         })
         .catch(() => { }),
       fetchBranchPhoneMap().then(setBranchPhones),
+      (() => {
+        const clean10 = String(prof?.phone || "").replace(/\D/g, "").slice(-10);
+        if (clean10.length !== 10) return Promise.resolve();
+        const readerKey = `PATIENT_${clean10}`;
+        return patientFetch<any>(
+          `/notifications?role=PATIENT&userId=${encodeURIComponent(clean10)}&readerKey=${encodeURIComponent(readerKey)}`
+        )
+          .then((res) => {
+            if (res?.success) setUnreadNotifCount(Number(res.unreadCount || 0));
+          })
+          .catch(() => {});
+      })(),
       patientFetch<any>("/branches")
         .then((res) => {
           const raw = Array.isArray(res?.branches)
@@ -159,36 +207,99 @@ export default function PatientDashboardScreen() {
               : [];
           if (raw.length > 0) {
             setBranchCards(
-              raw.map((b: any) => ({
-                name: b.name || "Clinic Branch",
-                address: b.address || "Hyderabad",
-                timings: b.timings || "10:00 AM - 8:30 PM",
-                phone: b.phone || "+919000000001",
-                photoUrl: b.photoUrl || "",
-              }))
+              raw.map((b: any) => {
+                const rawList: string[] = Array.isArray(b.photoUrls) ? b.photoUrls.filter(Boolean) : [];
+                if (b.photoUrl && !rawList.includes(b.photoUrl)) {
+                  rawList.unshift(b.photoUrl);
+                }
+                return {
+                  id: b.id,
+                  name: b.name || "Clinic Branch",
+                  address: b.address || "Hyderabad",
+                  city: b.city || "Hyderabad",
+                  timings: b.timings || "10:00 AM - 8:30 PM",
+                  phone: b.phone || "",
+                  doctorsCount: Number(b.doctorsCount || 0),
+                  photoUrl: rawList[0] || b.photoUrl || "",
+                  photoUrls: rawList,
+                };
+              })
             );
           }
         })
         .catch(() => { }),
     ]);
+
+    syncPatientMedicineReminders(fetchedAppointments, fetchedTimings).catch(() => {});
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       loadData();
+      const pollTimer = setInterval(async () => {
+        try {
+          const prof = await getPatientProfile();
+          const qs = prof?.phone ? `?phone=${encodeURIComponent(prof.phone)}` : "";
+          const res = await patientFetch<any>(`/patient-app/payments${qs}`);
+          if (res?.success && Array.isArray(res.pendingBills)) {
+            setPendingBills(res.pendingBills);
+          }
+        } catch {}
+      }, 6000);
+      return () => clearInterval(pollTimer);
     }, [loadData])
   );
 
+  const loopBanners =
+    banners.length > 1
+      ? [
+          { ...banners[banners.length - 1], _loopKey: "clone-head" },
+          ...banners.map((b, i) => ({ ...b, _loopKey: `${b.id}-${i}` })),
+          { ...banners[0], _loopKey: "clone-tail" },
+        ]
+      : banners.map((b, i) => ({ ...b, _loopKey: `${b.id}-${i}` }));
+
   useEffect(() => {
-    if (banners.length <= 1) return;
+    if (banners.length <= 1) {
+      bannerScrollIdxRef.current = 0;
+      setActiveBannerIdx(0);
+      return;
+    }
+
+    // Start on real index 1 (first banner)
+    bannerInitDoneRef.current = false;
+    bannerScrollIdxRef.current = 1;
+    setActiveBannerIdx(0);
+    const initTimeout = setTimeout(() => {
+      if (!bannerInitDoneRef.current) {
+        bannerInitDoneRef.current = true;
+        bannerScrollRef.current?.scrollTo({ x: BANNER_WIDTH, animated: false });
+      }
+    }, 60);
+
     const timer = setInterval(() => {
-      setActiveBannerIdx((prev) => {
-        const next = (prev + 1) % banners.length;
-        bannerScrollRef.current?.scrollTo({ x: next * BANNER_WIDTH, animated: true });
-        return next;
-      });
-    }, 4000);
-    return () => clearInterval(timer);
+      if (bannerDraggingRef.current) return;
+      const nextIdx = bannerScrollIdxRef.current + 1;
+      bannerScrollIdxRef.current = nextIdx;
+      bannerScrollRef.current?.scrollTo({ x: nextIdx * BANNER_WIDTH, animated: true });
+
+      if (nextIdx >= banners.length + 1) {
+        setActiveBannerIdx(0);
+        if (bannerSnapTimerRef.current) clearTimeout(bannerSnapTimerRef.current);
+        bannerSnapTimerRef.current = setTimeout(() => {
+          bannerScrollIdxRef.current = 1;
+          bannerScrollRef.current?.scrollTo({ x: BANNER_WIDTH, animated: false });
+        }, 420);
+      } else {
+        setActiveBannerIdx(nextIdx - 1);
+      }
+    }, 3500);
+
+    return () => {
+      clearTimeout(initTimeout);
+      clearInterval(timer);
+      if (bannerSnapTimerRef.current) clearTimeout(bannerSnapTimerRef.current);
+    };
   }, [banners.length]);
 
   const onRefresh = async () => {
@@ -252,17 +363,17 @@ export default function PatientDashboardScreen() {
           <TouchableOpacity
             style={styles.bellBtn}
             activeOpacity={0.75}
-            onPress={() => router.push("/request-form" as any)}
+            onPress={() => router.push("/notifications" as any)}
           >
-            <Ionicons name="notifications-outline" size={22} color="#6ea119" />
-            <View style={styles.bellDot} />
+            <Ionicons name="notifications-outline" size={20} color="#475569" />
+            {unreadNotifCount > 0 && <View style={styles.bellDot} />}
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.avatarBtn}
             activeOpacity={0.8}
             onPress={() => router.push("/(tabs)/my-profile" as any)}
           >
-            <Ionicons name="person-outline" size={19} color="#268ec8" />
+            <Ionicons name="person-outline" size={19} color="#475569" />
           </TouchableOpacity>
         </View>
       </View>
@@ -290,41 +401,65 @@ export default function PatientDashboardScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* First Section: Auto-Scrolling Banner Carousel */}
+        {/* First Section: Smooth Circular Auto-Scrolling Banner Carousel */}
         {banners.length > 0 ? (
           <View style={styles.bannerWrap}>
             <ScrollView
               ref={bannerScrollRef}
               horizontal
               pagingEnabled
+              decelerationRate="fast"
+              scrollEventThrottle={16}
               showsHorizontalScrollIndicator={false}
+              onContentSizeChange={() => {
+                if (banners.length > 1 && !bannerInitDoneRef.current) {
+                  bannerInitDoneRef.current = true;
+                  bannerScrollIdxRef.current = 1;
+                  bannerScrollRef.current?.scrollTo({ x: BANNER_WIDTH, animated: false });
+                }
+              }}
+              onScrollBeginDrag={() => {
+                bannerDraggingRef.current = true;
+                if (bannerSnapTimerRef.current) clearTimeout(bannerSnapTimerRef.current);
+              }}
+              onScrollEndDrag={() => {
+                bannerDraggingRef.current = false;
+              }}
               onMomentumScrollEnd={(e) => {
-                const idx = Math.round(e.nativeEvent.contentOffset.x / BANNER_WIDTH);
-                setActiveBannerIdx(idx);
+                bannerDraggingRef.current = false;
+                if (banners.length <= 1) {
+                  setActiveBannerIdx(0);
+                  return;
+                }
+                const rawIdx = Math.round(e.nativeEvent.contentOffset.x / BANNER_WIDTH);
+                if (rawIdx <= 0) {
+                  bannerScrollIdxRef.current = banners.length;
+                  setActiveBannerIdx(banners.length - 1);
+                  bannerScrollRef.current?.scrollTo({
+                    x: banners.length * BANNER_WIDTH,
+                    animated: false,
+                  });
+                } else if (rawIdx >= banners.length + 1) {
+                  bannerScrollIdxRef.current = 1;
+                  setActiveBannerIdx(0);
+                  bannerScrollRef.current?.scrollTo({
+                    x: BANNER_WIDTH,
+                    animated: false,
+                  });
+                } else {
+                  bannerScrollIdxRef.current = rawIdx;
+                  setActiveBannerIdx(rawIdx - 1);
+                }
               }}
               style={styles.bannerScroll}
             >
-              {banners.map((b) => (
-                <View key={b.id} style={styles.bannerCard}>
+              {loopBanners.map((b) => (
+                <View key={b._loopKey} style={styles.bannerCard}>
                   <Image
                     source={{ uri: resolveBannerUri(b.imageUrl) }}
                     style={styles.bannerImage}
                     resizeMode="cover"
                   />
-                  {(b.title || b.subtitle) && (
-                    <View style={styles.bannerOverlay}>
-                      {b.title ? (
-                        <Text style={styles.bannerTitle} numberOfLines={1}>
-                          {b.title}
-                        </Text>
-                      ) : null}
-                      {b.subtitle ? (
-                        <Text style={styles.bannerSub} numberOfLines={1}>
-                          {b.subtitle}
-                        </Text>
-                      ) : null}
-                    </View>
-                  )}
                 </View>
               ))}
             </ScrollView>
@@ -426,8 +561,8 @@ export default function PatientDashboardScreen() {
               </Text>
               <Text style={styles.payBannerSub} numberOfLines={1}>
                 {pendingBills.length > 0
-                  ? `Total Due: ₹${pendingBills.reduce((s, b) => s + Number(b.totalAmountDue || 0), 0).toLocaleString()} • Pay via Razorpay`
-                  : "Pay bills sent from Reception via Razorpay"}
+                  ? `Total Due: ₹${pendingBills.reduce((s, b) => s + Number(b.totalAmountDue || 0), 0).toLocaleString()} • Pay via UPI`
+                  : "Pay bills sent from Reception via UPI"}
               </Text>
             </View>
           </View>
@@ -458,58 +593,95 @@ export default function PatientDashboardScreen() {
           </View>
 
           {upcomingAppointments.length > 0 ? (
-            <View style={{ gap: 10 }}>
-              {upcomingAppointments.map((apt) => (
-                <TouchableOpacity
-                  key={apt.id}
-                  style={styles.aptCard}
-                  activeOpacity={0.85}
-                  onPress={() => router.push("/my-appointments" as any)}
-                >
-                  <View style={styles.aptTopRow}>
-                    <View style={styles.aptTokenPill}>
-                      <Text style={styles.aptTokenText}>{apt.token || "SPH"}</Text>
-                    </View>
-                    {String(apt.status || "").toUpperCase() !== "COLLECT_FEE" ? (
-                      <View style={styles.aptStatusPill}>
-                        <Text style={styles.aptStatusText}>{apt.status || "SCHEDULED"}</Text>
+            <View style={{ gap: 12 }}>
+              {upcomingAppointments.map((apt) => {
+                const statusUpper = String(apt.status || "SCHEDULED").toUpperCase();
+                const isWaiting = statusUpper === "WAITING";
+                const isInConsult = statusUpper === "IN_CONSULTATION";
+                const accentColor = isInConsult
+                  ? "#059669"
+                  : isWaiting
+                    ? "#d97706"
+                    : "#0284c7";
+                const statusBg = isInConsult
+                  ? "#ecfdf5"
+                  : isWaiting
+                    ? "#fffbeb"
+                    : "#e0f2fe";
+                const statusLabel = isInConsult
+                  ? "IN CONSULTATION"
+                  : statusUpper;
+
+                return (
+                  <TouchableOpacity
+                    key={apt.id}
+                    style={styles.aptCard}
+                    activeOpacity={0.88}
+                    onPress={() => router.push("/my-appointments" as any)}
+                  >
+                    <View style={styles.aptTopRow}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.aptPatientName} numberOfLines={1}>
+                          {apt.patientName || "Patient"}
+                        </Text>
+                        <View style={styles.aptDoctorRow}>
+                          <Ionicons name="medkit-outline" size={13} color="#0284c7" />
+                          <Text style={styles.aptDoctorLine} numberOfLines={1}>
+                            {apt.doctorName || "Clinic Specialist"}
+                            {apt.diseases ? ` • ${apt.diseases}` : ""}
+                          </Text>
+                        </View>
                       </View>
-                    ) : null}
-                  </View>
 
-                  <Text style={styles.aptPatientName}>{apt.patientName || "Patient"}</Text>
-                  <Text style={styles.aptDoctorLine}>
-                    Doctor: {apt.doctorName || "Clinic Specialist"}
-                    {apt.diseases ? ` • ${apt.diseases}` : ""}
-                  </Text>
+                      {statusUpper !== "COLLECT_FEE" ? (
+                        <View
+                          style={[
+                            styles.aptStatusPill,
+                            { backgroundColor: statusBg, borderColor: `${accentColor}33` },
+                          ]}
+                        >
+                          <View style={[styles.aptStatusDot, { backgroundColor: accentColor }]} />
+                          <Text style={[styles.aptStatusText, { color: accentColor }]}>
+                            {statusLabel}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
 
-                  <View style={styles.aptMetaBox}>
-                    <View style={styles.aptMetaItem}>
-                      <Ionicons name="calendar-outline" size={14} color="#64748b" />
-                      <Text style={styles.aptMetaText}>
-                        {formatDateDDMMYYYY(apt.appointmentDate)}
-                      </Text>
+                    <View style={styles.aptMetaBox}>
+                      <View style={styles.aptMetaItem}>
+                        <Ionicons name="calendar-outline" size={13.5} color="#0284c7" />
+                        <Text style={styles.aptMetaText}>
+                          {formatDateDDMMYYYY(apt.appointmentDate)}
+                        </Text>
+                      </View>
+                      <View style={styles.aptMetaDivider} />
+                      <View style={styles.aptMetaItem}>
+                        <Ionicons name="time-outline" size={13.5} color="#65a30d" />
+                        <Text style={styles.aptMetaText}>{apt.timeSlot}</Text>
+                      </View>
+                      <View style={styles.aptMetaDivider} />
+                      <View style={styles.aptMetaItem}>
+                        <Ionicons
+                          name={apt.consultationMode === "Online" ? "videocam-outline" : "location-outline"}
+                          size={13.5}
+                          color="#0284c7"
+                        />
+                        <Text style={styles.aptMetaText} numberOfLines={1}>
+                          {apt.consultationMode === "Online" ? "Online" : apt.branch || "Clinic"}
+                        </Text>
+                      </View>
                     </View>
-                    <View style={styles.aptMetaItem}>
-                      <Ionicons name="time-outline" size={14} color="#65a30d" />
-                      <Text style={styles.aptMetaText}>{apt.timeSlot}</Text>
-                    </View>
-                    <View style={styles.aptMetaItem}>
-                      <Ionicons name="location-outline" size={14} color="#268ec8" />
-                      <Text style={styles.aptMetaText}>
-                        {apt.consultationMode === "Online" ? "Online" : apt.branch || "Clinic"}
-                      </Text>
-                    </View>
-                  </View>
 
-                  <UpcomingActionButtons
-                    appointment={apt}
-                    branchPhones={branchPhones}
-                    onReschedulePress={setRescheduleTarget}
-                    onCancelled={loadData}
-                  />
-                </TouchableOpacity>
-              ))}
+                    <UpcomingActionButtons
+                      appointment={apt}
+                      branchPhones={branchPhones}
+                      onReschedulePress={setRescheduleTarget}
+                      onCancelled={loadData}
+                    />
+                  </TouchableOpacity>
+                );
+              })}
             </View>
           ) : (
             <View style={styles.upcomingCard}>
@@ -537,6 +709,106 @@ export default function PatientDashboardScreen() {
           )}
         </View>
 
+        {/* Daily Diet Plan Quick Card (Today & Tomorrow) */}
+        {(() => {
+          if (!activeDietAppt) return null;
+          const status = getDietDayStatus(activeDietAppt);
+          if (status.days.length === 0 || status.isFinished) return null;
+          const showTomorrow = dietQuickTab === "TOMORROW" || status.isPreStart;
+          const targetMeal = showTomorrow ? status.tomorrowMeal : status.todayMeal;
+          const targetDayNum = showTomorrow ? status.tomorrowDayNum : status.todayDayNum;
+          if (!targetMeal && !status.isPreStart) return null;
+
+          return (
+            <View style={styles.sectionBlock}>
+              <View style={styles.sectionHeaderRow}>
+                <View style={styles.accentHeadingRow}>
+                  <View style={[styles.blueAccentBar, { backgroundColor: "#65a30d" }]} />
+                  <View>
+                    <Text style={styles.sectionHeading}>Daily Diet Plan</Text>
+                    <Text style={styles.sectionSub}>
+                      {status.isPreStart
+                        ? "Day 1 starts tomorrow"
+                        : showTomorrow
+                          ? `Tomorrow • Day ${targetDayNum}`
+                          : `Today • Day ${targetDayNum}`}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity onPress={() => router.push("/diet-plan" as any)}>
+                  <Text style={styles.viewAllText}>Full Table</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.dietQuickCard}>
+                <View style={styles.dietTabRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.dietTabBtn,
+                      !showTomorrow && styles.dietTabBtnActive,
+                      status.isPreStart && { opacity: 0.5 },
+                    ]}
+                    disabled={status.isPreStart}
+                    onPress={() => setDietQuickTab("TODAY")}
+                  >
+                    <Text
+                      style={[
+                        styles.dietTabText,
+                        !showTomorrow && styles.dietTabTextActive,
+                      ]}
+                    >
+                      {status.isPreStart
+                        ? "Today (Starts Tomorrow)"
+                        : `Today (Day ${status.todayDayNum})`}
+                    </Text>
+                  </TouchableOpacity>
+
+                  {status.tomorrowMeal && (
+                    <TouchableOpacity
+                      style={[
+                        styles.dietTabBtn,
+                        showTomorrow && styles.dietTabBtnActive,
+                      ]}
+                      onPress={() => setDietQuickTab("TOMORROW")}
+                    >
+                      <Text
+                        style={[
+                          styles.dietTabText,
+                          showTomorrow && styles.dietTabTextActive,
+                        ]}
+                      >
+                        Tomorrow (Day {status.tomorrowDayNum})
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {targetMeal ? (
+                  <View style={styles.dietMealsList}>
+                    {DIET_MEAL_TIMES.map((m, idx) => (
+                      <View
+                        key={m.key}
+                        style={[
+                          styles.dietMealRow,
+                          idx < DIET_MEAL_TIMES.length - 1 && styles.dietMealRowBorder,
+                        ]}
+                      >
+                        <View style={styles.dietTimeCol}>
+                          <Text style={styles.dietTimeLabel}>{m.timeLabel}</Text>
+                          <Text style={styles.dietMealName}>{m.label}</Text>
+                        </View>
+                        <Text style={styles.dietMealDesc} numberOfLines={2}>
+                          {targetMeal[m.key] || "Follow prescribed diet"}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            </View>
+          );
+        })()}
+
         {/* Our Branches */}
         <View style={styles.sectionBlock}>
           <View style={styles.sectionHeaderRow}>
@@ -560,7 +832,15 @@ export default function PatientDashboardScreen() {
             contentContainerStyle={styles.branchesScroll}
           >
             {branchCards.map((b) => (
-              <View key={b.name} style={styles.branchCard}>
+              <TouchableOpacity
+                key={b.name}
+                style={styles.branchCard}
+                activeOpacity={0.9}
+                onPress={() => {
+                  setSelectedBranch(b);
+                  setBranchGalleryIdx(0);
+                }}
+              >
                 <View style={styles.branchCardLeft}>
                   <Text style={styles.branchName} numberOfLines={1}>{b.name}</Text>
                   <Text style={styles.branchBrand}>Spiritual Homeopathy</Text>
@@ -580,7 +860,10 @@ export default function PatientDashboardScreen() {
                   <TouchableOpacity
                     style={styles.callBranchBtn}
                     activeOpacity={0.85}
-                    onPress={() => Linking.openURL(`tel:${b.phone}`)}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      Linking.openURL(`tel:${b.phone}`);
+                    }}
                   >
                     <Ionicons name="call" size={13} color="#ffffff" />
                     <Text style={styles.callBranchText}>Call Branch</Text>
@@ -605,7 +888,7 @@ export default function PatientDashboardScreen() {
                     </>
                   )}
                 </View>
-              </View>
+              </TouchableOpacity>
             ))}
           </ScrollView>
         </View>
@@ -691,6 +974,147 @@ export default function PatientDashboardScreen() {
         onClose={() => setRescheduleTarget(null)}
         onRescheduled={loadData}
       />
+
+      {/* Branch Details & Scrolling Photos Modal */}
+      <Modal
+        visible={Boolean(selectedBranch)}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setSelectedBranch(null)}
+      >
+        <View style={styles.branchModalOverlay}>
+          <View style={styles.branchModalCard}>
+            <View style={styles.branchModalHeader}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.branchModalTitle} numberOfLines={1}>
+                  {selectedBranch?.name || "Clinic Branch"}
+                </Text>
+                <Text style={styles.branchModalSub}>
+                  Spiritual Homeopathy • {selectedBranch?.city || "Hyderabad"}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setSelectedBranch(null)}
+                style={styles.branchModalCloseBtn}
+              >
+                <Ionicons name="close" size={20} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Scrolling Uploaded Branch Images */}
+            {(() => {
+              const photos =
+                selectedBranch?.photoUrls && selectedBranch.photoUrls.length > 0
+                  ? selectedBranch.photoUrls
+                  : selectedBranch?.photoUrl
+                    ? [selectedBranch.photoUrl]
+                    : [];
+              const galleryWidth = SCREEN_WIDTH - 56;
+              return photos.length > 0 ? (
+                <View style={styles.branchGalleryWrap}>
+                  <ScrollView
+                    horizontal
+                    pagingEnabled
+                    decelerationRate="fast"
+                    showsHorizontalScrollIndicator={false}
+                    onMomentumScrollEnd={(e) => {
+                      const idx = Math.round(e.nativeEvent.contentOffset.x / galleryWidth);
+                      setBranchGalleryIdx(idx);
+                    }}
+                    style={{ borderRadius: 16 }}
+                  >
+                    {photos.map((url, idx) => (
+                      <Image
+                        key={`${url}-${idx}`}
+                        source={{ uri: resolveBannerUri(url) }}
+                        style={{ width: galleryWidth, height: 190, borderRadius: 16 }}
+                        resizeMode="cover"
+                      />
+                    ))}
+                  </ScrollView>
+                  {photos.length > 1 && (
+                    <View style={styles.dotsRow}>
+                      {photos.map((_, idx) => (
+                        <View
+                          key={idx}
+                          style={[styles.dot, idx === branchGalleryIdx && styles.dotActive]}
+                        />
+                      ))}
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <View style={styles.branchGalleryEmpty}>
+                  <Image
+                    source={require("../../../../assets/SH logo.png")}
+                    style={{ width: 90, height: 42 }}
+                    resizeMode="contain"
+                  />
+                  <Text style={styles.branchGalleryEmptyText}>Spiritual Homeopathy Clinic</Text>
+                </View>
+              );
+            })()}
+
+            {/* Total Branch Info */}
+            <View style={styles.branchInfoList}>
+              <View style={styles.branchInfoRow}>
+                <Ionicons name="location-outline" size={16} color="#0284c7" />
+                <Text style={styles.branchInfoText}>
+                  {selectedBranch?.address || "Clinic Address"}
+                </Text>
+              </View>
+              <View style={styles.branchInfoRow}>
+                <Ionicons name="time-outline" size={16} color="#65a30d" />
+                <Text style={styles.branchInfoText}>
+                  Timings: {selectedBranch?.timings || "10:00 AM - 8:30 PM"}
+                </Text>
+              </View>
+              <View style={styles.branchInfoRow}>
+                <Ionicons name="call-outline" size={16} color="#0284c7" />
+                <Text style={styles.branchInfoText}>
+                  Phone: {selectedBranch?.phone || "—"}
+                </Text>
+              </View>
+              {Boolean(selectedBranch?.doctorsCount && selectedBranch.doctorsCount > 0) && (
+                <View style={styles.branchInfoRow}>
+                  <Ionicons name="medkit-outline" size={16} color="#65a30d" />
+                  <Text style={styles.branchInfoText}>
+                    Doctors Available: {selectedBranch?.doctorsCount}
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            <View style={styles.branchModalActions}>
+              <TouchableOpacity
+                style={styles.branchModalCallBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  if (selectedBranch?.phone) Linking.openURL(`tel:${selectedBranch.phone}`);
+                }}
+              >
+                <Ionicons name="call" size={15} color="#0284c7" />
+                <Text style={styles.branchModalCallText}>Call Branch</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.branchModalBookBtn}
+                activeOpacity={0.85}
+                onPress={() => {
+                  const branchName = selectedBranch?.name || "";
+                  setSelectedBranch(null);
+                  router.push({
+                    pathname: "/(tabs)/book-appointment",
+                    params: { branch: branchName },
+                  } as any);
+                }}
+              >
+                <Text style={styles.branchModalBookText}>Book Appointment</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -720,15 +1144,17 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#f7fee7",
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: "#cbd5e1",
     alignItems: "center",
     justifyContent: "center",
     position: "relative",
   },
   bellDot: {
     position: "absolute",
-    top: 8,
-    right: 9,
+    top: 7,
+    right: 8,
     width: 7,
     height: 7,
     borderRadius: 4,
@@ -738,9 +1164,9 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: "#eff6ff",
+    backgroundColor: "transparent",
     borderWidth: 1,
-    borderColor: "#dbeafe",
+    borderColor: "#cbd5e1",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -786,11 +1212,7 @@ const styles = StyleSheet.create({
     color: "#92400e",
   },
   bannerWrap: {
-    shadowColor: "#0f172a",
-    shadowOpacity: 0.08,
-    shadowOffset: { width: 0, height: 4 },
-    shadowRadius: 12,
-    elevation: 3,
+    backgroundColor: "transparent",
   },
   bannerScroll: { borderRadius: 20 },
   bannerCard: {
@@ -798,7 +1220,7 @@ const styles = StyleSheet.create({
     height: 174,
     borderRadius: 20,
     overflow: "hidden",
-    backgroundColor: "#0f172a",
+    backgroundColor: "transparent",
   },
   bannerImage: { width: "100%", height: "100%" },
   bannerOverlay: {
@@ -1029,10 +1451,10 @@ const styles = StyleSheet.create({
   aptCard: {
     backgroundColor: "#ffffff",
     borderRadius: 18,
-    padding: 14,
-    gap: 7,
+    padding: 15,
+    gap: 11,
     borderWidth: 1,
-    borderColor: "#eef2f6",
+    borderColor: "#e2e8f0",
     shadowColor: "#0f172a",
     shadowOpacity: 0.04,
     shadowOffset: { width: 0, height: 2 },
@@ -1041,37 +1463,54 @@ const styles = StyleSheet.create({
   },
   aptTopRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
+    gap: 10,
   },
-  aptTokenPill: {
-    backgroundColor: "#f7fee7",
-    borderWidth: 1,
-    borderColor: "#d9f99d",
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 8,
-  },
-  aptTokenText: { fontSize: 11.5, fontWeight: "800", color: "#3f6212" },
   aptStatusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
     backgroundColor: "#e0f2fe",
+    borderWidth: 1,
+    borderColor: "#bae6fd",
     paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
-  aptStatusText: { fontSize: 10.5, fontWeight: "800", color: "#0369a1" },
-  aptPatientName: { fontSize: 15, fontWeight: "800", color: "#1e293b" },
-  aptDoctorLine: { fontSize: 12.5, color: "#64748b", fontWeight: "500" },
+  aptStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  aptStatusText: { fontSize: 10, fontWeight: "800", color: "#0369a1", letterSpacing: 0.3 },
+  aptPatientName: { fontSize: 15.5, fontWeight: "800", color: "#0f172a" },
+  aptDoctorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 3,
+  },
+  aptDoctorLine: { fontSize: 12.5, color: "#475569", fontWeight: "600", flex: 1 },
   aptMetaBox: {
     flexDirection: "row",
+    alignItems: "center",
     flexWrap: "wrap",
-    gap: 12,
-    paddingTop: 6,
-    borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
+    gap: 8,
+    backgroundColor: "#f8fafc",
+    borderRadius: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "#f1f5f9",
   },
   aptMetaItem: { flexDirection: "row", alignItems: "center", gap: 4 },
-  aptMetaText: { fontSize: 12, fontWeight: "600", color: "#334155" },
+  aptMetaDivider: {
+    width: 1,
+    height: 12,
+    backgroundColor: "#cbd5e1",
+  },
+  aptMetaText: { fontSize: 11.5, fontWeight: "700", color: "#334155" },
   upcomingCard: {
     backgroundColor: "#ffffff",
     borderRadius: 20,
@@ -1309,5 +1748,186 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: "#94a3b8",
     marginTop: 1,
+  },
+  branchModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    justifyContent: "flex-end",
+  },
+  branchModalCard: {
+    backgroundColor: "#ffffff",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 28,
+    gap: 14,
+  },
+  branchModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  branchModalTitle: {
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#0f172a",
+  },
+  branchModalSub: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#0284c7",
+    marginTop: 2,
+  },
+  branchModalCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: "#f1f5f9",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  branchGalleryWrap: {
+    gap: 6,
+  },
+  branchGalleryEmpty: {
+    height: 130,
+    borderRadius: 16,
+    backgroundColor: "#f8fafc",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  branchGalleryEmptyText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#64748b",
+  },
+  branchInfoList: {
+    backgroundColor: "#f8fafc",
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: "#eef2f6",
+  },
+  branchInfoRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 9,
+  },
+  branchInfoText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#334155",
+    lineHeight: 18,
+  },
+  branchModalActions: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  branchModalCallBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: "#e0f2fe",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  branchModalCallText: {
+    fontSize: 13.5,
+    fontWeight: "800",
+    color: "#0284c7",
+  },
+  branchModalBookBtn: {
+    flex: 1.4,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: "#8ab82d",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  branchModalBookText: {
+    fontSize: 13.5,
+    fontWeight: "800",
+    color: "#ffffff",
+  },
+  dietQuickCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 18,
+    padding: 14,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  dietTabRow: {
+    flexDirection: "row",
+    gap: 8,
+    backgroundColor: "#f1f5f9",
+    borderRadius: 12,
+    padding: 4,
+  },
+  dietTabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9,
+    alignItems: "center",
+  },
+  dietTabBtnActive: {
+    backgroundColor: "#ffffff",
+    shadowColor: "#0f172a",
+    shadowOpacity: 0.05,
+    shadowOffset: { width: 0, height: 1 },
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  dietTabText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+    color: "#64748b",
+  },
+  dietTabTextActive: {
+    color: "#0f172a",
+    fontWeight: "800",
+  },
+  dietMealsList: {
+    gap: 2,
+  },
+  dietMealRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    paddingVertical: 8,
+  },
+  dietMealRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+  },
+  dietTimeCol: {
+    width: 78,
+  },
+  dietTimeLabel: {
+    fontSize: 11.5,
+    fontWeight: "800",
+    color: "#0369a1",
+  },
+  dietMealName: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#64748b",
+    marginTop: 1,
+  },
+  dietMealDesc: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#1e293b",
+    lineHeight: 17,
   },
 });

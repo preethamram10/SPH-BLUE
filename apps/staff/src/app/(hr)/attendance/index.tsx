@@ -71,6 +71,19 @@ interface AttendanceItem {
 
 const STATUS_FILTERS = ["All", "Present", "Late", "On Leave", "Absent"];
 
+function resolveAttendancePhotoUri(raw?: string): string | undefined {
+  const s = String(raw || "").trim();
+  if (!s) return undefined;
+  if (s.startsWith("data:image")) return s;
+  if (s.includes("amazonaws.com")) {
+    return `${API_BASE_URL}/staff/attendance/image?url=${encodeURIComponent(s)}`;
+  }
+  if (s.startsWith("/api/")) {
+    return `${API_BASE_URL.replace(/\/api$/, "")}${s}`;
+  }
+  return s;
+}
+
 export default function HRAttendanceScreen() {
   const router = useRouter();
 
@@ -122,7 +135,7 @@ export default function HRAttendanceScreen() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Set date based on quick selector
@@ -170,6 +183,8 @@ export default function HRAttendanceScreen() {
           shift1PunchOutTime: a.shift1PunchOutTime || null,
           shift1PunchInPhoto: a.shift1PunchInPhoto || a.punchInPhoto,
           shift1PunchOutPhoto: a.shift1PunchOutPhoto,
+          shift1PunchInPhoto: resolveAttendancePhotoUri(a.shift1PunchInPhoto || a.punchInPhoto),
+          shift1PunchOutPhoto: resolveAttendancePhotoUri(a.shift1PunchOutPhoto),
           shift1PunchInLocation: a.shift1PunchInLocation || a.punchInLocation,
           shift1PunchOutLocation: a.shift1PunchOutLocation,
           shift1PunchInCoords: a.shift1PunchInCoords || a.punchInCoords,
@@ -180,6 +195,8 @@ export default function HRAttendanceScreen() {
           shift2PunchOutTime: a.shift2PunchOutTime || null,
           shift2PunchInPhoto: a.shift2PunchInPhoto,
           shift2PunchOutPhoto: a.shift2PunchOutPhoto,
+          shift2PunchInPhoto: resolveAttendancePhotoUri(a.shift2PunchInPhoto),
+          shift2PunchOutPhoto: resolveAttendancePhotoUri(a.shift2PunchOutPhoto),
           shift2PunchInLocation: a.shift2PunchInLocation,
           shift2PunchOutLocation: a.shift2PunchOutLocation,
           shift2PunchInCoords: a.shift2PunchInCoords,
@@ -188,6 +205,8 @@ export default function HRAttendanceScreen() {
           punchOutTime: a.punchOutTime || null,
           punchInPhoto: a.punchInPhoto || undefined,
           punchOutPhoto: a.punchOutPhoto || undefined,
+          punchInPhoto: resolveAttendancePhotoUri(a.punchInPhoto),
+          punchOutPhoto: resolveAttendancePhotoUri(a.punchOutPhoto),
           punchInLocation: a.punchInLocation || undefined,
           punchOutLocation: a.punchOutLocation || undefined,
           punchInCoords: a.punchInCoords,
@@ -213,6 +232,8 @@ export default function HRAttendanceScreen() {
           shift1PunchOutTime: r.shift1PunchOutTime || null,
           shift1PunchInPhoto: r.shift1PunchInPhoto || r.punchInPhoto,
           shift1PunchOutPhoto: r.shift1PunchOutPhoto,
+          shift1PunchInPhoto: resolveAttendancePhotoUri(r.shift1PunchInPhoto || r.punchInPhoto),
+          shift1PunchOutPhoto: resolveAttendancePhotoUri(r.shift1PunchOutPhoto),
           shift1PunchInLocation: r.shift1PunchInLocation || r.punchInLocation,
           shift1PunchOutLocation: r.shift1PunchOutLocation,
           shift1PunchInCoords: r.shift1PunchInCoords || r.punchInCoords,
@@ -223,6 +244,8 @@ export default function HRAttendanceScreen() {
           shift2PunchOutTime: r.shift2PunchOutTime || null,
           shift2PunchInPhoto: r.shift2PunchInPhoto,
           shift2PunchOutPhoto: r.shift2PunchOutPhoto,
+          shift2PunchInPhoto: resolveAttendancePhotoUri(r.shift2PunchInPhoto),
+          shift2PunchOutPhoto: resolveAttendancePhotoUri(r.shift2PunchOutPhoto),
           shift2PunchInLocation: r.shift2PunchInLocation,
           shift2PunchOutLocation: r.shift2PunchOutLocation,
           shift2PunchInCoords: r.shift2PunchInCoords,
@@ -231,6 +254,8 @@ export default function HRAttendanceScreen() {
           punchOutTime: r.punchOutTime || null,
           punchInPhoto: r.punchInPhoto || undefined,
           punchOutPhoto: r.punchOutPhoto || undefined,
+          punchInPhoto: resolveAttendancePhotoUri(r.punchInPhoto),
+          punchOutPhoto: resolveAttendancePhotoUri(r.punchOutPhoto),
           punchInLocation: r.punchInLocation || undefined,
           punchOutLocation: r.punchOutLocation || undefined,
           punchInCoords: r.punchInCoords,
