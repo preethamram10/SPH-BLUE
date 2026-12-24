@@ -60,18 +60,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 0. Send real 4-digit SMS OTP for Patient App (default 1234 for demo/review number 8374062188)
+    // 0. Send real 4-digit SMS OTP for Patient App
     if (action === "send_otp") {
-      if (cleanPhone === "8374062188") {
-        return NextResponse.json({
-          success: true,
-          message: "4-digit OTP sent to your mobile number.",
-          expiresInSeconds: 120,
-          attemptsUsed: 1,
-          maxAttempts: 3,
-        });
-      }
-
       const issued = issueOtpForPhone(cleanPhone);
       if (!issued.allowed || !issued.otp) {
         return NextResponse.json(
@@ -102,15 +92,12 @@ export async function POST(req: NextRequest) {
 
     // 1. Verify OTP & check whether this mobile number is already registered in Patient App
     if (action === "verify_otp") {
-      const isDefaultDemoUser = cleanPhone === "8374062188" && String(otp || "").trim() === "1234";
-      if (!isDefaultDemoUser) {
-        const otpCheck = verifyOtpForPhone(cleanPhone, String(otp || "").trim());
-        if (!otpCheck.valid) {
-          return NextResponse.json(
-            { success: false, error: otpCheck.error || "Invalid or expired OTP." },
-            { status: 401 }
-          );
-        }
+      const otpCheck = verifyOtpForPhone(cleanPhone, String(otp || "").trim());
+      if (!otpCheck.valid) {
+        return NextResponse.json(
+          { success: false, error: otpCheck.error || "Invalid or expired OTP." },
+          { status: 401 }
+        );
       }
 
       let existing = await patientAppUserService.findByPhone(cleanPhone);
