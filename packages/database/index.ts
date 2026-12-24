@@ -11548,6 +11548,11 @@ export const fcmTokenService = {
       const itemRole = String(item.role || "").toUpperCase().trim();
       const itemPhone = String(item.phone || "").replace(/\D/g, "").slice(-10);
 
+      // Enforce role isolation when targetRoles is specified
+      if (targetRoles.size > 0 && !targetRoles.has(itemRole)) {
+        continue;
+      }
+
       // Direct userId or phone match
       if (item.userId && targetUserIds.has(item.userId)) {
         matched.add(item.token);
@@ -11628,12 +11633,33 @@ function matchesNotificationTarget(
   const hasTargetPhones = Array.isArray(n.phones) && n.phones.length > 0;
   const targetRoles = (n.roles || []).map((r) => String(r).toUpperCase().trim()).filter(Boolean);
   const isPatientOnly = targetRoles.length > 0 && targetRoles.every((r) => r === "PATIENT");
+  const userPhone10 = userId.replace(/\D/g, "").slice(-10);
+
+  // Strict isolation for PATIENT role: only notifications explicitly targeting PATIENT AND this specific user/phone
+  if (role === "PATIENT") {
+    if (!targetRoles.includes("PATIENT")) {
+      return false;
+    }
+    const matchesUser = Boolean(userId && hasTargetUsers && n.userIds!.includes(userId));
+    const matchesPhone = Boolean(
+      userPhone10.length === 10 &&
+      hasTargetPhones &&
+      n.phones!.some((p) => String(p || "").replace(/\D/g, "").slice(-10) === userPhone10)
+    );
+    return matchesUser || matchesPhone;
+  }
+
+  if (targetRoles.length > 0 && role && !targetRoles.includes(role)) {
+    // Allow ADMIN / HR to see staff/reception/doctor operational alerts
+    if (!(role === "ADMIN" || (role === "HR" && !isPatientOnly))) {
+      return false;
+    }
+  }
 
   if (userId && hasTargetUsers && n.userIds!.includes(userId)) {
     return true;
   }
 
-  const userPhone10 = userId.replace(/\D/g, "").slice(-10);
   if (
     userPhone10.length === 10 &&
     hasTargetPhones &&
@@ -11649,12 +11675,7 @@ function matchesNotificationTarget(
     }
   }
 
-  if (targetRoles.length > 0 && role && !targetRoles.includes(role)) {
-    // Allow ADMIN / HR to see staff/reception/doctor operational alerts
-    if (!(role === "ADMIN" || (role === "HR" && !isPatientOnly))) {
-      return false;
-    }
-  } else if (targetRoles.length === 0 && !hasTargetUsers && !hasTargetPhones) {
+  if (targetRoles.length === 0 && !hasTargetUsers && !hasTargetPhones) {
     if (role && role !== "ADMIN" && role !== "HR") {
       return false;
     }
