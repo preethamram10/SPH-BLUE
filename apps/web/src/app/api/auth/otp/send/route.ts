@@ -6,6 +6,19 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const phone = String(body?.phone || "").trim();
+    const clean10 = phone.replace(/\D/g, "").slice(-10);
+
+    // Virtual Play Store test account: no SMS sent, always uses OTP 1234
+    if (clean10 === "1234567890") {
+      return NextResponse.json({
+        success: true,
+        message: "4-digit OTP sent to your registered mobile number.",
+        expiresInSeconds: 120,
+        attemptsUsed: 1,
+        maxAttempts: 3,
+        isAdminGenerated: false,
+      });
+    }
 
     const issued = issueOtpForPhone(phone);
     if (!issued.allowed || !issued.otp) {
