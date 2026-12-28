@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { employeeService, branchService } from "@spiritualhomeo/database";
 import { clearAdminOtpAck, getAdminOtpStatus, issueAdminOtpForPhone } from "@/lib/otpStore";
+import { requireRoleSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 const ALLOWED_CATEGORIES = new Set(["DOCTOR", "STAFF", "TELECALLER", "RECEPTION", "HR"]);
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = requireRoleSession(req, ["ADMIN", "HR"]);
+  if (auth.error) return auth.error;
   try {
     const [allEmployees, allBranches] = await Promise.all([
       employeeService.getAllEmployees(),
@@ -97,6 +100,8 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = requireRoleSession(req, ["ADMIN", "HR"]);
+  if (auth.error) return auth.error;
   try {
     const body = await req.json();
     const action = String(body?.action || "generate").toLowerCase();

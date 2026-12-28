@@ -749,7 +749,7 @@ export default function ReceptionDashboardPage() {
         .replace(/spiritual|homeopathy|clinic|branch/gi, "")
         .replace(/[^a-z0-9]/g, "")
         .trim();
-      const res = await fetch("/api/admin/targets?role=ADMIN");
+      const res = await fetch(`/api/admin/targets?branch=${encodeURIComponent(bName || "KPHB Branch")}`);
       if (!res.ok) return;
       const data = await res.json();
       if (data && data.success && Array.isArray(data.branches)) {
@@ -763,8 +763,6 @@ export default function ReceptionDashboardPage() {
         });
         if (match) {
           setBranchTarget(match);
-        } else if (data.branches.length > 0) {
-          setBranchTarget(data.branches[0]);
         }
       }
     } catch (err) {

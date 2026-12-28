@@ -1,0 +1,24 @@
+[
+  {
+    "id": "MB-1798464170046-k928",
+    "invoiceId": "INV-M-167394",
+    "patientName": "Vaishnavi",
+    "registrationId": "SPH-NGL-1251",
+    "phone": "8374062188",
+    "branch": "Kphb Branch",
+    "doctorName": "Dr. Jobeadh Parveej",
+    "appointmentDate": "28-12-2026",
+    "timeSlot": "10:00 AM",
+    "billType": "consult_and_med",
+    "consultationFee": 0,
+    "medicineFee": 50,
+    "dietPlanFee": 0,
+    "discount": 0,
+    "medicineDuration": "1 Month",
+    "medicinesList": [],
+    "totalAmount": 50,
+    "paymentMethod": "Cash",
+    "createdBy": "Reception",
+    "createdAt": "2026-12-28T13:22:50.046Z"
+  }
+]

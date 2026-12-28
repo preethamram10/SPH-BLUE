@@ -26,10 +26,11 @@ export async function GET(req: NextRequest) {
       employeeService.getAllEmployees("DOCTOR"),
     ]);
 
+    const safeDoctors = allDoctors.map(({ password: _p, ...rest }: any) => rest);
     return NextResponse.json({
       success: true,
       schedules,
-      doctors: allDoctors,
+      doctors: safeDoctors,
     });
   } catch (error: any) {
     return NextResponse.json(

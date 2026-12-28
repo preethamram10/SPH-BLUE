@@ -202,7 +202,7 @@ export default function ReceptionDashboard() {
           params: { isLockout: "true" },
         } as any);
       }
-    } catch {}
+    } catch { }
   };
 
   // Initial branch load: Ensure valid branch is loaded and persisted immediately
@@ -311,7 +311,7 @@ export default function ReceptionDashboard() {
             refetchSummary();
             break;
           }
-        } catch {}
+        } catch { }
       }
     };
 
@@ -854,9 +854,9 @@ export default function ReceptionDashboard() {
             setRescheduleDoctors(mapped);
             const match = preferredDoctorName
               ? mapped.find((d: any) =>
-                  (d.doctorName || d.name || "").toLowerCase().replace(/^dr\.?\s*/i, "").trim() ===
-                  preferredDoctorName.toLowerCase().replace(/^dr\.?\s*/i, "").trim()
-                )
+                (d.doctorName || d.name || "").toLowerCase().replace(/^dr\.?\s*/i, "").trim() ===
+                preferredDoctorName.toLowerCase().replace(/^dr\.?\s*/i, "").trim()
+              )
               : null;
             setSelectedRescheduleDoctor(match || mapped[0] || null);
             return;
@@ -899,9 +899,9 @@ export default function ReceptionDashboard() {
           if (availableDocs.length > 0) {
             const match = preferredDoctorName
               ? availableDocs.find((d: any) =>
-                  (d.doctorName || d.name || "").toLowerCase().replace(/^dr\.?\s*/i, "").trim() ===
-                  preferredDoctorName.toLowerCase().replace(/^dr\.?\s*/i, "").trim()
-                )
+                (d.doctorName || d.name || "").toLowerCase().replace(/^dr\.?\s*/i, "").trim() ===
+                preferredDoctorName.toLowerCase().replace(/^dr\.?\s*/i, "").trim()
+              )
               : null;
             setSelectedRescheduleDoctor(match || availableDocs[0]);
           } else {
@@ -1157,6 +1157,7 @@ export default function ReceptionDashboard() {
     { id: "shiprocket", title: "Shiprocket", icon: "cube-outline", route: "/(reception)/shiprocket" },
     { id: "doctor-no-show", title: "Doctor No-Show", icon: "person-remove-outline", route: "/(reception)/doctor-no-show" },
     { id: "branch-cleaning", title: "Branch Cleaning", icon: "sparkles-outline", route: "/(reception)/branch-cleaning" },
+    { id: "enter-new-bill", title: "Enter New Bill", icon: "receipt-outline", route: "/(reception)/enter-new-bill" },
   ];
 
   // List Header Component for FlatList
@@ -1167,13 +1168,11 @@ export default function ReceptionDashboard() {
         <View style={styles.targetCard}>
           <View style={styles.targetCardHeader}>
             <View style={styles.targetTitleRow}>
-              <Ionicons name="radio-button-on" size={20} color={COLORS.themeBlue} />
-              <Text style={styles.targetCardTitle}>{branchShortName} Branch Target</Text>
-            </View>
-            <View style={styles.achievedPill}>
-              <Ionicons name="trending-up" size={14} color={COLORS.themeBlue} />
-              <Text style={styles.achievedPillText}>
-                {branchTarget ? `${branchTarget.percentage}% Achieved` : "0% Achieved"}
+              <Ionicons name="radio-button-on" size={17} color={COLORS.themeBlue} />
+              <Text style={styles.targetCardTitle}>
+                {/branch$/i.test(branchShortName.trim())
+                  ? `${branchShortName.trim()} Target`
+                  : `${branchShortName.trim()} Branch Target`}
               </Text>
             </View>
           </View>
@@ -1579,7 +1578,7 @@ export default function ReceptionDashboard() {
 
           {/* User & Branch Info */}
           <View style={styles.headerTitleBox}>
-            <Text style={styles.headerMainTitle}>{branchShortName} Reception</Text>
+            <Text style={styles.headerMainTitle} numberOfLines={1}>{branchShortName} Reception</Text>
             <Text style={styles.headerPhoneText}>
               {getBranchPhone(activeBranch?.name, activeBranch?.phone)}
             </Text>
@@ -1588,7 +1587,6 @@ export default function ReceptionDashboard() {
                 <Text style={styles.receptionBadgeText}>RECEPTION</Text>
               </View>
               <View style={styles.branchLocationPill}>
-                <Ionicons name="location-outline" size={11} color={COLORS.textMuted} />
                 <Text style={styles.branchLocationText}>{branchShortName} Branch</Text>
               </View>
             </View>
@@ -1823,8 +1821,8 @@ export default function ReceptionDashboard() {
                                 bName,
                                 rescheduleDate,
                                 selectedRescheduleDoctor?.name ||
-                                  selectedRescheduleDoctor?.doctorName ||
-                                  rescheduleTargetAppt?.doctorName,
+                                selectedRescheduleDoctor?.doctorName ||
+                                rescheduleTargetAppt?.doctorName,
                                 modeOpt
                               );
                             }}
@@ -2961,7 +2959,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerMainTitle: {
-    fontSize: 16,
+    fontSize: 13.5,
     fontWeight: "800",
     color: "#0f172a",
   },
@@ -3051,8 +3049,8 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 16,
-    marginBottom: 20,
+    padding: 12,
+    marginBottom: 14,
     shadowColor: "#000",
     shadowOpacity: 0.03,
     shadowRadius: 8,
@@ -3062,7 +3060,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 14,
+    marginBottom: 10,
   },
   targetTitleRow: {
     flexDirection: "row",
@@ -3070,7 +3068,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   targetCardTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: "800",
     color: "#0f172a",
   },
@@ -3095,10 +3093,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     backgroundColor: "#f8fafc",
-    borderRadius: 14,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    marginBottom: 14,
+    borderRadius: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 8,
+    marginBottom: 10,
     borderWidth: 1,
     borderColor: "#f1f5f9",
   },
@@ -3108,28 +3106,28 @@ const styles = StyleSheet.create({
   },
   metricDivider: {
     width: 1,
-    height: 28,
+    height: 24,
     backgroundColor: "#e2e8f0",
   },
   metricLabel: {
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: "800",
     color: COLORS.textMuted,
     letterSpacing: 0.5,
-    marginBottom: 4,
+    marginBottom: 3,
   },
   metricGoalValue: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: "800",
     color: "#0f172a",
   },
   metricReachedValue: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: "800",
     color: "#16a34a",
   },
   metricRemainingValue: {
-    fontSize: 15,
+    fontSize: 13.5,
     fontWeight: "800",
     color: "#0284c7",
   },
@@ -3643,24 +3641,24 @@ const styles = StyleSheet.create({
   },
   drawerMenuList: {
     flex: 1,
-    paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingHorizontal: 14,
+    paddingTop: 8,
   },
   drawerSectionLabel: {
     fontSize: 10,
     fontWeight: "800",
     color: COLORS.textLight,
     letterSpacing: 0.8,
-    marginBottom: 8,
+    marginBottom: 4,
     paddingLeft: 4,
   },
   drawerMenuItem: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 10,
+    paddingVertical: 6.5,
     paddingHorizontal: 8,
     borderRadius: 10,
-    marginBottom: 2,
+    marginBottom: 1,
     backgroundColor: "transparent",
   },
   drawerIconBox: {

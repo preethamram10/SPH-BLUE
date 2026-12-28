@@ -167,24 +167,18 @@ export default function DoctorDashboard() {
     }
   };
 
-  useEffect(() => {
-    if (!selectedDate || !doctorName) return;
-    fetchDoctorAppointments(selectedDate, appointments.length > 0);
-
-    const interval = setInterval(() => {
-      if (doctorName && selectedDate) {
-        fetchDoctorAppointments(selectedDate, true);
-      }
-    }, 10000);
-
-    return () => clearInterval(interval);
-  }, [doctorName, branchName, selectedDate]);
-
   useFocusEffect(
     useCallback(() => {
-      if (selectedDate && doctorName) {
-        fetchDoctorAppointments(selectedDate, true);
-      }
+      if (!selectedDate || !doctorName) return;
+      fetchDoctorAppointments(selectedDate, appointments.length > 0);
+
+      const interval = setInterval(() => {
+        if (doctorName && selectedDate) {
+          fetchDoctorAppointments(selectedDate, true);
+        }
+      }, 10000);
+
+      return () => clearInterval(interval);
     }, [doctorName, branchName, selectedDate])
   );
 

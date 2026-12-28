@@ -4,17 +4,24 @@ import {
   saveRazorpayConfig,
   resetRazorpayConfig,
 } from "@/utils/razorpay";
+import { requireRoleSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const auth = requireRoleSession(req, ["ADMIN"]);
+  if (auth.error) return auth.error;
   try {
     const cfg = getRazorpayConfig();
+    const maskedSecret = cfg.keySecret
+      ? `••••••••${cfg.keySecret.slice(-4)}`
+      : "";
     return NextResponse.json({
       success: true,
       settings: {
         keyId: cfg.keyId,
-        keySecret: cfg.keySecret,
+        keySecret: maskedSecret,
+        hasKeySecret: Boolean(cfg.keySecret),
         vpa: cfg.vpa,
         merchantName: cfg.merchantName,
         updatedAt: cfg.updatedAt || null,
@@ -30,10 +37,15 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = requireRoleSession(req, ["ADMIN"]);
+  if (auth.error) return auth.error;
   try {
     const body = await req.json();
     const keyId = String(body.keyId || "").trim();
-    const keySecret = String(body.keySecret || "").trim();
+    const rawSecret = String(body.keySecret || "").trim();
+    const keySecret = rawSecret.startsWith("••••")
+      ? getRazorpayConfig().keySecret
+      : rawSecret;
     const vpa = String(body.vpa || "").trim();
     const merchantName = String(body.merchantName || "").trim();
     const verifyWithRazorpay = body.verify !== false;
@@ -79,7 +91,13 @@ export async function POST(req: NextRequest) {
       updatedBy: "Admin",
     });
 
-    return NextResponse.json({ success: true, settings: updated });
+    return NextResponse.json({
+      success: true,
+      settings: {
+        ...updated,
+        keySecret: updated.keySecret ? `••••••••${updated.keySecret.slice(-4)}` : "",
+      },
+    });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || "Failed to save Razorpay settings" },
@@ -88,7 +106,9 @@ export async function POST(req: NextRequest) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
+  const auth = requireRoleSession(req, ["ADMIN"]);
+  if (auth.error) return auth.error;
   try {
     const settings = resetRazorpayConfig();
     return NextResponse.json({ success: true, settings });

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 export const SESSION_COOKIE_NAME = "sph_session";
 const TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -129,4 +129,35 @@ export function clearSessionCookie(res: NextResponse): NextResponse {
     maxAge: 0,
   });
   return res;
+}
+
+/**
+ * Extract and verify the SessionPayload from Authorization Bearer header or sph_session cookie.
+ */
+export function getSessionFromRequest(req: NextRequest): SessionPayload | null {
+  const authHeader = req.headers.get("Authorization") || "";
+  const bearerToken = authHeader.replace(/^Bearer\s+/i, "").trim();
+  const cookieToken = req.cookies.get(SESSION_COOKIE_NAME)?.value || "";
+  const token = bearerToken || cookieToken;
+  if (!token) return null;
+  return verifySessionToken(token);
+}
+
+/**
+ * Require a verified session whose role is in allowedRoles (case-insensitive).
+ * Returns { session } on success or { error: NextResponse } (401/403) on failure.
+ */
+export function requireRoleSession(
+  req: NextRequest,
+  allowedRoles: string[]
+): { session: SessionPayload; error?: never } | { session?: never; error: NextResponse } {
+  const session = getSessionFromRequest(req);
+  if (!session) {
+    return { error: NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 }) };
+  }
+  const upperRole = String(session.role || "").toUpperCase();
+  if (!allowedRoles.some((r) => r.toUpperCase() === upperRole)) {
+    return { error: NextResponse.json({ success: false, error: "Forbidden" }, { status: 403 }) };
+  }
+  return { session };
 }

@@ -226,7 +226,7 @@ export default function HRDashboard() {
               <Ionicons name="checkmark-done-circle-outline" size={20} color={COLORS.white} />
             </View>
             <Text style={styles.cardNumber}>
-              {statsData?.summary?.totalPresentStaff ?? 28}
+              {statsData?.summary?.totalPresentStaff ?? 0}
             </Text>
             <Text style={styles.cardLabel}>Staff On Duty</Text>
           </TouchableOpacity>
@@ -240,7 +240,7 @@ export default function HRDashboard() {
               <Ionicons name="business-outline" size={20} color={COLORS.white} />
             </View>
             <Text style={styles.cardNumber}>
-              {statsData?.branchStats?.length || 4}
+              {statsData?.branchStats?.length || 0}
             </Text>
             <Text style={styles.cardLabel}>Active Branches</Text>
           </TouchableOpacity>

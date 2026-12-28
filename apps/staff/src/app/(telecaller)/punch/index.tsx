@@ -93,7 +93,8 @@ export default function TelecallerPunchScreen() {
       setStaffName(String(staff.name || "Telecaller"));
       if (staff.branch) setBranch(String(staff.branch));
     }
-    if (br) setBranch(String(br));
+    const branchLabel = typeof br === "string" ? br : (br?.name || br?.branch || "");
+    if (branchLabel) setBranch(String(branchLabel));
   }, []);
 
   const fetchToday = useCallback(async (id: string) => {

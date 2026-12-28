@@ -113,6 +113,7 @@ function MedicalRequestsContent() {
   const [age, setAge] = useState("");
   const [gender, setGender] = useState("Mr.");
   const [branchName, setBranchName] = useState("KPHB Branch");
+  const [requestBillType, setRequestBillType] = useState<"consultation" | "consult_and_med" | "medicine">("medicine");
   const [duration, setDuration] = useState("1 Month");
   const [totalAmount, setTotalAmount] = useState<number>(0);
   const [medicines, setMedicines] = useState<MedicineItem[]>([
@@ -320,27 +321,29 @@ function MedicalRequestsContent() {
       alert("Please enter a valid 10-digit phone number.");
       return;
     }
-    const validMedicines = medicines.filter((m) => m.name.trim().length > 0);
-    if (validMedicines.length === 0) {
-      alert("Please enter at least one medicine remedy name.");
+    const validMedicines = requestBillType === "consultation" ? [] : medicines.filter((m) => m.name.trim().length > 0);
+    if (requestBillType !== "consultation" && validMedicines.length === 0) {
+      alert("Please enter at least one medicine name.");
       return;
     }
 
     const finalTotal = Number(totalAmount) || 0;
 
-    // If only 1 remedy exists and amount wasn't typed, auto-sync to total fee
-    if (validMedicines.length === 1 && finalTotal > 0 && (!validMedicines[0].amount || Number(validMedicines[0].amount) === 0)) {
-      validMedicines[0].amount = finalTotal;
-    }
+    if (requestBillType !== "consultation") {
+      // If only 1 medicine exists and amount wasn't typed, auto-sync to total fee
+      if (validMedicines.length === 1 && finalTotal > 0 && (!validMedicines[0].amount || Number(validMedicines[0].amount) === 0)) {
+        validMedicines[0].amount = finalTotal;
+      }
 
-    const currentRemediesSum = validMedicines.reduce((acc, m) => acc + (Number(m.amount) || 0), 0);
+      const currentRemediesSum = validMedicines.reduce((acc, m) => acc + (Number(m.amount) || 0), 0);
 
-    // Enforce that prescribed remedies sum must equal the Total Medicine Fee
-    if (finalTotal > 0 && currentRemediesSum !== finalTotal) {
-      alert(
-        `Total Medicine Fee (₹${finalTotal}) must be equal to the sum of prescribed remedies (₹${currentRemediesSum}).\nDifference: ₹${Math.abs(finalTotal - currentRemediesSum)}\n\nPlease match the amounts to proceed with sharing.`
-      );
-      return;
+      // Enforce that prescribed medicines sum must equal the Total Fee
+      if (finalTotal > 0 && currentRemediesSum !== finalTotal) {
+        alert(
+          `Total Fee (₹${finalTotal}) must be equal to the sum of prescribed medicines (₹${currentRemediesSum}).\nDifference: ₹${Math.abs(finalTotal - currentRemediesSum)}\n\nPlease match the amounts to proceed with sharing.`
+        );
+        return;
+      }
     }
 
     const payload = {
@@ -854,28 +857,63 @@ function MedicalRequestsContent() {
                     <Building2 className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   </div>
                 </div>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Medicine Course Duration *
-                  </label>
-                  <select
-                    value={duration}
-                    onChange={(e) => setDuration(e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
-                  >
-                    <option value="">Select Duration...</option>
-                    {DURATION_OPTIONS.map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
+              {/* 3-Tab Fee Type Selector */}
+              <div className="mt-4 pt-4 border-t border-slate-100">
+                <label className="block text-xs font-bold text-slate-700 mb-2">
+                  Request Type *
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { key: "consultation" as const, label: "Consultation" },
+                    { key: "consult_and_med" as const, label: "Consultation & Medicine" },
+                    { key: "medicine" as const, label: "Prescribed Medicines" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setRequestBillType(opt.key)}
+                      className={`py-2 px-3 rounded-xl text-xs font-extrabold border-2 transition cursor-pointer ${
+                        requestBillType === opt.key
+                          ? "bg-sky-50 border-[#0284c7] text-[#0284c7]"
+                          : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
                 </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
+                {requestBillType !== "consultation" && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Medicine Course Duration *
+                    </label>
+                    <select
+                      value={duration}
+                      onChange={(e) => setDuration(e.target.value)}
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
+                    >
+                      <option value="">Select Duration...</option>
+                      {DURATION_OPTIONS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Total Medicine Fee (₹) *
+                    {requestBillType === "consultation"
+                      ? "Consultation Fee (₹) *"
+                      : requestBillType === "consult_and_med"
+                      ? "Consultation & Medicine Fee (₹) *"
+                      : "Total Medicine Fee (₹) *"}
                   </label>
                   <input
                     type="number"
@@ -889,6 +927,7 @@ function MedicalRequestsContent() {
             </div>
 
             {/* FORM CARD 2: PRESCRIBED MEDICINES TABLE */}
+            {requestBillType !== "consultation" && (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs mb-6">
               <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
                 <div className="flex items-center gap-2">
@@ -896,7 +935,7 @@ function MedicalRequestsContent() {
                     2
                   </div>
                   <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wide">
-                    Prescribed Medicines / Remedies
+                    Prescribed Medicines
                   </h2>
                 </div>
 
@@ -924,8 +963,8 @@ function MedicalRequestsContent() {
                   )}
                   <span>
                     {medicinesSum === totalAmount
-                      ? `Remedies Total: ₹${medicinesSum} (Equals Total Medicine Fee ₹${totalAmount} ✓)`
-                      : `Remedies Total: ₹${medicinesSum} / ₹${totalAmount} (Must equal Total Fee ₹${totalAmount} • Diff: ₹${Math.abs(totalAmount - medicinesSum)})`}
+                      ? `Medicines Total: ₹${medicinesSum} (Equals Total Fee ₹${totalAmount} ✓)`
+                      : `Medicines Total: ₹${medicinesSum} / ₹${totalAmount} (Must equal Total Fee ₹${totalAmount} • Diff: ₹${Math.abs(totalAmount - medicinesSum)})`}
                   </span>
                 </div>
               )}
@@ -1019,6 +1058,7 @@ function MedicalRequestsContent() {
                 </table>
               </div>
             </div>
+            )}
 
             {/* FORM CARD 3: CLINICAL NOTES / SPECIAL INSTRUCTIONS */}
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs mb-6">

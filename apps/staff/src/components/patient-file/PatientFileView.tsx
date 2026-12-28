@@ -275,10 +275,14 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
             telecallerConsultationFee: pf.telecallerConsultationFee || 0,
           });
 
-          // Also check live pending balance by phone
+          // Also check live pending balance scoped by registrationId + phone
           const cleanPhone = (pf.phone || initialPhone || "").replace(/\D/g, "").slice(-10);
+          const regParam = pf.registrationId || initialRegId || "";
           if (cleanPhone) {
-            apiFetch<any>(`/pay-later?phone=${cleanPhone}`)
+            const plQuery = regParam
+              ? `/pay-later?phone=${cleanPhone}&registrationId=${encodeURIComponent(regParam)}`
+              : `/pay-later?phone=${cleanPhone}`;
+            apiFetch<any>(plQuery)
               .then((plData) => {
                 if (plData && plData.success && typeof plData.pendingTotal === "number" && plData.pendingTotal > 0) {
                   setPatientData((prev: any) => ({ ...prev, pendingBalance: plData.pendingTotal }));

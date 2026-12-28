@@ -58,7 +58,7 @@ export default function ReceptionPackageMembersScreen() {
       const resolvedBranch = assigned?.name || "Kphb Branch";
       setBranchName(resolvedBranch);
 
-      const res = await fetch(`${API_BASE_URL}/package-members`);
+      const res = await fetch(`${API_BASE_URL}/package-members?branch=${encodeURIComponent(resolvedBranch)}`);
       const data = await res.json();
       if (data.success && Array.isArray(data.members)) {
         const targetKey = normalizeBranchKey(resolvedBranch);

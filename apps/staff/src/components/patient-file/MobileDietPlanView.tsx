@@ -83,7 +83,7 @@ export function MobileDietPlanView({
 
   useEffect(() => {
     if (typeof initialDietFee === "number") {
-      setDietFee(initialDietFee);
+      setDietFeeInput(initialDietFee > 0 ? String(initialDietFee) : "");
     }
   }, [initialDietFee]);
 

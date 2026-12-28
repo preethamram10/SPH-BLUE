@@ -1643,7 +1643,8 @@ export function matchBranch(targetBranch?: string | null, branchFilter?: string 
   if (!branchFilter || branchFilter === "All Branches" || branchFilter.toLowerCase() === "all") return true;
   const cleanFilter = branchFilter.toLowerCase().replace(/spiritual\s*homeopathy/gi, "").replace(/branch/gi, "").trim();
   const cleanTarget = (targetBranch || "").toLowerCase().replace(/spiritual\s*homeopathy/gi, "").replace(/branch/gi, "").trim();
-  if (!cleanFilter || !cleanTarget) return true;
+  if (!cleanFilter) return true;
+  if (!cleanTarget) return false;
   if (cleanTarget === "all" || cleanFilter === "all") return true;
   const isKpbMatch = (cleanFilter === "kpb" || cleanFilter === "kphb") && (cleanTarget === "kpb" || cleanTarget === "kphb");
   return cleanTarget === cleanFilter || cleanTarget.includes(cleanFilter) || cleanFilter.includes(cleanTarget) || isKpbMatch;
@@ -2342,9 +2343,10 @@ export const patientService = {
     if (!cleanPhone || cleanPhone.length < 10) return [];
     const last10 = cleanPhone.slice(-10);
 
-    const store = getPatientsStore();
-    const appts = getAppointmentsStore();
-    const matchedPatients = store.filter((p) => normalizePhone(p.phone || "").slice(-10) === last10);
+    getPatientsStore();
+    getAppointmentsStore();
+    const matchedPatients = getPatientsPhoneIndex().get(last10) || [];
+    const appts = getAppointmentsPhoneIndex().get(last10) || [];
 
     const resultsMap = new Map<string, PatientRecord & { appointmentCount: number; lastVisit?: string }>();
 
@@ -3699,9 +3701,7 @@ export const appointmentService = {
     const clean10 = normalizePhone(phone).slice(-10);
     if (clean10.length !== 10) return [];
     const allStore = getAppointmentsStore();
-    const matched = allStore.filter(
-      (a) => !a.isDeleted && normalizePhone(a.phone || "").slice(-10) === clean10
-    );
+    const matched = (getAppointmentsPhoneIndex().get(clean10) || []).filter((a) => !a.isDeleted);
     if (!decorate) return matched;
     const patients = getPatientsStore();
     const pkgStore = getPackageMembersStore();

@@ -224,8 +224,13 @@ export default function ReceptionAllPatientsPage() {
     fetchSessionCounts(selectedBranch);
   }, [session, selectedBranch]);
 
-  // Debounced server search across all 12,000 patients when user types phone, MRN or name
+  // Debounced server search across all 12,000 patients when user types phone, MRN or name (skip initial mount)
+  const searchMountedRef = React.useRef(false);
   useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchPatients(session, 1, searchQuery);
     }, 300);

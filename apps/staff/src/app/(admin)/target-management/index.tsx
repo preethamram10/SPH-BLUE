@@ -44,10 +44,14 @@ interface MonthOption {
   windowOpen?: boolean;
 }
 
-export default function MobileTargetManagementScreen() {
+export default function MobileTargetManagementScreen({
+  lockedRole,
+}: {
+  lockedRole?: "ADMIN" | "HR";
+} = {}) {
   const router = useRouter();
 
-  const [userRole, setUserRole] = useState<"ADMIN" | "HR">("ADMIN");
+  const [userRole, setUserRole] = useState<"ADMIN" | "HR">(lockedRole || "ADMIN");
   const [selectedMonth, setSelectedMonth] = useState<string>("");
   const [monthsList, setMonthsList] = useState<MonthOption[]>([]);
   const [branches, setBranches] = useState<BranchTargetItem[]>([]);
@@ -152,13 +156,15 @@ export default function MobileTargetManagementScreen() {
           </Text>
         </View>
 
-        {/* Role Toggle for convenience */}
-        <TouchableOpacity
-          style={styles.roleToggleBtn}
-          onPress={() => setUserRole(userRole === "ADMIN" ? "HR" : "ADMIN")}
-        >
-          <Text style={styles.roleToggleText}>{userRole}</Text>
-        </TouchableOpacity>
+        {/* Role Toggle only when not locked to HR */}
+        {!lockedRole && (
+          <TouchableOpacity
+            style={styles.roleToggleBtn}
+            onPress={() => setUserRole(userRole === "ADMIN" ? "HR" : "ADMIN")}
+          >
+            <Text style={styles.roleToggleText}>{userRole}</Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           style={styles.refreshBtn}

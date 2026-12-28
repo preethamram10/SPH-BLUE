@@ -106,6 +106,7 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const probeInterval = isOnline ? 60000 : 15000;
     const timer = setInterval(() => {
+      if (AppState.currentState !== "active") return;
       probeNetwork().then((online) => {
         if (online !== isOnlineRef.current) {
           if (online && !isOnlineRef.current) {

@@ -275,7 +275,11 @@ export async function authFetch(
   } catch (err: any) {
     clearTimeout(timeoutId);
 
+    const methodUpper = (options.method || "GET").toUpperCase();
+    const isIdempotentRead = methodUpper === "GET" || methodUpper === "HEAD";
+
     if (
+      isIdempotentRead &&
       !endpoint.startsWith("http") &&
       API_BASE_URL !== FALLBACK_API_BASE_URL &&
       (err.message?.includes("fetch failed") ||
@@ -285,7 +289,17 @@ export async function authFetch(
         err.name === "AbortError")
     ) {
       const fallbackUrl = `${FALLBACK_API_BASE_URL}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
-      return await fetch(fallbackUrl, { ...options, headers });
+      const fbController = new AbortController();
+      const fbTimeoutId = setTimeout(() => fbController.abort(), timeoutMs);
+      try {
+        return await fetch(fallbackUrl, {
+          ...options,
+          headers,
+          signal: options.signal || fbController.signal,
+        });
+      } finally {
+        clearTimeout(fbTimeoutId);
+      }
     }
 
     if (err.name === "AbortError") {
@@ -338,8 +352,11 @@ export async function apiFetch<T = any>(
   } catch (err: any) {
     clearTimeout(timeoutId);
 
-    // If local dev server was unreachable, fallback to live VPS
+    // If local dev server was unreachable, fallback to live VPS (GET/HEAD only — never replay mutations)
+    const methodUpper = (options.method || "GET").toUpperCase();
+    const isIdempotentRead = methodUpper === "GET" || methodUpper === "HEAD";
     if (
+      isIdempotentRead &&
       !endpoint.startsWith("http") &&
       API_BASE_URL !== FALLBACK_API_BASE_URL &&
       (err.message?.includes("fetch failed") ||

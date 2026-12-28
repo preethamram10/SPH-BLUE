@@ -176,7 +176,12 @@ export default function DoctorPatientListPage() {
     fetchSessionCounts();
   }, [session]);
 
+  const searchMountedRef = React.useRef(false);
   useEffect(() => {
+    if (!searchMountedRef.current) {
+      searchMountedRef.current = true;
+      return;
+    }
     const timer = setTimeout(() => {
       fetchPatients(session, 1, searchQuery);
     }, 300);

@@ -108,6 +108,7 @@ export default function MedicalRequestsScreen() {
   const [age, setAge] = useState("");
   const [gender, setGender] = useState("Mr.");
   const [branchName, setBranchName] = useState("KPHB Branch");
+  const [requestBillType, setRequestBillType] = useState<"consultation" | "consult_and_med" | "medicine">("medicine");
   const [duration, setDuration] = useState("1 Month");
   const [totalAmount, setTotalAmount] = useState<number>(0);
   const [medicines, setMedicines] = useState<MedicineItem[]>([
@@ -246,20 +247,22 @@ export default function MedicalRequestsScreen() {
 
     const finalTotal = Number(totalAmount) || 0;
 
-    // Auto sync 1 remedy if amount wasn't typed
-    if (validMeds.length === 1 && finalTotal > 0 && (!validMeds[0].amount || Number(validMeds[0].amount) === 0)) {
-      validMeds[0].amount = finalTotal;
-    }
+    if (requestBillType !== "consultation") {
+      // Auto sync 1 medicine if amount wasn't typed
+      if (validMeds.length === 1 && finalTotal > 0 && (!validMeds[0].amount || Number(validMeds[0].amount) === 0)) {
+        validMeds[0].amount = finalTotal;
+      }
 
-    const currentRemediesSum = validMeds.reduce((acc, m) => acc + (Number(m.amount) || 0), 0);
+      const currentRemediesSum = validMeds.reduce((acc, m) => acc + (Number(m.amount) || 0), 0);
 
-    // Enforce that prescribed remedies sum must equal the Total Medicine Fee
-    if (finalTotal > 0 && currentRemediesSum !== finalTotal) {
-      Alert.alert(
-        "Fee Mismatch",
-        `Total Medicine Fee (₹${finalTotal}) must be equal to the sum of prescribed remedies (₹${currentRemediesSum}).\nDifference: ₹${Math.abs(finalTotal - currentRemediesSum)}\n\nPlease match the amounts to share.`
-      );
-      return;
+      // Enforce that prescribed medicines sum must equal the Total Fee
+      if (finalTotal > 0 && currentRemediesSum !== finalTotal) {
+        Alert.alert(
+          "Fee Mismatch",
+          `Total Fee (₹${finalTotal}) must be equal to the sum of prescribed medicines (₹${currentRemediesSum}).\nDifference: ₹${Math.abs(finalTotal - currentRemediesSum)}\n\nPlease match the amounts to share.`
+        );
+        return;
+      }
     }
 
     const payload = {
@@ -714,9 +717,57 @@ export default function MedicalRequestsScreen() {
                   </View>
                 </View>
 
-                {/* Total Medicine Fee */}
+                {/* 3-Tab Request Type */}
+                <View style={{ marginTop: 12 }}>
+                  <Text style={styles.fieldLabel}>Request Type *</Text>
+                  <View style={{ flexDirection: "row", gap: 6, marginTop: 4 }}>
+                    {[
+                      { key: "consultation" as const, label: "Consultation" },
+                      { key: "consult_and_med" as const, label: "Consult &\nMedicine" },
+                      { key: "medicine" as const, label: "Prescribed\nMedicines" },
+                    ].map((opt) => {
+                      const active = requestBillType === opt.key;
+                      return (
+                        <TouchableOpacity
+                          key={opt.key}
+                          onPress={() => setRequestBillType(opt.key)}
+                          style={{
+                            flex: 1,
+                            paddingVertical: 8,
+                            paddingHorizontal: 6,
+                            borderRadius: 10,
+                            borderWidth: 1.5,
+                            borderColor: active ? "#0284c7" : "#cbd5e1",
+                            backgroundColor: active ? "#e0f2fe" : "#ffffff",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 11,
+                              fontWeight: "800",
+                              color: active ? "#0284c7" : "#334155",
+                              textAlign: "center",
+                            }}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                {/* Total Fee */}
                 <View style={{ marginTop: 10 }}>
-                  <Text style={styles.fieldLabel}>Total Medicine Fee (₹) *</Text>
+                  <Text style={styles.fieldLabel}>
+                    {requestBillType === "consultation"
+                      ? "Consultation Fee (₹) *"
+                      : requestBillType === "consult_and_med"
+                      ? "Consultation & Medicine Fee (₹) *"
+                      : "Total Medicine Fee (₹) *"}
+                  </Text>
                   <TextInput
                     style={[styles.inputBox, { fontWeight: "900", color: "#16a34a" }]}
                     placeholder="e.g. 500"
@@ -728,14 +779,15 @@ export default function MedicalRequestsScreen() {
                 </View>
               </View>
 
-              {/* Step 2: Prescribed Remedies Table (Spacious, Zero-Overlap) */}
+              {/* Step 2: Prescribed Medicines Table (Spacious, Zero-Overlap) */}
+              {requestBillType !== "consultation" && (
               <View style={styles.formCard}>
                 <View style={[styles.formSectionHeader, { justifyContent: "space-between" }]}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     <View style={[styles.stepNumBadge, { backgroundColor: "#16a34a" }]}>
                       <Text style={styles.stepNumText}>2</Text>
                     </View>
-                    <Text style={styles.formSectionTitle}>Prescribed Remedies</Text>
+                    <Text style={styles.formSectionTitle}>Prescribed Medicines</Text>
                   </View>
 
                   <TouchableOpacity
@@ -769,8 +821,8 @@ export default function MedicalRequestsScreen() {
                       ]}
                     >
                       {medicinesSum === totalAmount
-                        ? `Remedies Total: ₹${medicinesSum} (Equals Total Fee ₹${totalAmount} ✓)`
-                        : `Remedies Total: ₹${medicinesSum} / ₹${totalAmount} (Must equal Total Fee ₹${totalAmount} • Diff: ₹${Math.abs(totalAmount - medicinesSum)})`}
+                        ? `Medicines Total: ₹${medicinesSum} (Equals Total Fee ₹${totalAmount} ✓)`
+                        : `Medicines Total: ₹${medicinesSum} / ₹${totalAmount} (Must equal Total Fee ₹${totalAmount} • Diff: ₹${Math.abs(totalAmount - medicinesSum)})`}
                     </Text>
                   </View>
                 )}
@@ -838,6 +890,7 @@ export default function MedicalRequestsScreen() {
                   </View>
                 ))}
               </View>
+              )}
 
               {/* Step 3: Clinical Notes / Special Instructions */}
               <View style={styles.formCard}>

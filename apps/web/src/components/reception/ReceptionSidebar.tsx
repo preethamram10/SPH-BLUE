@@ -21,6 +21,7 @@ import {
   FolderOpen,
   Truck,
   Clock,
+  Receipt,
 } from "lucide-react";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
@@ -165,6 +166,12 @@ export default function ReceptionSidebar({ activePage }: ReceptionSidebarProps) 
       href: "/reception/branch-cleaning",
       icon: Sparkles,
     },
+    {
+      id: "enter-new-bill",
+      name: "Enter New Bill",
+      href: "/reception/enter-new-bill",
+      icon: Receipt,
+    },
   ];
 
   return (
@@ -236,7 +243,7 @@ export default function ReceptionSidebar({ activePage }: ReceptionSidebarProps) 
         )}
 
         {/* Navigation Items */}
-        <nav className="p-1.5 space-y-0.5">
+        <nav className="p-1.5 space-y-0">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activePage === item.id;
@@ -247,7 +254,7 @@ export default function ReceptionSidebar({ activePage }: ReceptionSidebarProps) 
                 title={isCollapsed ? item.name : undefined}
                 className={`w-full flex items-center ${
                   isCollapsed ? "justify-center px-1.5" : "gap-2.5 px-2.5"
-                } py-1.5 rounded-lg text-[11px] transition-all ${
+                } py-1 rounded-lg text-[11px] transition-all ${
                   isActive
                     ? "text-[#0284c7] font-extrabold bg-transparent"
                     : "text-slate-600 font-semibold hover:text-slate-900 bg-transparent"

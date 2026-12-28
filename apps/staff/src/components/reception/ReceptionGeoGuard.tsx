@@ -134,7 +134,11 @@ export function ReceptionGeoGuard() {
   useEffect(() => {
     isMounted.current = true;
     checkLocation();
-    const interval = setInterval(checkLocation, 15000);
+    const interval = setInterval(() => {
+      if (AppState.currentState === "active") {
+        checkLocation();
+      }
+    }, 15000);
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "active") {
         checkLocation();

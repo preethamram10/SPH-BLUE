@@ -174,13 +174,6 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
   const handleSwitchProfile = (newRegId: string) => {
     if ((newRegId || "").trim().toUpperCase() === (currentPatientId || "").trim().toUpperCase()) return;
     setCurrentPatientId(newRegId);
-    loadData(false, newRegId);
-    saveActiveRoute(role === "DOCTOR" ? "/(doctor)/patient-history" : "/(reception)/patient-history", {
-      id: newRegId,
-      name: paramName,
-      phone: paramPhone,
-      branch: paramBranch,
-    });
   };
 
   // Back Navigation

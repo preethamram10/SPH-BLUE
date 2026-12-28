@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  AppState,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as SecureStore from "expo-secure-store";
@@ -63,8 +64,13 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
   const [unreadCount, setUnreadCount] = useState(0);
   const [storedUserId, setStoredUserId] = useState("");
 
+  const [authReady, setAuthReady] = useState(Boolean(userId));
+
   useEffect(() => {
-    if (userId) return;
+    if (userId) {
+      setAuthReady(true);
+      return;
+    }
     let active = true;
     (async () => {
       try {
@@ -81,6 +87,9 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
         }
         if (active && id) setStoredUserId(String(id));
       } catch {}
+      finally {
+        if (active) setAuthReady(true);
+      }
     })();
     return () => {
       active = false;
@@ -113,10 +122,15 @@ export const NotificationBellButton: React.FC<NotificationBellButtonProps> = ({
   }, [role, branch, effectiveUserId, effectiveReaderKey]);
 
   useEffect(() => {
+    if (!authReady) return;
     fetchNotifications(true);
-    const interval = setInterval(() => fetchNotifications(true), 30000);
+    const interval = setInterval(() => {
+      if (AppState.currentState === "active") {
+        fetchNotifications(true);
+      }
+    }, 30000);
     return () => clearInterval(interval);
-  }, [fetchNotifications]);
+  }, [authReady, fetchNotifications]);
 
   const handleMarkRead = async (id: string) => {
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, isRead: true } : it)));

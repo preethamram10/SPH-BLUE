@@ -137,8 +137,8 @@ export default function DietPlanScreen() {
           return hasPlan && isPaid && isCompleted;
         });
         setDietAppointments(eligible);
-        if (eligible.length > 0 && !expandedId) {
-          setExpandedId(eligible[0].id);
+        if (eligible.length > 0) {
+          setExpandedId((prev) => prev || eligible[0].id);
         }
       }
     } catch {
@@ -146,7 +146,7 @@ export default function DietPlanScreen() {
     } finally {
       setLoading(false);
     }
-  }, [expandedId]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {

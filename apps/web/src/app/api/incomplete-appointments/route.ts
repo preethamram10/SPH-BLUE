@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { appointmentService, branchService } from "@spiritualhomeo/database";
+import { getSessionFromRequest } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +65,13 @@ function resolveDateRange(period: string, fromDate?: string, toDate?: string): {
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const role = (searchParams.get("role") || "ADMIN").toUpperCase();
+    const session = getSessionFromRequest(req);
+    const sessionRole = session ? String(session.role || "").toUpperCase() : "";
+    const role = (
+      sessionRole === "ADMIN" || sessionRole === "HR" || sessionRole === "RECEPTION"
+        ? sessionRole
+        : searchParams.get("role") || "RECEPTION"
+    ).toUpperCase();
     const rawBranch = (searchParams.get("branch") || "").trim();
     const period = (searchParams.get("period") || "this_month").trim();
     const fromDateParam = (searchParams.get("fromDate") || "").trim();

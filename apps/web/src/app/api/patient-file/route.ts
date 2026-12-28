@@ -14,11 +14,16 @@ export async function GET(req: NextRequest) {
 
     let appt = await appointmentService.getAppointmentById(id);
     if (!appt) {
-      // Fallback: check if id is a registrationId or phone
+      // Fallback: check if id is a registrationId (only match by phone if id is purely a 10-digit phone)
       const allAppts = await appointmentService.getAppointments(undefined, undefined, undefined, false, false);
       const cleanSearch = id.trim().toUpperCase();
+      const digitsOnly = id.replace(/\D/g, "");
+      const isPurePhone = /^\d{10}$/.test(digitsOnly) && digitsOnly === id.trim();
       const matches = allAppts
-        .filter((a) => !a.isDeleted && ((a.registrationId || "").trim().toUpperCase() === cleanSearch || (a.phone || "").replace(/\D/g, "").slice(-10) === id.replace(/\D/g, "").slice(-10)))
+        .filter((a) => !a.isDeleted && (
+          (a.registrationId || "").trim().toUpperCase() === cleanSearch ||
+          (isPurePhone && (a.phone || "").replace(/\D/g, "").slice(-10) === digitsOnly)
+        ))
         .sort((a, b) => (b.appointmentDate || "").localeCompare(a.appointmentDate || ""));
       if (matches.length > 0) {
         appt = matches[0];

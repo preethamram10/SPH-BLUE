@@ -56,12 +56,12 @@ function formatDisplayDateTime(dateTimeStr?: string): string {
 }
 
 export default function DoctorTotalRevenuePage() {
-  const [doctorName, setDoctorName] = useState("Dr. Prashant K Vaidya");
-  const [isHeadDoctor, setIsHeadDoctor] = useState(true);
+  const [doctorName, setDoctorName] = useState("");
+  const [isHeadDoctor, setIsHeadDoctor] = useState(false);
   const [registeredDoctors, setRegisteredDoctors] = useState<string[]>([]);
 
   useEffect(() => {
-    const savedDoc = localStorage.getItem("doctor_name") || "Dr. Prashant K Vaidya";
+    const savedDoc = localStorage.getItem("doctor_name") || "";
     const savedIsHead = localStorage.getItem("is_head_doctor");
     const savedCategory = localStorage.getItem("doctor_category");
     setDoctorName(savedDoc);

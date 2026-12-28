@@ -6,8 +6,15 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const doctorName = searchParams.get("doctorName") || "Dr. Prashant K Vaidya";
+    const doctorName = (searchParams.get("doctorName") || "").trim();
     const branch = searchParams.get("branch") || undefined;
+
+    if (!doctorName) {
+      return NextResponse.json(
+        { success: false, error: "doctorName is required" },
+        { status: 400 }
+      );
+    }
 
     // Fetch all historical appointments for this doctor
     const allAppointments = await appointmentService.getAppointments(branch, undefined, doctorName);

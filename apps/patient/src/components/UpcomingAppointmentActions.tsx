@@ -338,7 +338,11 @@ export function confirmAndCancelAppointment(
     const [selectedSlot, setSelectedSlot] = useState("");
     const [saving, setSaving] = useState(false);
 
+    const hasLoadedMetaRef = React.useRef(false);
+
     useEffect(() => {
+      if (!appointment || hasLoadedMetaRef.current) return;
+      hasLoadedMetaRef.current = true;
       patientFetch<any>("/patient-app/doctors")
         .then((res) => {
           if (res?.success && Array.isArray(res.doctors)) {
@@ -357,7 +361,7 @@ export function confirmAndCancelAppointment(
           }
         })
         .catch(() => { });
-    }, []);
+    }, [appointment]);
 
     useEffect(() => {
       if (appointment) {

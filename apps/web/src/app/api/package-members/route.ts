@@ -107,11 +107,15 @@ export async function POST(req: NextRequest) {
           ? profiles.find(
             (p: any) =>
               (p.name || p.patientName || "").toLowerCase().trim() === patientName.toLowerCase().trim()
-          ) || profiles[0]
-          : profiles[0];
-        if (!patientName) patientName = matched.name || matched.patientName;
-        if (!registrationId) registrationId = matched.regId || matched.registrationId;
-        if (!branch) branch = matched.branch;
+          )
+          : profiles.length === 1
+          ? profiles[0]
+          : null;
+        if (matched) {
+          if (!patientName) patientName = matched.name || matched.patientName;
+          if (!registrationId) registrationId = matched.regId || matched.registrationId;
+          if (!branch) branch = matched.branch;
+        }
       }
     }
 

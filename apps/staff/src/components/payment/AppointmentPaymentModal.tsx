@@ -933,10 +933,14 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
       setActiveTypeMedId(null);
       setIncludePreviousDue(false);
 
-      // Check previous pending balance
+      // Check previous pending balance scoped by registrationId + phone
       const cleanP = (appointment.phoneNumber || appointment.phone || "").replace(/\D/g, "").slice(-10);
+      const regP = appointment.registrationId || "";
       if (cleanP) {
-        apiFetch<any>(`/pay-later?phone=${cleanP}`)
+        const plUrl = regP
+          ? `/pay-later?phone=${cleanP}&registrationId=${encodeURIComponent(regP)}`
+          : `/pay-later?phone=${cleanP}`;
+        apiFetch<any>(plUrl)
           .then((res) => {
             if (res && res.success && typeof res.pendingTotal === "number" && res.pendingTotal > 0) {
               setPreviousPendingBalance(res.pendingTotal);

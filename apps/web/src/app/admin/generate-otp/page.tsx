@@ -105,7 +105,11 @@ export default function AdminGenerateOtpPage() {
   useEffect(() => {
     fetchEmployees(false);
     fetchBranchesGeo();
-    const poll = setInterval(() => fetchEmployees(true), 4000);
+    const poll = setInterval(() => {
+      if (typeof document === "undefined" || !document.hidden) {
+        fetchEmployees(true);
+      }
+    }, 15000);
     return () => clearInterval(poll);
   }, [fetchEmployees, fetchBranchesGeo]);
 

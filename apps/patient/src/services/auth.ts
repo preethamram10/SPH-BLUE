@@ -27,6 +27,7 @@ export interface PatientSessionProfile {
 }
 
 export async function savePatientSession(token: string, profile: PatientSessionProfile) {
+  responseCache.clear();
   cachedToken = token;
   cachedProfile = profile;
   await SecureStore.setItemAsync(TOKEN_KEY, token);
@@ -58,6 +59,9 @@ export async function getPatientProfile(): Promise<PatientSessionProfile | null>
 
 export async function clearPatientSession() {
   unregisterPatientPushToken().catch(() => {});
+  import("expo-notifications")
+    .then((Notifications) => Notifications.cancelAllScheduledNotificationsAsync())
+    .catch(() => {});
   cachedToken = null;
   cachedProfile = null;
   responseCache.clear();
@@ -248,10 +252,15 @@ export async function patientFetch<T = any>(
 
   try {
     const res = await fetch(url, { ...options, headers, signal: controller.signal });
+    if (res.status === 401) {
+      cachedToken = null;
+      cachedProfile = null;
+      responseCache.clear();
+    }
     const text = await res.text();
     try {
       const parsed = JSON.parse(text) as T;
-      if (!options.method || options.method.toUpperCase() === "GET") {
+      if (res.ok && (!options.method || options.method.toUpperCase() === "GET")) {
         responseCache.set(path, parsed);
       }
       return parsed;

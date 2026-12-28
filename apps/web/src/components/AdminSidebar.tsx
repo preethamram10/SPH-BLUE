@@ -116,6 +116,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
         { label: "Staff Management", href: "/admin/employee-management", icon: Users },
         { label: "Doctor Timings", href: "/admin/doctor-timings", icon: Clock },
         { label: "Global Patients List", href: "/admin/global-patients", icon: Globe },
+        { label: "Visit Data", href: "/admin/visit-data", icon: CalendarCheck },
       ],
     },
     {

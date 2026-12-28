@@ -38,7 +38,7 @@ export default function PatientLoginScreen() {
 
   const [mobileNumber, setMobileNumber] = useState("");
   const [step, setStep] = useState<"INPUT" | "OTP" | "NEW_USER">("INPUT");
-  const [otp, setOtp] = useState("1234");
+  const [otp, setOtp] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(true);
   const [showTermsModal, setShowTermsModal] = useState(false);
 
@@ -86,7 +86,7 @@ export default function PatientLoginScreen() {
         Alert.alert("OTP Failed", res.error || "Unable to send OTP. Please try again.");
         return;
       }
-      setOtp("1234");
+      setOtp("");
       setStep("OTP");
     } catch (e: any) {
       Alert.alert("Network Error", e.message || "Unable to connect to server.");

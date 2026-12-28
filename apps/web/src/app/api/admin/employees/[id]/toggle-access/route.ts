@@ -27,7 +27,10 @@ export async function POST(
       graceMinutes: body.graceMinutes !== undefined ? Number(body.graceMinutes) : target.graceMinutes,
     });
 
-    return NextResponse.json({ success: true, employee: updated });
+    const safeEmployee = updated
+      ? (({ password: _p, ...rest }: any) => rest)(updated)
+      : updated;
+    return NextResponse.json({ success: true, employee: safeEmployee });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || "Failed to toggle employee access" }, { status: 500 });
   }

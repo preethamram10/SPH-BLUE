@@ -6,9 +6,6 @@ export const dynamic = "force-dynamic";
 // GET /api/branches
 export async function GET() {
   try {
-    // Run store synchronization to ensure existing records match canonical branch names
-    await branchService.syncAllStoresToCanonicalBranches();
-
     const branches = await branchService.getAllBranches();
 
     return NextResponse.json(

@@ -20,12 +20,12 @@ interface DoctorSidebarProps {
 
 export default function DoctorSidebar({ activePage }: DoctorSidebarProps) {
   const router = useRouter();
-  const [doctorName, setDoctorName] = useState("Dr. Prashant K Vaidya");
+  const [doctorName, setDoctorName] = useState("");
   const [isHeadDoctor, setIsHeadDoctor] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   useEffect(() => {
-    const rawDoc = localStorage.getItem("doctor_name") || doctorName;
+    const rawDoc = localStorage.getItem("doctor_name") || "";
     const savedDoc =
       rawDoc.toLowerCase().includes("vaidya") ||
         rawDoc.toLowerCase().includes("Prashant") ||

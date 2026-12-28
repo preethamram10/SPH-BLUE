@@ -170,12 +170,14 @@ export default function BranchManagementPage() {
     }
   }, []);
 
-  // Initial fetch + Automatic Background Sync (every 5 seconds)
+  // Initial fetch + Automatic Background Sync (every 30s when tab is visible)
   useEffect(() => {
     fetchBranches();
     const interval = setInterval(() => {
-      fetchBranches();
-    }, 5000);
+      if (typeof document === "undefined" || !document.hidden) {
+        fetchBranches();
+      }
+    }, 30000);
     return () => clearInterval(interval);
   }, [fetchBranches]);
 
