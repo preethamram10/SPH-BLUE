@@ -10,12 +10,11 @@ export async function GET(req: NextRequest) {
     const sortBy = (searchParams.get("sort") || "newest").trim().toLowerCase();
     const exportAll = searchParams.get("export") === "true";
     const page = Math.max(1, parseInt(searchParams.get("page") || "1", 10));
-    const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("pageSize") || "25", 10)));
+    const pageSize = Math.min(500, Math.max(1, parseInt(searchParams.get("pageSize") || "25", 10)));
 
-    // 1. Fetch real patients and appointments from database
-    const isSearching = !!query;
+    // 1. Fetch real patients and appointments from database (no 300-row search cap)
     const [rawPatients, rawAppointments, rawBranches] = await Promise.all([
-      isSearching ? patientService.searchPatients(query, branchFilter, 300) : patientService.getAllPatients(),
+      patientService.getAllPatients(),
       appointmentService.getAppointments(undefined, undefined, undefined, false, false),
       branchService.getAllBranches(),
     ]);

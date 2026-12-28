@@ -91,6 +91,8 @@ export default function ReceptionAllPatientsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [mobileModalPatient, setMobileModalPatient] = useState<Patient | null>(null);
   const [branchName, setBranchName] = useState("Spiritual Homeopathy Clinic");
+  const [branches, setBranches] = useState<string[]>([]);
+  const [selectedBranch, setSelectedBranch] = useState<string>("ALL");
 
   // Pagination states
   const [patients, setPatients] = useState<Patient[]>([]);
@@ -104,28 +106,52 @@ export default function ReceptionAllPatientsPage() {
     ALL: 0,
   });
 
-  // Load branch name from localStorage
+  // Load branch name from localStorage and fetch all branches for filter dropdown
   useEffect(() => {
     const saved = localStorage.getItem("branch_name");
-    if (saved) setBranchName(saved);
+    if (saved) {
+      setBranchName(saved);
+      setSelectedBranch(saved);
+    }
+    fetch("/api/branches")
+      .then((r) => r.json())
+      .then((data) => {
+        const list = Array.isArray(data?.branches) ? data.branches : Array.isArray(data) ? data : [];
+        const names = list.map((b: any) => b.name || b).filter(Boolean);
+        setBranches(names);
+        if (saved && names.length > 0) {
+          const normSaved = saved.toLowerCase().replace(/\s*branch\s*$/i, "").trim();
+          const matched = names.find((n: string) => {
+            const normN = n.toLowerCase().replace(/\s*branch\s*$/i, "").trim();
+            return normN === normSaved || normN.includes(normSaved) || normSaved.includes(normN);
+          });
+          if (matched) setSelectedBranch(matched);
+        }
+      })
+      .catch(() => {});
   }, []);
 
-  // Fetch patients for selected session tab and page
+  // Fetch patients for selected session tab, branch filter, and page
   const fetchPatients = useCallback(
-    async (tab: SessionTab, page: number, queryStr?: string) => {
+    async (tab: SessionTab, page: number, queryStr?: string, branchOverride?: string) => {
       setIsLoading(true);
       try {
-        const savedBranch = localStorage.getItem("branch_name") || branchName;
+        const activeBranchFilter = branchOverride !== undefined ? branchOverride : selectedBranch;
         const currentQuery = queryStr !== undefined ? queryStr : searchQuery;
         const params = new URLSearchParams({
           session: tab,
           page: String(page),
           pageSize: String(PAGE_SIZE),
+          strictBranch: "true",
         });
         if (currentQuery.trim()) {
           params.set("search", currentQuery.trim());
         }
-        if (savedBranch) params.set("branch", savedBranch);
+        if (activeBranchFilter && activeBranchFilter !== "ALL") {
+          params.set("branch", activeBranchFilter);
+        } else {
+          params.set("branch", "ALL");
+        }
 
         const res = await fetch(`/api/reception/patients?${params.toString()}`);
         const data = await res.json();
@@ -145,7 +171,7 @@ export default function ReceptionAllPatientsPage() {
               lastVisit: p.lastVisitDate || p.lastVisit || "Registered",
               totalVisits: p.totalVisits || p.appointmentCount || 0,
               doctorName: p.doctorName || p.lastDoctorName || "",
-              branch: p.branch || savedBranch,
+              branch: p.branch || (activeBranchFilter !== "ALL" ? activeBranchFilter : branchName),
             }))
           );
           setTotalCount(data.totalCount || 0);
@@ -162,12 +188,12 @@ export default function ReceptionAllPatientsPage() {
         setIsLoading(false);
       }
     },
-    [branchName, searchQuery]
+    [selectedBranch, searchQuery]
   );
 
   // Fetch counts for Today, Yesterday, All
-  const fetchSessionCounts = useCallback(async () => {
-    const savedBranch = localStorage.getItem("branch_name") || branchName;
+  const fetchSessionCounts = useCallback(async (branchOverride?: string) => {
+    const activeBranchFilter = branchOverride !== undefined ? branchOverride : selectedBranch;
     const tabs: SessionTab[] = ["TODAY", "YESTERDAY", "ALL"];
     const counts: Record<SessionTab, number> = { TODAY: 0, YESTERDAY: 0, ALL: 0 };
 
@@ -178,8 +204,9 @@ export default function ReceptionAllPatientsPage() {
             session: tab,
             page: "1",
             pageSize: "1",
+            strictBranch: "true",
+            branch: activeBranchFilter && activeBranchFilter !== "ALL" ? activeBranchFilter : "ALL",
           });
-          if (savedBranch) params.set("branch", savedBranch);
           const res = await fetch(`/api/reception/patients?${params.toString()}`);
           const data = await res.json();
           if (data.success) {
@@ -189,13 +216,13 @@ export default function ReceptionAllPatientsPage() {
       })
     );
     setSessionCounts(counts);
-  }, [branchName]);
+  }, [selectedBranch]);
 
-  // Initial load on session change
+  // Initial load on session or branch filter change
   useEffect(() => {
-    fetchPatients(session, 1, searchQuery);
-    fetchSessionCounts();
-  }, [session]);
+    fetchPatients(session, 1, searchQuery, selectedBranch);
+    fetchSessionCounts(selectedBranch);
+  }, [session, selectedBranch]);
 
   // Debounced server search across all 12,000 patients when user types phone, MRN or name
   useEffect(() => {
@@ -388,8 +415,29 @@ export default function ReceptionAllPatientsPage() {
               </button>
             </div>
 
-            {/* Search Bar */}
-            <div className="relative max-w-sm w-full">
+            {/* Branch Filter + Search Bar */}
+            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              <select
+                value={selectedBranch}
+                onChange={(e) => {
+                  setSelectedBranch(e.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filter by branch"
+                className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#268ec8]/30 focus:border-[#268ec8] shadow-xs cursor-pointer"
+              >
+                <option value="ALL">All Branches</option>
+                {branches.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+                {selectedBranch !== "ALL" && !branches.includes(selectedBranch) && (
+                  <option value={selectedBranch}>{selectedBranch}</option>
+                )}
+              </select>
+
+              <div className="relative flex-1 sm:w-72">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -407,6 +455,7 @@ export default function ReceptionAllPatientsPage() {
                   <X className="w-3.5 h-3.5" />
                 </button>
               )}
+              </div>
             </div>
           </div>
 

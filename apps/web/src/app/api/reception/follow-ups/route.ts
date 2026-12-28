@@ -435,12 +435,22 @@ export async function PATCH(req: NextRequest) {
     }
 
     const normDate = normalizeToDDMMYYYY(newFollowUpDate);
+    const rawIntv = String(newInterval || "").trim();
+    const isDateLikeIntv = /^\d{2}-\d{2}-\d{4}$/.test(rawIntv) || /^\d{4}-\d{2}-\d{2}$/.test(rawIntv);
+    const cleanInterval =
+      !rawIntv || rawIntv === "Custom Date" || rawIntv === "No Follow-up" || isDateLikeIntv
+        ? normDate
+        : rawIntv;
 
-    const updated = await appointmentService.updatePatientFile(appointmentId, {
+    const updatePayload: any = {
       followUpDate: normDate,
-      followUpInterval: newInterval || "1 Month",
-      diagnosisNotes: notes,
-    });
+      followUpInterval: cleanInterval,
+    };
+    if (notes && String(notes).trim()) {
+      updatePayload.diagnosisNotes = String(notes).trim();
+    }
+
+    const updated = await appointmentService.updatePatientFile(appointmentId, updatePayload);
 
     if (!updated) {
       return NextResponse.json(

@@ -5,8 +5,8 @@ export const ADMIN_OTP_EXPIRY_MS = 10 * 60 * 1000; // 10 minutes for Admin-gener
 export const OTP_MAX_ATTEMPTS_BEFORE_COOLDOWN = 3; // 3 sends/resends per day before cooldown
 export const OTP_COOLDOWN_MS = 5 * 60 * 1000; // 5-minute cooling period
 
-// Live SMS OTP enabled.
-export const TEMP_TEST_OTP_ENABLED = false;
+// Live SMS OTP disabled for temporary local testing (use OTP 1234).
+export const TEMP_TEST_OTP_ENABLED = true;
 export const TEMP_TEST_OTP_CODE = "1234";
 
 interface OtpEntry {

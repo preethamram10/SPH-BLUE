@@ -17,6 +17,7 @@ import {
   ArrowRight,
   RefreshCw,
   Share2,
+  FileText,
 } from "lucide-react";
 import { RazorpayQRModal } from "./RazorpayQRModal";
 export type PaymentMethod =
@@ -25,7 +26,9 @@ export type PaymentMethod =
   | "UPI / QR Code"
   | "Card"
   | "Split"
-  | "Send Pay to app";
+  | "Free"
+  | "Send Pay to app"
+  | "Acute";
 export interface MedicineItem {
   id: string;
   name: string;
@@ -85,7 +88,7 @@ export function AppointmentPaymentWebModal({
   const [dietFee, setDietFee] = useState<number>(0);
 
   // Medicines
-  const [medicineDuration, setMedicineDuration] = useState<string>("1 Month");
+  const [medicineDuration, setMedicineDuration] = useState<string>("");
   const [medicines, setMedicines] = useState<MedicineItem[]>([
     {
       id: "med-1",
@@ -593,7 +596,9 @@ export function AppointmentPaymentWebModal({
     { label: "Cash", icon: Banknote },
     { label: "Card", icon: CreditCard },
     { label: "Split", icon: Layers },
+    { label: "Free", icon: CheckCircle2 },
     { label: "Send Pay to app", icon: ArrowRight },
+    { label: "Acute", icon: FileText },
   ];
 
   if (!isOpen || !appointment) {
@@ -908,11 +913,11 @@ export function AppointmentPaymentWebModal({
                         Medicine Duration:
                       </span>
                       <div className="flex flex-wrap gap-1.5">
-                        {["1 Month", "2 Months", "3 Months", "4 Months", "5 Months", "6 Months"].map((dur) => (
+                        {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
                           <button
                             key={dur}
                             type="button"
-                            onClick={() => setMedicineDuration(dur)}
+                            onClick={() => setMedicineDuration((prev) => (prev === dur ? "" : dur))}
                             className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${medicineDuration === dur
                               ? "bg-sky-50 border-sky-500 text-sky-700 shadow-2xs ring-1 ring-sky-500"
                               : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"

@@ -2028,6 +2028,12 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                             </details>
                           )}
 
+                          {h.followUpDate && String(h.followUpDate).trim() !== "" && (
+                            <div className="text-[11px] font-bold text-sky-700 bg-sky-50/70 px-2 py-1 rounded border border-sky-100">
+                              Recommended Follow-up: {h.followUpDate}
+                            </div>
+                          )}
+
                           {/* Fee summary line */}
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500 pt-1 border-t border-slate-200/70">
                             <span>Consultation: <strong className="text-slate-700">₹{h.consultationFee}</strong></span>

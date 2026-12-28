@@ -162,7 +162,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
   const [showDetailedMedicines, setShowDetailedMedicines] = useState<boolean>(false);
 
   // Medicine Details
-  const [medicineDuration, setMedicineDuration] = useState<string>("1 Month");
+  const [medicineDuration, setMedicineDuration] = useState<string>("");
   const [medicines, setMedicines] = useState<MedicineItem[]>([
     {
       id: "med-1",
@@ -225,6 +225,8 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
   const [isUpiPaid, setIsUpiPaid] = useState(false);
   const [upiPaymentId, setUpiPaymentId] = useState<string | null>(null);
   const [isGeneratingQr, setIsGeneratingQr] = useState(false);
+  const [isQrFullscreenOpen, setIsQrFullscreenOpen] = useState(false);
+  const [qrFullscreenAmount, setQrFullscreenAmount] = useState<number>(0);
   const [razorpayQrData, setRazorpayQrData] = useState<{
     qrId?: string;
     paymentLinkId?: string;
@@ -399,7 +401,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             includeConsultFee: !defaultMedOnly, // Target amount
             medicineFee: defaultMedOnly ? (mFee > 0 ? mFee : target) : mFee,
             includeMedicineFee: defaultMedOnly, // Prescribed medicines only when doctor prescribed meds or 1st consult completed
-            medicineDuration: a.medicineDuration || "1 Month",
+            medicineDuration: a.medicineDuration || "",
             medicineItems: existingMeds,
             showDetailedMedicines: false,
             otherCharges: 0,
@@ -837,7 +839,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         setPaymentType("consult_and_med");
         setIncludeMedicine(true);
       }
-      setMedicineDuration(String(appointment.medicineDuration || "").trim() || "1 Month");
+      setMedicineDuration(String(appointment.medicineDuration || "").trim());
 
       // Pre-populate medicines if available in appointment or prescriptionText
       let loadedMeds: MedicineItem[] = [];
@@ -1557,7 +1559,9 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                     ? "SPLIT"
                     : method === "Free"
                       ? "FREE"
-                      : "SEND_TO_APP",
+                      : method === "Acute"
+                        ? "ACUTE"
+                        : "SEND_TO_APP",
         paymentMode: method,
         preConsultationPayment: isPreConsultOnline,
         status: isPreConsultOnline ? (appointment?.status || "CONFIRMED") : "COMPLETED",
@@ -2377,8 +2381,16 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
         <Text style={{ fontSize: 9.5, fontWeight: "600", color: "#15803d" }}>VPA: sseomni9k9v0j291124pos@mairtel</Text>
       </View>
 
-      {/* Dynamic QR Code Image */}
-      <View style={{ backgroundColor: "#ffffff", padding: 12, borderRadius: 18, borderWidth: 1.5, borderColor: "#cbd5e1", shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 6, elevation: 2, marginBottom: 12, width: 244, height: 244, alignItems: "center", justifyContent: "center" }}>
+      {/* Dynamic QR Code Image (tap to open full screen) */}
+      <TouchableOpacity
+        activeOpacity={0.85}
+        disabled={isGeneratingQr}
+        onPress={() => {
+          setQrFullscreenAmount(qrAmount);
+          setIsQrFullscreenOpen(true);
+        }}
+        style={{ backgroundColor: "#ffffff", padding: 12, borderRadius: 18, borderWidth: 1.5, borderColor: "#cbd5e1", shadowColor: "#000", shadowOpacity: 0.06, shadowRadius: 6, elevation: 2, marginBottom: 8, width: 244, height: 244, alignItems: "center", justifyContent: "center" }}
+      >
         {isGeneratingQr ? (
           <View style={{ alignItems: "center", gap: 8 }}>
             <ActivityIndicator size="large" color="#0284c7" />
@@ -2398,7 +2410,32 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
             resizeMode="contain"
           />
         )}
-      </View>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        onPress={() => {
+          setQrFullscreenAmount(qrAmount);
+          setIsQrFullscreenOpen(true);
+        }}
+        disabled={isGeneratingQr}
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          backgroundColor: "#0284c7",
+          paddingVertical: 7,
+          paddingHorizontal: 14,
+          borderRadius: 10,
+          marginBottom: 10,
+          opacity: isGeneratingQr ? 0.6 : 1,
+        }}
+      >
+        <Ionicons name="expand-outline" size={14} color="#ffffff" />
+        <Text style={{ color: "#ffffff", fontWeight: "800", fontSize: 11.5 }}>
+          Open Full Screen QR
+        </Text>
+      </TouchableOpacity>
 
       {/* Status indicator */}
       {isUpiPaid ? (
@@ -2689,6 +2726,11 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                             <View style={styles.receiptFieldGroup}>
                               <Text style={styles.receiptFieldLabel}>PATIENT NAME</Text>
                               <Text style={styles.receiptFieldValueBold}>{completedInvoice?.patientName || appointment.patientName}</Text>
+                              {!!(completedInvoice?.registrationId || appointment.registrationId) && (
+                                <Text style={{ fontSize: 11, fontWeight: "700", color: "#0284c7", marginTop: 2 }}>
+                                  Reg ID: {completedInvoice?.registrationId || appointment.registrationId}
+                                </Text>
+                              )}
                             </View>
                             <View style={styles.receiptDividerLine} />
 
@@ -3305,14 +3347,14 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                   {member.paymentType === "consult_and_med" && member.includeConsultFee && (
                                     <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#e2e8f0", gap: 8 }}>
                                       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: "row" }}>
-                                        {["15 Days", "1 Month", "2 Months", "3 Months"].map((dur) => (
+                                        {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
                                           <TouchableOpacity
                                             key={dur}
                                             style={[
                                               styles.multiPayDurationChip,
                                               member.medicineDuration === dur && styles.multiPayDurationChipActive,
                                             ]}
-                                            onPress={() => handleUpdateMemberField(member.appointmentId, "medicineDuration", dur)}
+                                            onPress={() => handleUpdateMemberField(member.appointmentId, "medicineDuration", member.medicineDuration === dur ? "" : dur)}
                                             activeOpacity={0.7}
                                           >
                                             <Text
@@ -3430,14 +3472,14 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                       <View style={{ marginTop: 8, gap: 8 }}>
                                         {/* Duration Pills */}
                                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: "row" }}>
-                                          {["15 Days", "1 Month", "2 Months", "3 Months"].map((dur) => (
+                                          {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
                                             <TouchableOpacity
                                               key={dur}
                                               style={[
                                                 styles.multiPayDurationChip,
                                                 member.medicineDuration === dur && styles.multiPayDurationChipActive,
                                               ]}
-                                              onPress={() => handleUpdateMemberField(member.appointmentId, "medicineDuration", dur)}
+                                              onPress={() => handleUpdateMemberField(member.appointmentId, "medicineDuration", member.medicineDuration === dur ? "" : dur)}
                                               activeOpacity={0.7}
                                             >
                                               <Text
@@ -3957,11 +3999,11 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
                                   {/* Duration selector chips */}
                                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
-                                    {["15 Days", "1 Month", "2 Months", "3 Months", "6 Months", "1 Year"].map((dur) => (
+                                    {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
                                       <TouchableOpacity
                                         key={dur}
                                         style={[styles.durationChip, medicineDuration === dur && styles.durationChipActive]}
-                                        onPress={() => setMedicineDuration(dur)}
+                                        onPress={() => setMedicineDuration((prev) => (prev === dur ? "" : dur))}
                                         activeOpacity={0.7}
                                       >
                                         <Text style={[styles.durationChipText, medicineDuration === dur && styles.durationChipTextActive]}>
@@ -4151,11 +4193,11 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                       Prescription Duration
                                     </Text>
                                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
-                                      {["15 Days", "1 Month", "2 Months", "3 Months", "6 Months", "1 Year"].map((dur) => (
+                                      {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
                                         <TouchableOpacity
                                           key={dur}
                                           style={[styles.durationChip, medicineDuration === dur && styles.durationChipActive]}
-                                          onPress={() => setMedicineDuration(dur)}
+                                          onPress={() => setMedicineDuration((prev) => (prev === dur ? "" : dur))}
                                           activeOpacity={0.7}
                                         >
                                           <Text style={[styles.durationChipText, medicineDuration === dur && styles.durationChipTextActive]}>
@@ -5248,18 +5290,26 @@ ${upiUri}`);
                                               <ActivityIndicator size="small" color="#0284c7" />
                                             </View>
                                           ) : (
-                                            <Image
-                                              source={{
-                                                uri:
-                                                  razorpayQrData?.qrImageUrl ||
-                                                  `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
-                                                    razorpayQrData?.upiIntentUri ||
-                                                    `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${splitUpi.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Split Payment for ' + (appointment?.patientName || 'Patient'))}`
-                                                  )}`,
+                                            <TouchableOpacity
+                                              activeOpacity={0.85}
+                                              onPress={() => {
+                                                setQrFullscreenAmount(splitUpi);
+                                                setIsQrFullscreenOpen(true);
                                               }}
-                                              style={{ width: 170, height: 170, borderRadius: 6, marginBottom: 8 }}
-                                              resizeMode="contain"
-                                            />
+                                            >
+                                              <Image
+                                                source={{
+                                                  uri:
+                                                    razorpayQrData?.qrImageUrl ||
+                                                    `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=6&data=${encodeURIComponent(
+                                                      razorpayQrData?.upiIntentUri ||
+                                                      `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${splitUpi.toFixed(2)}&cu=INR&tn=${encodeURIComponent('Split Payment for ' + (appointment?.patientName || 'Patient'))}`
+                                                    )}`,
+                                                }}
+                                                style={{ width: 170, height: 170, borderRadius: 6, marginBottom: 8 }}
+                                                resizeMode="contain"
+                                              />
+                                            </TouchableOpacity>
                                           )}
                                           <Text style={{ fontSize: 10, fontWeight: "700", color: isSplitUpiPaid ? "#15803d" : "#0369a1", marginBottom: 6 }}>
                                             {isSplitUpiPaid ? `Split UPI ₹${splitUpi.toLocaleString()} Paid ✓` : `Auto-Detecting ₹${splitUpi.toLocaleString()} via Razorpay...`}
@@ -5941,6 +5991,86 @@ ${upiUri}`);
             )}
           </View>
         </KeyboardAvoidingView>
+
+        {/* FULL-SCREEN QR CODE POPUP */}
+        <Modal
+          visible={isQrFullscreenOpen}
+          transparent={false}
+          animationType="slide"
+          onRequestClose={() => setIsQrFullscreenOpen(false)}
+        >
+          <SafeAreaView style={{ flex: 1, backgroundColor: "#0f172a", justifyContent: "space-between", padding: 20 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+              <View>
+                <Text style={{ color: "#ffffff", fontSize: 18, fontWeight: "900" }}>
+                  Scan &amp; Pay via UPI
+                </Text>
+                <Text style={{ color: "#94a3b8", fontSize: 12, fontWeight: "600", marginTop: 2 }}>
+                  {appointment?.patientName || "Patient"} • Spiritual Homeopathy
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setIsQrFullscreenOpen(false)}
+                style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: "#1e293b", alignItems: "center", justifyContent: "center" }}
+              >
+                <Ionicons name="close" size={22} color="#ffffff" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={{ alignItems: "center", justifyContent: "center", gap: 16 }}>
+              <View style={{ backgroundColor: "#ecfdf5", paddingVertical: 8, paddingHorizontal: 22, borderRadius: 16, alignItems: "center" }}>
+                <Text style={{ fontSize: 11, fontWeight: "800", color: "#065f46", textTransform: "uppercase" }}>
+                  Amount to Pay
+                </Text>
+                <Text style={{ fontSize: 32, fontWeight: "900", color: "#064e3b" }}>
+                  ₹{(qrFullscreenAmount || totalAmountDue).toLocaleString()}
+                </Text>
+              </View>
+
+              <View style={{ backgroundColor: "#ffffff", padding: 18, borderRadius: 24, alignItems: "center", justifyContent: "center" }}>
+                <Image
+                  source={{
+                    uri:
+                      razorpayQrData?.qrImageUrl ||
+                      `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data=${encodeURIComponent(
+                        razorpayQrData?.upiIntentUri ||
+                        `upi://pay?pa=sseomni9k9v0j291124pos@mairtel&pn=SPIRITUAL%20HOMEO%20PRIVATE%20LIMITED&am=${(qrFullscreenAmount || totalAmountDue).toFixed(2)}&cu=INR&tn=${encodeURIComponent('Payment for ' + (appointment?.patientName || 'Patient'))}`
+                      )}`,
+                  }}
+                  style={{ width: 290, height: 290, borderRadius: 10 }}
+                  resizeMode="contain"
+                />
+              </View>
+
+              <Text style={{ color: isUpiPaid ? "#4ade80" : "#38bdf8", fontSize: 13, fontWeight: "800" }}>
+                {isUpiPaid ? "Payment Received ✓" : "Waiting for patient scan • Auto-detecting..."}
+              </Text>
+            </View>
+
+            <View style={{ gap: 10 }}>
+              {!isUpiPaid && (
+                <TouchableOpacity
+                  onPress={() => handleCheckUpiStatus(true)}
+                  disabled={isVerifyingUpi}
+                  style={{ backgroundColor: "#0284c7", borderRadius: 14, paddingVertical: 14, alignItems: "center", flexDirection: "row", justifyContent: "center", gap: 8 }}
+                >
+                  {isVerifyingUpi && <ActivityIndicator size="small" color="#ffffff" />}
+                  <Text style={{ color: "#ffffff", fontWeight: "900", fontSize: 14 }}>
+                    {isVerifyingUpi ? "Checking..." : "Verify Payment Status ⚡"}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity
+                onPress={() => setIsQrFullscreenOpen(false)}
+                style={{ backgroundColor: "#1e293b", borderRadius: 14, paddingVertical: 13, alignItems: "center" }}
+              >
+                <Text style={{ color: "#e2e8f0", fontWeight: "800", fontSize: 13.5 }}>
+                  Close Full Screen
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </SafeAreaView>
+        </Modal>
 
         {/* FULL-SCREEN INTERACTIVE PRESCRIPTION VIEWER (ZOOM, ROTATE, SLIDER, DELETE) */}
         <PrescriptionViewerModal

@@ -535,3 +535,85 @@ export async function deleteMediaFromS3(inputUrlOrKey: string): Promise<boolean>
   }
   return true;
 }
+
+/**
+ * Fetch a private attendance selfie from AWS S3 using signed SigV4 GET.
+ */
+export async function fetchAttendanceImageFromS3(
+  inputUrlOrKey: string
+): Promise<{ buffer: Buffer; contentType: string } | null> {
+  const cleanKey = extractS3Key(inputUrlOrKey);
+  if (!cleanKey) return null;
+
+  const attCreds = getAttendanceS3Credentials();
+  const rxCreds = getPrescriptionS3Credentials();
+  const useRx =
+    inputUrlOrKey.includes(rxCreds.bucket) && !inputUrlOrKey.includes(attCreds.bucket);
+  const creds = useRx ? rxCreds : attCreds;
+
+  const host = `${creds.bucket}.s3.${creds.region}.amazonaws.com`;
+  const url = `https://${host}/${encodeURI(cleanKey)}`;
+
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = hashSha256("");
+
+  const canonicalHeaders =
+    `host:${host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
+  const signedHeaders = "host;x-amz-content-sha256;x-amz-date";
+  const canonicalRequest =
+    `GET\n` +
+    `/${encodeURI(cleanKey)}\n` +
+    `\n` +
+    canonicalHeaders +
+    `\n` +
+    `${signedHeaders}\n` +
+    payloadHash;
+
+  const algorithm = "AWS4-HMAC-SHA256";
+  const credentialScope = `${dateStamp}/${creds.region}/s3/aws4_request`;
+  const stringToSign =
+    `${algorithm}\n` +
+    `${amzDate}\n` +
+    `${credentialScope}\n` +
+    hashSha256(canonicalRequest);
+
+  const kDate = hmac("AWS4" + creds.secretAccessKey, dateStamp);
+  const kRegion = hmac(kDate, creds.region);
+  const kService = hmac(kRegion, "s3");
+  const kSigning = hmac(kService, "aws4_request");
+  const signature = crypto
+    .createHmac("sha256", kSigning)
+    .update(stringToSign, "utf8")
+    .digest("hex");
+
+  const authorizationHeader =
+    `${algorithm} ` +
+    `Credential=${creds.accessKeyId}/${credentialScope}, ` +
+    `SignedHeaders=${signedHeaders}, ` +
+    `Signature=${signature}`;
+
+  const response = await fetch(url, {
+    method: "GET",
+    headers: {
+      Host: host,
+      "x-amz-date": amzDate,
+      "x-amz-content-sha256": payloadHash,
+      Authorization: authorizationHeader,
+    },
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    return null;
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
+  return {
+    buffer: Buffer.from(arrayBuffer),
+    contentType: response.headers.get("content-type") || "image/jpeg",
+  };
+}

@@ -21,8 +21,17 @@ export async function GET(req: NextRequest) {
     const regId = searchParams.get("regId");
     const query = searchParams.get("query");
     const search = (searchParams.get("search") || "").trim();
-    const branch = searchParams.get("branch") || undefined;
+    const rawBranch = (searchParams.get("branch") || "").trim();
+    const branch =
+      !rawBranch ||
+      rawBranch.toUpperCase() === "ALL" ||
+      rawBranch === "All Branches" ||
+      rawBranch === "Spiritual Homeopathy Clinic"
+        ? undefined
+        : rawBranch;
+    const strictBranch = searchParams.get("strictBranch") === "true";
     const session = searchParams.get("session") || "ALL"; // TODAY | YESTERDAY | ALL
+    const sortBy = (searchParams.get("sortBy") || "").trim().toLowerCase(); // newest | oldest | az
     const page = parseInt(searchParams.get("page") || "1", 10);
     const pageSize = parseInt(searchParams.get("pageSize") || "25", 10);
 
@@ -95,7 +104,7 @@ export async function GET(req: NextRequest) {
 
       const todayCount = branchPatients.filter(isTodayPatient).length;
       const yesterdayCount = branchPatients.filter(isYesterdayPatient).length;
-      const allCount = globalPatients.length;
+      const allCount = strictBranch ? branchPatients.length : globalPatients.length;
 
       return NextResponse.json({
         success: true,
@@ -107,12 +116,12 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // List patients: TODAY & YESTERDAY stay scoped to the selected branch; ALL (and search) show all branches
+    // List patients: TODAY & YESTERDAY stay scoped to the selected branch; ALL respects branch when strictBranch=true
     let all: any[] = [];
     if (search) {
-      all = await patientService.searchPatients(search, session === "ALL" ? undefined : branch, 200);
+      all = await patientService.searchPatients(search, strictBranch || session !== "ALL" ? branch : undefined, 200);
     } else if (session === "ALL") {
-      all = await patientService.getAllPatients(undefined);
+      all = await patientService.getAllPatients(strictBranch ? branch : undefined);
     } else {
       all = await patientService.getAllPatients(branch);
     }
@@ -151,6 +160,17 @@ export async function GET(req: NextRequest) {
         }
         return false;
       });
+    }
+
+    // Optional sorting before pagination
+    if (sortBy === "az") {
+      all = [...all].sort((a, b) =>
+        String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" })
+      );
+    } else if (sortBy === "oldest") {
+      all = [...all].sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+    } else if (sortBy === "newest") {
+      all = [...all].sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
     }
 
     // Total count before pagination

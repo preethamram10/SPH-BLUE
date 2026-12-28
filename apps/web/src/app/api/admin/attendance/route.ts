@@ -8,6 +8,37 @@ import {
 
 export const dynamic = "force-dynamic";
 
+function proxyAttendancePhotoUrl(raw?: string): string | undefined {
+  const s = String(raw || "").trim();
+  if (!s) return undefined;
+  if (s.startsWith("data:") || s.startsWith("/api/")) return s;
+  if (s.includes("amazonaws.com") || s.startsWith("attendance/")) {
+    return `/api/staff/attendance/image?url=${encodeURIComponent(s)}`;
+  }
+  return s;
+}
+
+function normalizeRecordPhotos<T extends Record<string, any>>(rec: T): T {
+  const out: any = { ...rec };
+  for (const k of [
+    "punchInPhoto",
+    "punchOutPhoto",
+    "shift1PunchInPhoto",
+    "shift1PunchOutPhoto",
+    "shift2PunchInPhoto",
+    "shift2PunchOutPhoto",
+  ]) {
+    if (out[k]) out[k] = proxyAttendancePhotoUrl(out[k]);
+  }
+  if (Array.isArray(out.punches)) {
+    out.punches = out.punches.map((p: any) => ({
+      ...p,
+      ...(p?.photo ? { photo: proxyAttendancePhotoUrl(p.photo) } : {}),
+    }));
+  }
+  return out;
+}
+
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
@@ -26,10 +57,14 @@ export async function GET(req: Request) {
         month || fromDate,
         toDate
       );
+      const normalizedDays = Array.isArray((fullHistory as any)?.days)
+        ? (fullHistory as any).days.map((d: any) => normalizeRecordPhotos(d))
+        : (fullHistory as any)?.days;
       return NextResponse.json({
         success: true,
         view: "full",
         ...fullHistory,
+        ...(normalizedDays ? { days: normalizedDays } : {}),
       });
     }
 
@@ -205,7 +240,7 @@ export async function GET(req: Request) {
 
     return NextResponse.json({
       success: true,
-      records: results,
+      records: results.map((r) => normalizeRecordPhotos(r)),
       employeesList,
     });
   } catch (err: any) {

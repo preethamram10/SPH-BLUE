@@ -1,5 +1,47 @@
 [
   {
+    "id": "NTF-1798455806282-ntwne",
+    "title": "Appointment Booked ✓",
+    "body": "Your appointment is booked for 28-12-2026 at 05:00 PM (Kphb Branch).",
+    "roles": [
+      "PATIENT"
+    ],
+    "branch": "",
+    "phones": [
+      "8374062188"
+    ],
+    "includeAllBranchesForRoles": [],
+    "data": {
+      "type": "PATIENT_APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1798455806269_q6wu"
+    },
+    "createdAt": "2026-12-28T11:03:26.282Z",
+    "readBy": []
+  },
+  {
+    "id": "NTF-1798455806280-npij0",
+    "title": "New Appointment Booked",
+    "body": "Explain • 28-12-2026 05:00 PM (Kphb Branch)",
+    "roles": [
+      "STAFF",
+      "RECEPTION",
+      "HR"
+    ],
+    "branch": "Kphb Branch",
+    "userIds": [],
+    "phones": [],
+    "includeAllBranchesForRoles": [
+      "HR"
+    ],
+    "data": {
+      "type": "APPOINTMENT_BOOKED",
+      "appointmentId": "apt_1798455806269_q6wu",
+      "branch": "Kphb Branch"
+    },
+    "createdAt": "2026-12-28T11:03:26.280Z",
+    "readBy": []
+  },
+  {
     "id": "NTF-1797853455977-tvmlr",
     "title": "Patient App Payment Received ✓",
     "body": "Vaishnavi paid ₹2 via Patient App (Kphb Branch)",

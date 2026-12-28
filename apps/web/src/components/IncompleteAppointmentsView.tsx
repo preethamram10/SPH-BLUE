@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Building2,
   Calendar,
+  CalendarClock,
+  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -12,6 +14,7 @@ import {
   RefreshCw,
   Search,
   User,
+  X,
 } from "lucide-react";
 
 interface IncompleteAppointmentItem {
@@ -22,6 +25,7 @@ interface IncompleteAppointmentItem {
   phone: string;
   branch: string;
   doctorName?: string;
+  doctorId?: string;
   appointmentDate: string;
   timeSlot?: string;
   diseases?: string;
@@ -90,6 +94,82 @@ export default function IncompleteAppointmentsView({ role }: Props) {
   const [totalCount, setTotalCount] = useState<number>(0);
   const [totalPages, setTotalPages] = useState<number>(1);
   const pageSize = 25;
+
+  // Quick Action Modals (Reschedule & Book Appointment)
+  const [actionMode, setActionMode] = useState<"reschedule" | "book" | null>(null);
+  const [actionAppt, setActionAppt] = useState<IncompleteAppointmentItem | null>(null);
+  const [modalDate, setModalDate] = useState<string>("");
+  const [modalSlot, setModalSlot] = useState<string>("10:00 AM");
+  const [modalMode, setModalMode] = useState<string>("In-Clinic");
+  const [modalSaving, setModalSaving] = useState<boolean>(false);
+
+  const openActionModal = (mode: "reschedule" | "book", appt: IncompleteAppointmentItem) => {
+    setActionMode(mode);
+    setActionAppt(appt);
+    const today = toYMD(new Date());
+    setModalDate(mode === "book" ? today : (appt.appointmentDate?.match(/^\d{4}-\d{2}-\d{2}$/) ? appt.appointmentDate : today));
+    setModalSlot(appt.timeSlot || "10:00 AM");
+    setModalMode(appt.consultationMode || "In-Clinic");
+  };
+
+  const handleActionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actionAppt || !actionMode || !modalDate) return;
+    try {
+      setModalSaving(true);
+      if (actionMode === "reschedule") {
+        const res = await fetch("/api/reception/appointments", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "RESCHEDULE",
+            id: actionAppt.id,
+            appointmentDate: modalDate,
+            timeSlot: modalSlot,
+            doctorId: actionAppt.doctorId,
+            doctorName: actionAppt.doctorName,
+            consultationMode: modalMode,
+            branch: actionAppt.branch,
+          }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          alert(data.error || "Failed to reschedule appointment");
+          return;
+        }
+      } else {
+        const res = await fetch("/api/reception/appointments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            patientName: actionAppt.patientName,
+            phone: actionAppt.phone,
+            registrationId: actionAppt.registrationId,
+            diseases: actionAppt.diseases || "Follow-up Consultation",
+            marketingSource: actionAppt.marketingSource || "Old Patient",
+            consultationMode: modalMode,
+            doctorId: actionAppt.doctorId || "doc-1",
+            doctorName: actionAppt.doctorName || "Consultant Doctor",
+            appointmentDate: modalDate,
+            timeSlot: modalSlot,
+            branch: actionAppt.branch,
+          }),
+        });
+        const data = await res.json();
+        if (!data.success) {
+          alert(data.error || "Failed to book appointment");
+          return;
+        }
+      }
+      setActionMode(null);
+      setActionAppt(null);
+      await fetchList();
+    } catch {
+      alert("Network error while saving.");
+    } finally {
+      setModalSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (isReception) {
@@ -409,6 +489,7 @@ export default function IncompleteAppointmentsView({ role }: Props) {
                     <th className="py-3 px-4">Date &amp; Slot</th>
                     <th className="py-3 px-4">Source</th>
                     <th className="py-3 px-4">Stage</th>
+                    <th className="py-3 px-4 text-center">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -453,6 +534,33 @@ export default function IncompleteAppointmentsView({ role }: Props) {
                           {appt.status}
                         </span>
                       </td>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <a
+                            href={`tel:${String(appt.phone || "").replace(/\D/g, "").slice(-10)}`}
+                            title={`Call ${appt.patientName} (${appt.phone})`}
+                            className="w-8 h-8 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 flex items-center justify-center transition"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("book", appt)}
+                            title="Book New Appointment"
+                            className="w-8 h-8 rounded-lg bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#0284c7] flex items-center justify-center transition cursor-pointer"
+                          >
+                            <CalendarPlus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openActionModal("reschedule", appt)}
+                            title="Reschedule Appointment"
+                            className="w-8 h-8 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center transition cursor-pointer"
+                          >
+                            <CalendarClock className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -490,6 +598,111 @@ export default function IncompleteAppointmentsView({ role }: Props) {
           )}
         </div>
       </div>
+
+      {/* Quick Book / Reschedule Modal */}
+      {actionMode && actionAppt && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleActionSubmit}
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-md p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  {actionMode === "reschedule" ? "Reschedule Appointment" : "Book New Appointment"}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {actionAppt.patientName} • {actionAppt.phone} ({actionAppt.branch})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActionMode(null);
+                  setActionAppt(null);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Appointment Date
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={modalDate}
+                  onChange={(e) => setModalDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Time Slot
+                </label>
+                <select
+                  value={modalSlot}
+                  onChange={(e) => setModalSlot(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-white"
+                >
+                  {[
+                    "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM", "12:00 PM", "12:30 PM",
+                    "01:00 PM", "02:00 PM", "04:00 PM", "04:30 PM", "05:00 PM", "05:30 PM",
+                    "06:00 PM", "06:30 PM", "07:00 PM", "07:30 PM", "08:00 PM",
+                  ].map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Consultation Mode
+                </label>
+                <select
+                  value={modalMode}
+                  onChange={(e) => setModalMode(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-800 bg-white"
+                >
+                  <option value="In-Clinic">In-Clinic</option>
+                  <option value="Online">Online</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setActionMode(null);
+                  setActionAppt(null);
+                }}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={modalSaving}
+                className="px-4 py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white text-xs font-extrabold cursor-pointer disabled:opacity-50"
+              >
+                {modalSaving
+                  ? "Saving..."
+                  : actionMode === "reschedule"
+                    ? "Save Reschedule"
+                    : "Confirm Booking"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </main>
   );
 }

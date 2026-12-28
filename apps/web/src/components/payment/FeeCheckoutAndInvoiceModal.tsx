@@ -168,7 +168,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
   const [consultationFee, setConsultationFee] = useState<number>(0);
   const [includeConsultFee, setIncludeConsultFee] = useState<boolean>(true);
 
-  const [medicineDuration, setMedicineDuration] = useState<string>("1 Month");
+  const [medicineDuration, setMedicineDuration] = useState<string>("");
   const [includeMedicineFee, setIncludeMedicineFee] = useState<boolean>(false);
 
   const [medicineItems, setMedicineItems] = useState<MedicineItem[]>([
@@ -404,7 +404,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
             includeConsultFee: !defaultMedOnly, // Target amount
             medicineFee: defaultMedOnly ? (mFee > 0 ? mFee : target) : mFee,
             includeMedicineFee: defaultMedOnly, // Prescribed medicines only when doctor prescribed meds or 1st consult completed
-            medicineDuration: a.medicineDuration || "1 Month",
+            medicineDuration: a.medicineDuration || "",
             medicineItems: existingMeds,
             showDetailedMedicines: false,
             otherCharges: 0,
@@ -872,7 +872,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
         setPaymentType("split");
         setIncludeMedicineFee(true);
       }
-      setMedicineDuration(String(appointment.medicineDuration || "").trim() || "1 Month");
+      setMedicineDuration(String(appointment.medicineDuration || "").trim());
 
       const rawMeds = appointment.medicines || appointment.medicinesList || [];
       const meds = Array.isArray(rawMeds)
@@ -1342,7 +1342,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
   };
 
   // --- DURATION OPTIONS ---
-  const DURATION_OPTIONS = ["15 Days", "1 Month", "2 Months", "3 Months", "6 Months", "1 Year"];
+  const DURATION_OPTIONS = ["1 Month", "2 Months", "3 Months", "6 Months"];
 
   // --- CALCULATIONS ---
   const totalMedicineAmount = useMemo(() => {
@@ -3055,12 +3055,13 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                       <div className="flex items-center gap-2">
                                         <span className="text-xs font-bold text-slate-700">Prescription Duration:</span>
                                         <select
-                                          value={member.medicineDuration || "1 Month"}
+                                          value={member.medicineDuration || ""}
                                           onChange={(e) =>
                                             handleUpdateMemberField(member.appointmentId, "medicineDuration", e.target.value)
                                           }
                                           className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-700"
                                         >
+                                          <option value="">Select Duration</option>
                                           {DURATION_OPTIONS.map((d) => (
                                             <option key={d} value={d}>
                                               {d}
@@ -3201,7 +3202,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                           <button
                                             key={dur}
                                             type="button"
-                                            onClick={() => handleUpdateMemberField(member.appointmentId, "medicineDuration", dur)}
+                                            onClick={() => handleUpdateMemberField(member.appointmentId, "medicineDuration", member.medicineDuration === dur ? "" : dur)}
                                             className={`px-2 py-0.5 rounded text-[10.5px] font-bold border transition cursor-pointer ${member.medicineDuration === dur
                                               ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
                                               : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
@@ -3804,6 +3805,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                     onChange={(e) => setMedicineDuration(e.target.value)}
                                     className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-700"
                                   >
+                                    <option value="">Select Duration</option>
                                     {DURATION_OPTIONS.map((d) => (
                                       <option key={d} value={d}>
                                         {d}
@@ -3947,6 +3949,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                     onChange={(e) => setMedicineDuration(e.target.value)}
                                     className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-700"
                                   >
+                                    <option value="">Select Duration</option>
                                     {DURATION_OPTIONS.map((d) => (
                                       <option key={d} value={d}>
                                         {d}
@@ -4527,6 +4530,11 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                           <div className="font-extrabold text-slate-900 text-sm capitalize">
                             {activeInvoice.patientName}
                           </div>
+                          {(activeInvoice.registrationId || appointment?.registrationId) && (
+                            <div className="text-[11px] font-bold text-[#0284c7] mt-0.5">
+                              Reg ID: {activeInvoice.registrationId || appointment?.registrationId}
+                            </div>
+                          )}
                         </div>
 
                         <div className="pb-1.5 border-b border-slate-100">

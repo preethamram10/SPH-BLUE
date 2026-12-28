@@ -44,13 +44,17 @@ export function useReceptionPatients(params: {
   page: number;
   pageSize?: number;
   search?: string;
+  strictBranch?: boolean;
+  sortBy?: "newest" | "oldest" | "az";
 }) {
-  const cleanBranch = (params.branch || "").replace(/Spiritual Homeopathy/gi, "").trim();
+  const rawBranch = (params.branch || "").replace(/Spiritual Homeopathy/gi, "").trim();
+  const cleanBranch = rawBranch.toUpperCase() === "ALL" ? "ALL" : rawBranch;
   const searchTrim = (params.search || "").trim();
   const pageSize = params.pageSize || 25;
+  const sortBy = params.sortBy || "newest";
 
   return useQuery<PatientsResponse>({
-    queryKey: ["reception-patients", cleanBranch, params.session, params.page, pageSize, searchTrim],
+    queryKey: ["reception-patients", cleanBranch, params.session, params.page, pageSize, searchTrim, Boolean(params.strictBranch), sortBy],
     queryFn: async () => {
       const qParams = new URLSearchParams({
         session: params.session,
@@ -59,6 +63,8 @@ export function useReceptionPatients(params: {
       });
       if (cleanBranch) qParams.set("branch", cleanBranch);
       if (searchTrim) qParams.set("search", searchTrim);
+      if (params.strictBranch) qParams.set("strictBranch", "true");
+      if (sortBy) qParams.set("sortBy", sortBy);
 
       const data = await apiFetch<any>(`/reception/patients?${qParams.toString()}`);
       if (data?.success) {
@@ -87,14 +93,17 @@ export function useReceptionPatients(params: {
  * Single ultra-fast session count hook (< 5ms on server)
  * Returns { TODAY, YESTERDAY, ALL } in ONE call
  */
-export function usePatientSessionCounts(branch?: string) {
-  const cleanBranch = (branch || "").replace(/Spiritual Homeopathy/gi, "").trim();
+export function usePatientSessionCounts(branch?: string, strictBranch?: boolean) {
+  const rawBranch = (branch || "").replace(/Spiritual Homeopathy/gi, "").trim();
+  const cleanBranch = rawBranch.toUpperCase() === "ALL" ? "ALL" : rawBranch;
 
   return useQuery<SessionCountsData>({
-    queryKey: ["reception-patients-summary", cleanBranch],
+    queryKey: ["reception-patients-summary", cleanBranch, Boolean(strictBranch)],
     queryFn: async () => {
-      const q = cleanBranch ? `?summary=true&branch=${encodeURIComponent(cleanBranch)}` : `?summary=true`;
-      const data = await apiFetch<any>(`/reception/patients${q}`);
+      const qParams = new URLSearchParams({ summary: "true" });
+      if (cleanBranch) qParams.set("branch", cleanBranch);
+      if (strictBranch) qParams.set("strictBranch", "true");
+      const data = await apiFetch<any>(`/reception/patients?${qParams.toString()}`);
       if (data?.success && data?.counts) {
         return data.counts;
       }

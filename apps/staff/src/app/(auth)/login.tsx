@@ -83,7 +83,7 @@ export default function StaffLoginScreen() {
 
   // OTP State
   const [step, setStep] = useState<"INPUT" | "OTP">("INPUT");
-  const [otp, setOtp] = useState("");
+  const [otp, setOtp] = useState("1234");
   const [timer, setTimer] = useState(30);
   const [loading, setLoading] = useState(false);
   const [validatedData, setValidatedData] = useState<any>(null);
@@ -212,7 +212,7 @@ export default function StaffLoginScreen() {
 
       setStep("OTP");
       setTimer(120);
-      setOtp("");
+      setOtp("1234");
     } catch (err: any) {
       console.error("[Login] validate-phone error:", err);
       Alert.alert(

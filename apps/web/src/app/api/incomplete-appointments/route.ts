@@ -97,6 +97,12 @@ export async function GET(req: NextRequest) {
     ]);
 
     const { from, to } = resolveDateRange(period, fromDateParam, toDateParam);
+    const todayIST = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
 
     const filtered = (allAppointments || []).filter((a: any) => {
       if (a.isDeleted || a.isHistorical) return false;
@@ -108,9 +114,11 @@ export async function GET(req: NextRequest) {
         if (b !== effectiveBranch.toLowerCase()) return false;
       }
 
+      const ymd = parseApptDateToYMD(a.appointmentDate) || parseApptDateToYMD(a.createdAt);
+      // Exclude future upcoming appointments — only leftover / did-not-start appointments up to today
+      if (!ymd || ymd > todayIST) return false;
+
       if (from || to) {
-        const ymd = parseApptDateToYMD(a.appointmentDate) || parseApptDateToYMD(a.createdAt);
-        if (!ymd) return false;
         if (from && ymd < from) return false;
         if (to && ymd > to) return false;
       }

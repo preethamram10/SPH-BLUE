@@ -1,6 +1,17 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+
+function formatDDMMYYYY(val?: string | null): string {
+  const s = String(val || "").trim();
+  if (!s) return "";
+  const datePart = s.split("T")[0].replace(/\//g, "-");
+  const ymd = datePart.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymd) return `${ymd[3]}-${ymd[2]}-${ymd[1]}`;
+  const dmy = datePart.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (dmy) return datePart;
+  return s;
+}
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -168,12 +179,14 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
           if (Array.isArray(data.appointments)) {
             setAppointments(data.appointments);
 
-            // Collect all prescription images
+            // Collect all unique prescription images (deduplicated by URL)
             const imgs: any[] = [];
+            const seenUrls = new Set<string>();
             data.appointments.forEach((a: any) => {
               if (Array.isArray(a.prescriptionImages)) {
                 a.prescriptionImages.forEach((url: string, imgIdx: number) => {
-                  if (url) {
+                  if (url && !seenUrls.has(url)) {
+                    seenUrls.add(url);
                     imgs.push({
                       url,
                       date: a.appointmentDate || a.createdAt?.slice(0, 10) || "Recent Visit",
@@ -427,7 +440,7 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
     return list;
   }, [appointments, isSortNewest]);
 
-  const latestDateFormatted = latestAppointment?.appointmentDate || "N/A";
+  const latestDateFormatted = latestAppointment?.appointmentDate ? formatDDMMYYYY(latestAppointment.appointmentDate) : "N/A";
 
   const patientFileUrl =
     role === "DOCTOR"
@@ -461,6 +474,7 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                 </div>
                 <p className="text-xs text-slate-500 truncate">
                   📞 {cleanPhone || "No Mobile"} • {patient.branch || "Spiritual Homeopathy"}
+                  {patient.activeFollowUpDate ? ` • Next Follow-Up: ${formatDDMMYYYY(patient.activeFollowUpDate)}` : ""}
                 </p>
               </div>
             </div>
@@ -873,7 +887,7 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                             VISIT #{item.visitNumber || sortedAppointments.length - idx}
                           </span>
                           <span className="font-black text-slate-900 text-xs">
-                            {item.appointmentDate || "Date N/A"}
+                            {formatDDMMYYYY(item.appointmentDate) || "Date N/A"}
                           </span>
                           {item.timeSlot && (
                             <span className="text-xs text-slate-500 font-semibold">• {item.timeSlot}</span>
@@ -941,39 +955,45 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                                 item.followUpInterval !== "Custom Date" &&
                                 item.followUpInterval !== "No Follow-up" &&
                                 item.followUpInterval !== "None" &&
-                                item.followUpInterval !== item.followUpDate
-                                ? `${item.followUpInterval} (${item.followUpDate})`
-                                : item.followUpDate
+                                item.followUpInterval !== item.followUpDate &&
+                                !/^\d{2}-\d{2}-\d{4}$/.test(String(item.followUpInterval).trim()) &&
+                                !/^\d{4}-\d{2}-\d{2}$/.test(String(item.followUpInterval).trim())
+                                ? `${item.followUpInterval} (${formatDDMMYYYY(item.followUpDate)})`
+                                : formatDDMMYYYY(item.followUpDate)
                               : item.followUpInterval}
                           </span>
                         </div>
                       )}
 
-                      {/* Medicine Duration, Rx Text & Saved Diet Plan */}
-                      {((Array.isArray(item.medicinesList) && item.medicinesList.length > 0) ||
-                        (Number(item.medicineFee) > 0 && item.medicineDuration) ||
-                        item.prescriptionText) && (
-                        <div className="bg-sky-50/60 rounded-xl p-3 border border-sky-100 text-xs space-y-1">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="font-black text-sky-900">Rx &amp; Medicine Details</span>
-                            {item.medicineDuration &&
-                              ((Array.isArray(item.medicinesList) && item.medicinesList.length > 0) ||
-                                Number(item.medicineFee) > 0) && (
-                              <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black border border-sky-200">
-                                Duration: {item.medicineDuration}
-                              </span>
+                      {/* Rx Text & Added Medicines */}
+                      {(() => {
+                        const namedMedicines = Array.isArray(item.medicinesList)
+                          ? item.medicinesList
+                              .map((m: any) =>
+                                typeof m === "string"
+                                  ? m.trim()
+                                  : m?.name || m?.medicineName
+                                  ? `${String(m.name || m.medicineName).trim()}${m.dosage ? ` (${m.dosage})` : ""}`
+                                  : ""
+                              )
+                              .filter((s: string) => s && s.toLowerCase() !== "prescribed homeopathy kit")
+                          : [];
+                        const hasRxText = Boolean(item.prescriptionText && String(item.prescriptionText).trim());
+                        if (namedMedicines.length === 0 && !hasRxText) return null;
+                        return (
+                          <div className="bg-sky-50/60 rounded-xl p-3 border border-sky-100 text-xs space-y-1">
+                            <span className="font-black text-sky-900 block">Rx &amp; Medicine Details</span>
+                            {namedMedicines.length > 0 && (
+                              <p className="text-slate-700 text-[11px]">
+                                {namedMedicines.join(", ")}
+                              </p>
+                            )}
+                            {hasRxText && (
+                              <p className="text-slate-600 text-[11px] whitespace-pre-wrap">{item.prescriptionText}</p>
                             )}
                           </div>
-                          {Array.isArray(item.medicinesList) && item.medicinesList.length > 0 && (
-                            <p className="text-slate-700 text-[11px]">
-                              {item.medicinesList.map((m: any) => typeof m === "string" ? m : `${m.name || m.medicineName || "Medicine"}${m.dosage ? ` (${m.dosage})` : ""}`).join(", ")}
-                            </p>
-                          )}
-                          {item.prescriptionText && (
-                            <p className="text-slate-600 text-[11px] whitespace-pre-wrap">{item.prescriptionText}</p>
-                          )}
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {item.dietPlan && String(item.dietPlan).trim().length > 0 && (
                         <details className="bg-emerald-50/70 rounded-xl p-3 border border-emerald-200 text-xs">
@@ -1094,7 +1114,7 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                       </div>
 
                       <div className="p-2 border-t border-slate-100">
-                        <div className="font-bold text-slate-800 text-[11px] truncate">{img.date}</div>
+                        <div className="font-bold text-slate-800 text-[11px] truncate">{formatDDMMYYYY(img.date)}</div>
                         <div className="text-[10px] text-slate-400 truncate">{img.doctorName || "Doctor Prescription"}</div>
                       </div>
                     </div>
@@ -1165,7 +1185,7 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                           return (
                             <tr key={a.id || i} className="hover:bg-slate-50/70 transition-colors">
                               <td className="py-3 px-4 font-bold text-slate-900">
-                                {a.appointmentDate || "Date N/A"}
+                                {formatDDMMYYYY(a.appointmentDate) || "Date N/A"}
                               </td>
                               <td className="py-3 px-4 text-slate-700">{a.doctorName || "Dr. Prashant K Vaidya"}</td>
                               <td className="py-3 px-4 text-slate-500">{a.branch || patient.branch}</td>

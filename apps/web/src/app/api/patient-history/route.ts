@@ -139,6 +139,7 @@ export async function GET(req: NextRequest) {
         sourceLogs: patient?.sourceLogs || [],
         sourceLockedForStaff: Boolean(patient?.sourceLockedForStaff),
         phoneLogs: patient?.phoneLogs || [],
+        activeFollowUpDate: patient?.activeFollowUpDate || latestAppointment?.followUpDate || "",
       },
       siblingProfiles,
       stats: {

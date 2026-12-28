@@ -1,4 +1,15 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
+
+function formatDDMMYYYY(val?: string | null): string {
+  const s = String(val || "").trim();
+  if (!s) return "";
+  const datePart = s.split("T")[0].replace(/\//g, "-");
+  const ymd = datePart.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymd) return `${ymd[3]}-${ymd[2]}-${ymd[1]}`;
+  const dmy = datePart.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (dmy) return datePart;
+  return s;
+}
 import {
   View,
   Text,
@@ -377,7 +388,7 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
     return list;
   }, [appointments, isSortNewest]);
 
-  const latestDateFormatted = latestAppointment?.appointmentDate || "N/A";
+  const latestDateFormatted = latestAppointment?.appointmentDate ? formatDDMMYYYY(latestAppointment.appointmentDate) : "N/A";
 
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom", "left", "right"]}>
@@ -722,7 +733,7 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
                         <View style={styles.visitCardHeader}>
                           <View style={styles.visitNumBadge}>
                             <Text style={styles.visitNumText}>
-                              VISIT #{item.visitNumber || sortedAppointments.length - idx} • {item.appointmentDate} •{" "}
+                              VISIT #{item.visitNumber || sortedAppointments.length - idx} • {formatDDMMYYYY(item.appointmentDate)} •{" "}
                               {item.timeSlot}
                             </Text>
                           </View>
@@ -791,11 +802,11 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
                             <Text style={styles.dateMetaItem}>
                               💳 Payment Date:{" "}
                               <Text style={{ color: isPaid ? "#16a34a" : "#dc2626", fontWeight: "700" }}>
-                                {isPaid ? (item.paidAt ? `${item.paidAt.slice(0, 10)} (Completed)` : "Completed") : "Pending / Unpaid"}
+                                {isPaid ? (item.paidAt ? `${formatDDMMYYYY(item.paidAt)} (Completed)` : "Completed") : "Pending / Unpaid"}
                               </Text>
                             </Text>
                             <Text style={styles.dateMetaItem}>
-                              📅 Appt Date: {item.appointmentDate} • {item.timeSlot}
+                              📅 Appt Date: {formatDDMMYYYY(item.appointmentDate)} • {item.timeSlot}
                             </Text>
                           </View>
                         </View>
@@ -828,23 +839,60 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
                             </Text>
                           </View>
 
-                          <Text style={styles.remediesSubtext}>
-                            Remedies recorded in clinical file
-                            {item.medicineDuration ? ` • Duration: ${item.medicineDuration}` : ""}
-                          </Text>
-
-                          {(Array.isArray(item.medicinesList) && item.medicinesList.length > 0) || item.prescriptionText ? (
-                            <View style={{ backgroundColor: "#f0f9ff", borderRadius: 8, padding: 8, marginTop: 6, borderWidth: 1, borderColor: "#bae6fd" }}>
-                              {Array.isArray(item.medicinesList) && item.medicinesList.length > 0 && (
-                                <Text style={{ fontSize: 11, color: "#0f172a", fontWeight: "600" }}>
-                                  Rx: {item.medicinesList.map((m: any) => typeof m === "string" ? m : `${m.name || m.medicineName || "Medicine"}${m.dosage ? ` (${m.dosage})` : ""}`).join(", ")}
-                                </Text>
-                              )}
-                              {!!item.prescriptionText && (
-                                <Text style={{ fontSize: 11, color: "#334155", marginTop: 3 }}>{item.prescriptionText}</Text>
-                              )}
+                          {/* Follow-up recommendation */}
+                          {((item.followUpDate && String(item.followUpDate).trim() !== "") ||
+                            (item.followUpInterval &&
+                              item.followUpInterval !== "No Follow-up" &&
+                              item.followUpInterval !== "None" &&
+                              item.followUpInterval !== "Custom Date")) && (
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#f0f9ff", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, marginTop: 6, borderWidth: 1, borderColor: "#bae6fd" }}>
+                              <Ionicons name="calendar-outline" size={13} color="#0284c7" />
+                              <Text style={{ fontSize: 11, fontWeight: "700", color: "#0369a1", flex: 1 }}>
+                                Recommended Follow-up:{" "}
+                                {item.followUpDate
+                                  ? item.followUpInterval &&
+                                    item.followUpInterval !== "Custom Date" &&
+                                    item.followUpInterval !== "No Follow-up" &&
+                                    item.followUpInterval !== "None" &&
+                                    item.followUpInterval !== item.followUpDate &&
+                                    !/^\d{2}-\d{2}-\d{4}$/.test(String(item.followUpInterval).trim()) &&
+                                    !/^\d{4}-\d{2}-\d{2}$/.test(String(item.followUpInterval).trim())
+                                    ? `${item.followUpInterval} (${formatDDMMYYYY(item.followUpDate)})`
+                                    : formatDDMMYYYY(item.followUpDate)
+                                  : item.followUpInterval}
+                              </Text>
                             </View>
-                          ) : null}
+                          )}
+
+                          {(() => {
+                            const namedMedicines = Array.isArray(item.medicinesList)
+                              ? item.medicinesList
+                                  .map((m: any) =>
+                                    typeof m === "string"
+                                      ? m.trim()
+                                      : m?.name || m?.medicineName
+                                      ? `${String(m.name || m.medicineName).trim()}${m.dosage ? ` (${m.dosage})` : ""}`
+                                      : ""
+                                  )
+                                  .filter((s: string) => s && s.toLowerCase() !== "prescribed homeopathy kit")
+                              : [];
+                            const hasRxText = Boolean(item.prescriptionText && String(item.prescriptionText).trim());
+                            if (namedMedicines.length === 0 && !hasRxText) return null;
+                            return (
+                              <View style={{ backgroundColor: "#f0f9ff", borderRadius: 8, padding: 8, marginTop: 6, borderWidth: 1, borderColor: "#bae6fd" }}>
+                                {namedMedicines.length > 0 && (
+                                  <Text style={{ fontSize: 11, color: "#0f172a", fontWeight: "600" }}>
+                                    Rx: {namedMedicines.join(", ")}
+                                  </Text>
+                                )}
+                                {hasRxText && (
+                                  <Text style={{ fontSize: 11, color: "#334155", marginTop: namedMedicines.length > 0 ? 3 : 0 }}>
+                                    {item.prescriptionText}
+                                  </Text>
+                                )}
+                              </View>
+                            );
+                          })()}
 
                           {!!item.dietPlan && String(item.dietPlan).trim().length > 0 && (
                             <View style={{ backgroundColor: "#ecfdf5", borderRadius: 8, padding: 8, marginTop: 8, borderWidth: 1, borderColor: "#a7f3d0" }}>
@@ -936,13 +984,12 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
 
                 {/* Upload Prescription Scan Box */}
                 <View style={styles.uploadScanCard}>
-                  <View style={{ flexDirection: "row", alignItems: "center", flex: 1, gap: 10 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", flex: 1, gap: 10, minWidth: 0 }}>
                     <View style={styles.cameraIconCircle}>
-                      <Ionicons name="camera" size={20} color="#0284c7" />
+                      <Ionicons name="camera" size={19} color="#334155" />
                     </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.uploadCardTitle}>Upload Prescription Scan</Text>
-                      <Text style={styles.uploadCardSubtitle}>Camera photo or gallery image for any date</Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.uploadCardTitle} numberOfLines={1}>Upload Prescription Scan</Text>
                     </View>
                   </View>
 
@@ -976,9 +1023,14 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
                       <View key={idx} style={styles.galleryCard}>
                         {/* Header bar */}
                         <View style={styles.galleryCardHeader}>
-                          <View style={styles.galleryTagBadge}>
-                            <Ionicons name="document-text" size={11} color="#0284c7" />
-                            <Text style={styles.galleryTagText}>Img {idx + 1}</Text>
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1, minWidth: 0 }}>
+                            <View style={styles.galleryTagBadge}>
+                              <Ionicons name="document-text" size={11} color="#334155" />
+                              <Text style={styles.galleryTagText}>Img {idx + 1}</Text>
+                            </View>
+                            <Text style={styles.galleryDateText} numberOfLines={1}>
+                              {formatDDMMYYYY(imgItem.date) || "Rx"}
+                            </Text>
                           </View>
 
                           <TouchableOpacity
@@ -988,8 +1040,6 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
                           >
                             <Ionicons name="trash-outline" size={13} color="#dc2626" />
                           </TouchableOpacity>
-
-                          <Text style={styles.galleryDateText}>{imgItem.date?.slice(5) || "Rx"}</Text>
                         </View>
 
                         {/* Image Preview */}
@@ -1088,7 +1138,7 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
                       <View style={styles.visitCardHeader}>
                         <View style={styles.visitNumBadge}>
                           <Text style={styles.visitNumText}>
-                            VISIT #{item.visitNumber || sortedAppointments.length - idx} • PAYMENT {item.appointmentDate} •{" "}
+                            VISIT #{item.visitNumber || sortedAppointments.length - idx} • PAYMENT {formatDDMMYYYY(item.appointmentDate)} •{" "}
                             {item.timeSlot}
                           </Text>
                         </View>
@@ -1797,18 +1847,19 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#f0f9ff",
+    gap: 10,
+    backgroundColor: "#ffffff",
     borderWidth: 1,
-    borderColor: "#bae6fd",
+    borderColor: "#e2e8f0",
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
   },
   cameraIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: "#e0f2fe",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "#f1f5f9",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1819,7 +1870,7 @@ const styles = StyleSheet.create({
   },
   uploadCardSubtitle: {
     fontSize: 10.5,
-    color: "#0284c7",
+    color: "#64748b",
     marginTop: 1,
   },
   addRxBlueBtn: {
@@ -1854,6 +1905,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 6,
     marginBottom: 6,
     paddingHorizontal: 2,
   },
@@ -1861,7 +1913,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#e0f2fe",
+    backgroundColor: "#f1f5f9",
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -1869,7 +1921,7 @@ const styles = StyleSheet.create({
   galleryTagText: {
     fontSize: 9.5,
     fontWeight: "800",
-    color: "#0284c7",
+    color: "#334155",
   },
   galleryDeleteBtn: {
     padding: 2,
