@@ -45,6 +45,11 @@ export async function ensureCameraPermission(): Promise<boolean> {
  * If permanently disabled, offers a direct button to Open Device Settings.
  */
 export async function ensureMediaLibraryPermission(): Promise<boolean> {
+  // Android 13+ (and Android Photo Picker compat) requires zero broad storage/media permissions.
+  if (Platform.OS === "android") {
+    return true;
+  }
+
   try {
     const current = await ImagePicker.getMediaLibraryPermissionsAsync();
     if (current.granted) {

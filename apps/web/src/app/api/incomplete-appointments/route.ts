@@ -122,8 +122,9 @@ export async function GET(req: NextRequest) {
       }
 
       const ymd = parseApptDateToYMD(a.appointmentDate) || parseApptDateToYMD(a.createdAt);
-      // Exclude future upcoming appointments — only leftover / did-not-start appointments up to today
+      // Exclude future upcoming appointments (and exclude today's active appointments unless "today" filter is explicitly selected)
       if (!ymd || ymd > todayIST) return false;
+      if (period.toLowerCase() !== "today" && ymd === todayIST) return false;
 
       if (from || to) {
         if (from && ymd < from) return false;

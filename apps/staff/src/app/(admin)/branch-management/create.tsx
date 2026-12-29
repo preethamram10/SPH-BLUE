@@ -48,18 +48,9 @@ export default function CreateBranchScreen() {
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Pick Photos from Gallery
+  // Pick Photos from Gallery (uses Android System Photo Picker without broad media permissions)
   const handlePickPhotos = async () => {
     try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert(
-          "Permission Required",
-          "Please grant camera roll permissions to upload branch photos."
-        );
-        return;
-      }
-
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
         allowsMultipleSelection: true,

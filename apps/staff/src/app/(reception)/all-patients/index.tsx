@@ -102,7 +102,7 @@ export default function ReceptionAllPatientsScreen() {
         const names = list.map((b: any) => b.name || b).filter(Boolean);
         setBranches(names);
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   useEffect(() => {
@@ -440,7 +440,7 @@ export default function ReceptionAllPatientsScreen() {
           activeOpacity={1}
           onPress={() => setShowFilterModal(false)}
         >
-          <TouchableOpacity activeOpacity={1} style={styles.filterPopupCard} onPress={() => {}}>
+          <TouchableOpacity activeOpacity={1} style={styles.filterPopupCard} onPress={() => { }}>
             <View style={styles.filterHeader}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <View style={styles.filterHeaderIcon}>

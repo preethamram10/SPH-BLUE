@@ -239,14 +239,8 @@ export default function ReceptionBranchCleaningScreen() {
     }
   };
 
-  // Choose from Gallery: adds photo locally with instant green tick mark
+  // Choose from Gallery via Android System Photo Picker (no broad media permissions required)
   const handleChoosePhoto = async (field: CleaningField) => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert("Permission Required", "Gallery permission is required to select photos.");
-      return;
-    }
-
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       quality: 0.7,

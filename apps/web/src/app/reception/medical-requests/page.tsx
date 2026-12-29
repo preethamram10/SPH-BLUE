@@ -874,11 +874,10 @@ function MedicalRequestsContent() {
                       key={opt.key}
                       type="button"
                       onClick={() => setRequestBillType(opt.key)}
-                      className={`py-2 px-3 rounded-xl text-xs font-extrabold border-2 transition cursor-pointer ${
-                        requestBillType === opt.key
-                          ? "bg-sky-50 border-[#0284c7] text-[#0284c7]"
-                          : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
-                      }`}
+                      className={`py-2 px-3 rounded-xl text-xs font-extrabold border-2 transition cursor-pointer ${requestBillType === opt.key
+                        ? "bg-sky-50 border-[#0284c7] text-[#0284c7]"
+                        : "bg-white border-slate-200 text-slate-700 hover:bg-slate-50"
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -912,8 +911,8 @@ function MedicalRequestsContent() {
                     {requestBillType === "consultation"
                       ? "Consultation Fee (₹) *"
                       : requestBillType === "consult_and_med"
-                      ? "Consultation & Medicine Fee (₹) *"
-                      : "Total Medicine Fee (₹) *"}
+                        ? "Consultation & Medicine Fee (₹) *"
+                        : "Total Medicine Fee (₹) *"}
                   </label>
                   <input
                     type="number"
@@ -928,136 +927,136 @@ function MedicalRequestsContent() {
 
             {/* FORM CARD 2: PRESCRIBED MEDICINES TABLE */}
             {requestBillType !== "consultation" && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs mb-6">
-              <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-6 w-6 items-center justify-center rounded-md bg-lime-600 text-white font-extrabold text-xs">
-                    2
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs mb-6">
+                <div className="flex items-center justify-between mb-4 border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="flex h-6 w-6 items-center justify-center rounded-md bg-lime-600 text-white font-extrabold text-xs">
+                      2
+                    </div>
+                    <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wide">
+                      Prescribed Medicines
+                    </h2>
                   </div>
-                  <h2 className="text-sm font-extrabold text-slate-800 uppercase tracking-wide">
-                    Prescribed Medicines
-                  </h2>
+
+                  <button
+                    type="button"
+                    onClick={handleAddMedicineRow}
+                    className="flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 transition cursor-pointer"
+                  >
+                    <Plus size={14} /> Add Medicine
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleAddMedicineRow}
-                  className="flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3 py-1.5 text-xs font-extrabold text-sky-700 hover:bg-sky-100 transition cursor-pointer"
-                >
-                  <Plus size={14} /> Add Medicine
-                </button>
-              </div>
+                {/* Real-time Fee Match Indicator */}
+                {totalAmount > 0 && (
+                  <div
+                    className={`flex items-center gap-2 px-3 py-2 rounded-xl mb-4 text-xs font-bold border transition ${medicinesSum === totalAmount
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                      : "bg-amber-50 border-amber-200 text-amber-800"
+                      }`}
+                  >
+                    {medicinesSum === totalAmount ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+                    )}
+                    <span>
+                      {medicinesSum === totalAmount
+                        ? `Medicines Total: ₹${medicinesSum} (Equals Total Fee ₹${totalAmount} ✓)`
+                        : `Medicines Total: ₹${medicinesSum} / ₹${totalAmount} (Must equal Total Fee ₹${totalAmount} • Diff: ₹${Math.abs(totalAmount - medicinesSum)})`}
+                    </span>
+                  </div>
+                )}
 
-              {/* Real-time Fee Match Indicator */}
-              {totalAmount > 0 && (
-                <div
-                  className={`flex items-center gap-2 px-3 py-2 rounded-xl mb-4 text-xs font-bold border transition ${medicinesSum === totalAmount
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-                    : "bg-amber-50 border-amber-200 text-amber-800"
-                    }`}
-                >
-                  {medicinesSum === totalAmount ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-                  )}
-                  <span>
-                    {medicinesSum === totalAmount
-                      ? `Medicines Total: ₹${medicinesSum} (Equals Total Fee ₹${totalAmount} ✓)`
-                      : `Medicines Total: ₹${medicinesSum} / ₹${totalAmount} (Must equal Total Fee ₹${totalAmount} • Diff: ₹${Math.abs(totalAmount - medicinesSum)})`}
-                  </span>
-                </div>
-              )}
-
-              {/* Medicines Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                      <th className="py-2.5 px-3">#</th>
-                      <th className="py-2.5 px-3 w-5/12">Remedy Name &amp; Potency *</th>
-                      <th className="py-2.5 px-3 w-3/12">Form / Type</th>
-                      <th className="py-2.5 px-3 w-3/12">Dosage &amp; Timing</th>
-                      <th className="py-2.5 px-3 text-right">Price (₹)</th>
-                      <th className="py-2.5 px-3 text-center">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {medicines.map((m, idx) => (
-                      <tr key={m.id} className="hover:bg-slate-50/60 transition">
-                        <td className="py-2.5 px-3 font-bold text-slate-400">{idx + 1}</td>
-
-                        {/* Remedy Name */}
-                        <td className="py-2 px-3">
-                          <input
-                            type="text"
-                            placeholder="e.g. Arsenicum Album 200CH"
-                            value={m.name}
-                            onChange={(e) => handleUpdateMedicine(m.id, "name", e.target.value)}
-                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
-                          />
-                        </td>
-
-                        {/* Form Type Dropdown */}
-                        <td className="py-2 px-3">
-                          <select
-                            value={m.type}
-                            onChange={(e) => handleUpdateMedicine(m.id, "type", e.target.value)}
-                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
-                          >
-                            {MEDICINE_TYPE_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* Timing Dropdown */}
-                        <td className="py-2 px-3">
-                          <select
-                            value={m.timing}
-                            onChange={(e) => handleUpdateMedicine(m.id, "timing", e.target.value)}
-                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
-                          >
-                            {DOSAGE_TIMING_OPTIONS.map((opt) => (
-                              <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* Individual Price */}
-                        <td className="py-2 px-3 text-right">
-                          <input
-                            type="number"
-                            placeholder="0"
-                            value={m.amount || ""}
-                            onChange={(e) =>
-                              handleUpdateMedicine(m.id, "amount", Number(e.target.value))
-                            }
-                            className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right text-xs font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
-                          />
-                        </td>
-
-                        {/* Delete Button */}
-                        <td className="py-2 px-3 text-center">
-                          <button
-                            type="button"
-                            disabled={medicines.length <= 1}
-                            onClick={() => handleRemoveMedicineRow(m.id)}
-                            className="rounded p-1 text-slate-400 hover:text-red-600 disabled:opacity-20 transition cursor-pointer"
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </td>
+                {/* Medicines Table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-slate-50 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                        <th className="py-2.5 px-3">#</th>
+                        <th className="py-2.5 px-3 w-5/12">Remedy Name &amp; Potency *</th>
+                        <th className="py-2.5 px-3 w-3/12">Form / Type</th>
+                        <th className="py-2.5 px-3 w-3/12">Dosage &amp; Timing</th>
+                        <th className="py-2.5 px-3 text-right">Price (₹)</th>
+                        <th className="py-2.5 px-3 text-center">Action</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {medicines.map((m, idx) => (
+                        <tr key={m.id} className="hover:bg-slate-50/60 transition">
+                          <td className="py-2.5 px-3 font-bold text-slate-400">{idx + 1}</td>
+
+                          {/* Remedy Name */}
+                          <td className="py-2 px-3">
+                            <input
+                              type="text"
+                              placeholder="e.g. Arsenicum Album 200CH"
+                              value={m.name}
+                              onChange={(e) => handleUpdateMedicine(m.id, "name", e.target.value)}
+                              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
+                            />
+                          </td>
+
+                          {/* Form Type Dropdown */}
+                          <td className="py-2 px-3">
+                            <select
+                              value={m.type}
+                              onChange={(e) => handleUpdateMedicine(m.id, "type", e.target.value)}
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
+                            >
+                              {MEDICINE_TYPE_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          {/* Timing Dropdown */}
+                          <td className="py-2 px-3">
+                            <select
+                              value={m.timing}
+                              onChange={(e) => handleUpdateMedicine(m.id, "timing", e.target.value)}
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 focus:border-sky-500 focus:outline-none"
+                            >
+                              {DOSAGE_TIMING_OPTIONS.map((opt) => (
+                                <option key={opt.value} value={opt.value}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          {/* Individual Price */}
+                          <td className="py-2 px-3 text-right">
+                            <input
+                              type="number"
+                              placeholder="0"
+                              value={m.amount || ""}
+                              onChange={(e) =>
+                                handleUpdateMedicine(m.id, "amount", Number(e.target.value))
+                              }
+                              className="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-right text-xs font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
+                            />
+                          </td>
+
+                          {/* Delete Button */}
+                          <td className="py-2 px-3 text-center">
+                            <button
+                              type="button"
+                              disabled={medicines.length <= 1}
+                              onClick={() => handleRemoveMedicineRow(m.id)}
+                              className="rounded p-1 text-slate-400 hover:text-red-600 disabled:opacity-20 transition cursor-pointer"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-            </div>
             )}
 
             {/* FORM CARD 3: CLINICAL NOTES / SPECIAL INSTRUCTIONS */}

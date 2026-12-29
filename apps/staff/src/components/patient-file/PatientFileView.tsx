@@ -513,14 +513,9 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
     }
   };
 
-  // Upload Photo from Gallery with Smart Compression & Local Attachment (Uploads to S3 on Save)
+  // Upload Photo from Gallery via Android System Photo Picker (Uploads to S3 on Save)
   const handlePickImage = async () => {
     try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert("Permission Required", "Camera roll access is needed to upload prescriptions.");
-        return;
-      }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: false,

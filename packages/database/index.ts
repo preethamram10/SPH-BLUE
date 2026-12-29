@@ -2065,6 +2065,17 @@ export interface AppointmentRecord {
   isFollowUpBooked?: boolean;
   followUpBookedAppointmentId?: string;
   followUpBookedAt?: string;
+  rescheduleHistory?: Array<{
+    fromDate: string;
+    fromTimeSlot: string;
+    toDate: string;
+    toTimeSlot: string;
+    fromDoctorName?: string;
+    toDoctorName?: string;
+    fromBranch?: string;
+    toBranch?: string;
+    rescheduledAt: string;
+  }>;
   consultationFee?: number;
   dietPlan?: string;
   isSentToReception?: boolean;
@@ -4670,9 +4681,37 @@ export const appointmentService = {
     const store = getAppointmentsStore();
     const appt = store.find((a) => a.id === id || a.token === id);
     if (!appt) return null;
+    const nowIso = new Date().toISOString();
+    const prevDate = appt.appointmentDate;
+    const prevTimeSlot = appt.timeSlot;
+    const prevDoctorName = appt.doctorName;
+    const prevBranch = appt.branch;
+    if (
+      prevDate !== newDate ||
+      prevTimeSlot !== newTimeSlot ||
+      (doctorName && prevDoctorName !== doctorName) ||
+      (branch && prevBranch !== branch)
+    ) {
+      if (!Array.isArray(appt.rescheduleHistory)) {
+        appt.rescheduleHistory = [];
+      }
+      appt.rescheduleHistory.push({
+        fromDate: prevDate,
+        fromTimeSlot: prevTimeSlot,
+        toDate: newDate,
+        toTimeSlot: newTimeSlot,
+        ...(doctorName && prevDoctorName !== doctorName
+          ? { fromDoctorName: prevDoctorName, toDoctorName: doctorName }
+          : {}),
+        ...(branch && prevBranch !== branch
+          ? { fromBranch: prevBranch, toBranch: branch }
+          : {}),
+        rescheduledAt: nowIso,
+      });
+    }
     appt.appointmentDate = newDate;
     appt.timeSlot = newTimeSlot;
-    appt.updatedAt = new Date().toISOString();
+    appt.updatedAt = nowIso;
     if (doctorId) appt.doctorId = doctorId;
     if (doctorName) appt.doctorName = doctorName;
     if (consultationMode) {
@@ -5376,9 +5415,9 @@ export const branchTargetService = {
           Boolean(a.paymentMethod);
         if (!isPaidOrCompleted) return false;
 
-        // Check if appointment falls in the specified monthYear
-        if (a.paidAt && typeof a.paidAt === "string" && a.paidAt.startsWith(activeMonth)) {
-          return true;
+        // If paidAt is recorded, count revenue strictly in the payment month so rescheduling never double-counts across months
+        if (a.paidAt && typeof a.paidAt === "string" && a.paidAt.trim().length >= 7) {
+          return a.paidAt.startsWith(activeMonth);
         }
         if (a.appointmentDate && typeof a.appointmentDate === "string") {
           const parts = a.appointmentDate.split("-");
@@ -10996,6 +11035,9 @@ export interface PatientAppUserRecord {
   createdAt: string;
   updatedAt: string;
   lastLoginAt?: string;
+  isDeleted?: boolean;
+  deletionRequestedAt?: string;
+  deletionScheduledAt?: string;
 }
 
 function getPatientAppUsersStorePath(): string {
@@ -11086,6 +11128,9 @@ export const patientAppUserService = {
       existing.name = params.name.trim() || existing.name;
       existing.address = params.address.trim() || existing.address;
       if (params.patientRegId) existing.patientRegId = params.patientRegId;
+      existing.isDeleted = false;
+      existing.deletionRequestedAt = undefined;
+      existing.deletionScheduledAt = undefined;
       existing.updatedAt = now;
       existing.lastLoginAt = now;
       savePatientAppUsersToDisk(store);
@@ -11116,6 +11161,40 @@ export const patientAppUserService = {
     found.updatedAt = now;
     savePatientAppUsersToDisk(store);
     return found;
+  },
+
+  async requestAccountDeletion(phone: string): Promise<{ deletionScheduledAt: string }> {
+    const clean10 = String(phone || "").replace(/\D/g, "").slice(-10);
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
+    const deletionScheduledAt = new Date(nowMs + 60 * 60 * 1000).toISOString();
+    if (clean10.length !== 10) {
+      return { deletionScheduledAt };
+    }
+    const store = getPatientAppUsersStore();
+    const existing = store.find(
+      (u) => String(u.phone || "").replace(/\D/g, "").slice(-10) === clean10
+    );
+    if (existing) {
+      existing.isDeleted = true;
+      existing.deletionRequestedAt = now;
+      existing.deletionScheduledAt = deletionScheduledAt;
+      existing.updatedAt = now;
+    } else {
+      store.push({
+        id: `pa_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        phone: clean10,
+        name: "Deleted User",
+        address: "",
+        createdAt: now,
+        updatedAt: now,
+        isDeleted: true,
+        deletionRequestedAt: now,
+        deletionScheduledAt,
+      });
+    }
+    savePatientAppUsersToDisk(store);
+    return { deletionScheduledAt };
   },
 };
 

@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     }
 
     const user = await patientAppUserService.findById(decoded.patientUserId);
-    if (!user) {
+    if (!user || user.isDeleted) {
       return NextResponse.json({ authenticated: false, error: "Account not found" }, { status: 401 });
     }
 
@@ -114,6 +114,13 @@ export async function POST(req: NextRequest) {
       }
 
       let existing = await patientAppUserService.findByPhone(cleanPhone);
+      if (existing && (existing.isDeleted || existing.deletionScheduledAt)) {
+        return NextResponse.json({
+          success: true,
+          isNewUser: true,
+          phone: cleanPhone,
+        });
+      }
       const clinicProfiles = await patientService.getProfilesByPhone(cleanPhone);
 
       if (!existing && clinicProfiles.length > 0) {
@@ -215,6 +222,22 @@ export async function POST(req: NextRequest) {
           address: created.address,
           registrationId: created.patientRegId,
         },
+      });
+    }
+
+    if (action === "delete_account") {
+      if (cleanPhone.length !== 10) {
+        return NextResponse.json(
+          { success: false, error: "Valid 10-digit mobile number is required." },
+          { status: 400 }
+        );
+      }
+      const result = await patientAppUserService.requestAccountDeletion(cleanPhone);
+      return NextResponse.json({
+        success: true,
+        deletionScheduledAt: result.deletionScheduledAt,
+        message:
+          "Your Patient App account is scheduled for deletion in 1 hour. Your clinic visit history and medical records remain safely saved.",
       });
     }
 

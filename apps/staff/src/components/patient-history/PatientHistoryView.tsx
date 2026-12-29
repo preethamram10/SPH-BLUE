@@ -104,6 +104,7 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
   });
 
   const [appointments, setAppointments] = useState<any[]>([]);
+  const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
   const [latestAppointment, setLatestAppointment] = useState<any>(null);
   const [allImages, setAllImages] = useState<any[]>([]);
 
@@ -149,6 +150,9 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
           setSiblingProfiles(res.siblingProfiles);
         }
         if (res.stats) setStats(res.stats);
+        setUpcomingAppointments(
+          Array.isArray(res.upcomingAppointments) ? res.upcomingAppointments : []
+        );
         if (Array.isArray(res.appointments)) setAppointments(res.appointments);
         if (res.latestAppointment) setLatestAppointment(res.latestAppointment);
         if (Array.isArray(res.allPrescriptionImages)) setAllImages(res.allPrescriptionImages);
@@ -686,6 +690,57 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
             {/* ============================================================== */}
             {activeTab === "history" && (
               <View style={styles.tabSection}>
+                {upcomingAppointments.length > 0 && (
+                  <View style={styles.upcomingCard}>
+                    <View style={styles.upcomingHeader}>
+                      <Ionicons name="calendar-outline" size={16} color="#047857" />
+                      <Text style={styles.upcomingTitle}>
+                        Upcoming Appointments ({upcomingAppointments.length})
+                      </Text>
+                    </View>
+                    {upcomingAppointments.map((up, uIdx) => {
+                      const lastReschedule =
+                        Array.isArray(up.rescheduleHistory) && up.rescheduleHistory.length > 0
+                          ? up.rescheduleHistory[up.rescheduleHistory.length - 1]
+                          : null;
+                      return (
+                        <View key={up.id || uIdx} style={styles.upcomingRow}>
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <View style={styles.upcomingTopRow}>
+                              <Text style={styles.upcomingDateText}>
+                                {formatDDMMYYYY(up.appointmentDate) || "Date N/A"}
+                              </Text>
+                              {up.timeSlot ? (
+                                <Text style={styles.upcomingSlotText}>• {up.timeSlot}</Text>
+                              ) : null}
+                              {up.token ? (
+                                <View style={styles.upcomingTokenBadge}>
+                                  <Text style={styles.upcomingTokenText}>{up.token}</Text>
+                                </View>
+                              ) : null}
+                            </View>
+                            <Text style={styles.upcomingMetaText} numberOfLines={1}>
+                              {up.doctorName || "Doctor Assigned"} • {up.branch || patient.branch} •{" "}
+                              {up.consultationMode || "In-Clinic"}
+                            </Text>
+                            {lastReschedule ? (
+                              <View style={styles.rescheduledBadge}>
+                                <Text style={styles.rescheduledBadgeText}>
+                                  Rescheduled from {formatDDMMYYYY(lastReschedule.fromDate)}
+                                  {lastReschedule.fromTimeSlot ? ` (${lastReschedule.fromTimeSlot})` : ""}
+                                </Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <View style={styles.upcomingStatusPill}>
+                            <Text style={styles.upcomingStatusText}>{up.status || "WAITING"}</Text>
+                          </View>
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+
                 <View style={styles.subHeaderRow}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                     <Ionicons name="filter-outline" size={15} color="#0f172a" />
@@ -1944,6 +1999,93 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(15, 23, 42, 0.7)",
     borderRadius: 12,
     padding: 4,
+  },
+  upcomingCard: {
+    backgroundColor: "#ecfdf5",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#a7f3d0",
+    padding: 12,
+    gap: 8,
+  },
+  upcomingHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  upcomingTitle: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: "#065f46",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  upcomingRow: {
+    backgroundColor: "#ffffff",
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#d1fae5",
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  upcomingTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 5,
+  },
+  upcomingDateText: {
+    fontSize: 13,
+    fontWeight: "900",
+    color: "#0f172a",
+  },
+  upcomingSlotText: {
+    fontSize: 12,
+    fontWeight: "800",
+    color: "#047857",
+  },
+  upcomingTokenBadge: {
+    backgroundColor: "#f1f5f9",
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 5,
+  },
+  upcomingTokenText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#334155",
+  },
+  upcomingMetaText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#475569",
+  },
+  rescheduledBadge: {
+    alignSelf: "flex-start",
+    backgroundColor: "#fef3c7",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 5,
+    marginTop: 2,
+  },
+  rescheduledBadgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#92400e",
+  },
+  upcomingStatusPill: {
+    backgroundColor: "#d1fae5",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  upcomingStatusText: {
+    fontSize: 10,
+    fontWeight: "800",
+    color: "#065f46",
   },
   paymentSummaryCard: {
     backgroundColor: "#ffffff",

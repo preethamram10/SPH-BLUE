@@ -26,7 +26,6 @@ export const MOBILE_SOURCE_OPTIONS = [
   "Old Patient",
   "Referral",
   "Google",
-  "Google Search",
   "Youtube",
   "Walk-in",
   "Practo",

@@ -28,6 +28,7 @@ export default function MyProfileScreen() {
   const [profile, setProfile] = useState<PatientSessionProfile | null>(null);
   const [savedProfiles, setSavedProfiles] = useState<SavedPatientProfile[]>([]);
   const [rewardPoints, setRewardPoints] = useState(0);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [infoModal, setInfoModal] = useState<"PERSONAL" | "PRIVACY" | "HELP" | "ABOUT" | null>(
     null
   );
@@ -49,6 +50,42 @@ export default function MyProfileScreen() {
       getSavedPatientProfiles().then(setSavedProfiles);
     }, [])
   );
+
+  const handleDeleteAccount = () => {
+    if (deletingAccount) return;
+    Alert.alert(
+      "Delete Account",
+      "Your Patient App account will be deleted after 1 hour.\n\nYour clinic visit history, diet plans, and medical records will remain safely saved on our server. If you log in again later, you will need to register and enter your details again.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete Account",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              setDeletingAccount(true);
+              const phone = profile?.phone || "";
+              if (phone) {
+                await patientFetch<any>("/patient-app/auth", {
+                  method: "POST",
+                  body: JSON.stringify({ action: "delete_account", phone }),
+                });
+              }
+              await clearPatientSession();
+              router.replace("/(auth)/login");
+            } catch (err: any) {
+              Alert.alert(
+                "Delete Account",
+                err?.message || "Unable to schedule account deletion. Please try again."
+              );
+            } finally {
+              setDeletingAccount(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const handleLogout = () => {
     Alert.alert("Logout", "Are you sure you want to sign out?", [
@@ -280,6 +317,19 @@ export default function MyProfileScreen() {
             ))}
           </View>
         </View>
+
+        {/* Delete Account */}
+        <TouchableOpacity
+          style={[styles.deleteAccountBtn, deletingAccount && { opacity: 0.6 }]}
+          activeOpacity={0.82}
+          disabled={deletingAccount}
+          onPress={handleDeleteAccount}
+        >
+          <Ionicons name="trash-outline" size={18} color="#dc2626" />
+          <Text style={styles.deleteAccountText}>
+            {deletingAccount ? "Scheduling Deletion..." : "Delete Account"}
+          </Text>
+        </TouchableOpacity>
 
         {/* Logout */}
         <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.82} onPress={handleLogout}>
@@ -550,6 +600,19 @@ const styles = StyleSheet.create({
   },
   menuLabel: { fontSize: 14, fontWeight: "700", color: "#1e293b" },
   menuSub: { fontSize: 11.5, color: "#64748b", marginTop: 1 },
+  deleteAccountBtn: {
+    backgroundColor: "#fef2f2",
+    borderRadius: 16,
+    paddingVertical: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#fecaca",
+    marginBottom: 10,
+  },
+  deleteAccountText: { color: "#b91c1c", fontSize: 14, fontWeight: "800" },
   logoutBtn: {
     backgroundColor: "#ffffff",
     borderRadius: 16,

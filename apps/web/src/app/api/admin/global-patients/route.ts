@@ -86,12 +86,25 @@ export async function GET(req: NextRequest) {
           const patSrc = String((p as any).source || (p as any).marketingSource || "").trim();
           if ((p as any).sourceLockedForStaff && patSrc) return patSrc;
           const isDefaultWalkIn =
-            !patSrc || ["walk-in", "walk-in direct", "old patient"].includes(patSrc.toLowerCase());
+            !patSrc ||
+            ["walk-in", "walk-in direct", "old patient", "uploaded prescription record"].includes(
+              patSrc.toLowerCase()
+            );
           const optedFromAppts = sortedAppts
             .map((a) => String(a.marketingSource || "").trim())
-            .find((s) => s && !["walk-in", "walk-in direct", "old patient"].includes(s.toLowerCase()));
+            .find(
+              (s) =>
+                s &&
+                !["walk-in", "walk-in direct", "old patient", "uploaded prescription record"].includes(
+                  s.toLowerCase()
+                )
+            );
           if (isDefaultWalkIn && optedFromAppts) return optedFromAppts;
-          return patSrc || String(latest?.marketingSource || "Walk-in");
+          if (patSrc.toLowerCase() === "uploaded prescription record") return "Old Patient";
+          const fallbackSrc = String(latest?.marketingSource || "Walk-in");
+          return fallbackSrc.toLowerCase() === "uploaded prescription record"
+            ? "Old Patient"
+            : patSrc || fallbackSrc;
         })(),
         sourceLogs: (p as any).sourceLogs || [],
         sourceLockedForStaff: Boolean((p as any).sourceLockedForStaff),

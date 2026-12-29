@@ -122,6 +122,7 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
   });
 
   const [appointments, setAppointments] = useState<any[]>([]);
+  const [upcomingAppointments, setUpcomingAppointments] = useState<any[]>([]);
   const [latestAppointment, setLatestAppointment] = useState<any>(null);
   const [allImages, setAllImages] = useState<any[]>([]);
 
@@ -176,6 +177,9 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
           if (data.latestAppointment) {
             setLatestAppointment(data.latestAppointment);
           }
+          setUpcomingAppointments(
+            Array.isArray(data.upcomingAppointments) ? data.upcomingAppointments : []
+          );
           if (Array.isArray(data.appointments)) {
             setAppointments(data.appointments);
 
@@ -857,6 +861,65 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
           {/* TAB 1: ALL HISTORY */}
           {activeTab === "history" && (
             <div className="space-y-3">
+              {/* Upcoming Booked Appointments */}
+              {!isLoading && upcomingAppointments.length > 0 && (
+                <div className="bg-emerald-50/70 rounded-2xl border border-emerald-200 p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4 text-emerald-700" />
+                      <h3 className="text-xs font-black uppercase tracking-wider text-emerald-900">
+                        Upcoming Appointments ({upcomingAppointments.length})
+                      </h3>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {upcomingAppointments.map((up, uIdx) => {
+                      const lastReschedule =
+                        Array.isArray(up.rescheduleHistory) && up.rescheduleHistory.length > 0
+                          ? up.rescheduleHistory[up.rescheduleHistory.length - 1]
+                          : null;
+                      return (
+                        <div
+                          key={up.id || uIdx}
+                          className="bg-white rounded-xl border border-emerald-200/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <div className="space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-black text-slate-900 text-xs">
+                                {formatDDMMYYYY(up.appointmentDate) || "Date N/A"}
+                              </span>
+                              {up.timeSlot && (
+                                <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
+                                  <Clock className="w-3 h-3" />
+                                  {up.timeSlot}
+                                </span>
+                              )}
+                              {up.token && (
+                                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-bold text-[10px]">
+                                  {up.token}
+                                </span>
+                              )}
+                              {lastReschedule && (
+                                <span className="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold text-[10px]">
+                                  Rescheduled from {formatDDMMYYYY(lastReschedule.fromDate)}
+                                  {lastReschedule.fromTimeSlot ? ` (${lastReschedule.fromTimeSlot})` : ""}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] font-semibold text-slate-600">
+                              {up.doctorName || "Doctor Assigned"} • {up.branch || patient.branch} • {up.consultationMode || "In-Clinic"}
+                            </p>
+                          </div>
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-[10px] uppercase">
+                            {up.status || "WAITING"}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {isLoading ? (
                 <div className="p-12 text-center text-slate-400 font-semibold text-xs">
                   Loading patient consultation history...

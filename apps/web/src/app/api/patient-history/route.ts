@@ -75,6 +75,29 @@ export async function GET(req: NextRequest) {
       return false;
     });
 
+    // Upcoming / active booked appointments for this patient profile (not completed, cancelled, or no-show)
+    const toSortableYMD = (val?: string) => {
+      const s = String(val || "").trim().split("T")[0].replace(/\//g, "-");
+      const dmy = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+      if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
+      return s;
+    };
+
+    const upcomingAppts = allAppts
+      .filter((a) => {
+        if (a.isDeleted) return false;
+        if (a.status === "CANCELLED" || a.status === "COMPLETED" || a.status === "NO_SHOW") {
+          return false;
+        }
+        if (cleanRegId) {
+          return (a.registrationId || "").trim().toUpperCase() === cleanRegId;
+        }
+        return false;
+      })
+      .sort((a, b) =>
+        toSortableYMD(a.appointmentDate).localeCompare(toSortableYMD(b.appointmentDate))
+      );
+
     // Sort newest first by date and createdAt
     patientAppts.sort((a, b) => {
       const dtA = a.appointmentDate || a.createdAt || "";
@@ -150,6 +173,21 @@ export async function GET(req: NextRequest) {
         totalImages: allPrescriptionImages.length,
       },
       latestAppointment,
+      upcomingAppointments: upcomingAppts.map((a) => ({
+        id: a.id,
+        token: a.token,
+        appointmentDate: a.appointmentDate,
+        timeSlot: a.timeSlot,
+        doctorId: a.doctorId,
+        doctorName: a.doctorName,
+        branch: a.branch || patient?.branch,
+        consultationMode: (a.consultationMode || "").toLowerCase().includes("online") ? "Online" : "In-Clinic",
+        status: a.status,
+        isFeeCollected: Boolean(a.isFeeCollected || a.paidAt),
+        rescheduleHistory: Array.isArray((a as any).rescheduleHistory) ? (a as any).rescheduleHistory : [],
+        updatedAt: a.updatedAt,
+        createdAt: a.createdAt,
+      })),
       appointments: patientAppts.map((a, idx) => ({
         id: a.id,
         token: a.token || `SPH-${idx + 1}`,
@@ -236,7 +274,7 @@ export async function POST(req: NextRequest) {
           patientName: body.patientName || "Patient",
           phone: body.phone || "9999999999",
           branch: body.branch || "Clinic Branch",
-          marketingSource: "Uploaded Prescription Record",
+          marketingSource: "Old Patient",
           consultationMode: "In-Clinic",
           doctorId: "doc-1",
           doctorName: "Dr. Prashant K Vaidya",
