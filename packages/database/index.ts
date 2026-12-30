@@ -4564,7 +4564,18 @@ export const appointmentService = {
       apptDateNorm < resolvedExistingFU
     );
 
-    const submittedFU = data.followUpDate !== undefined ? data.followUpDate.trim() : "";
+    let submittedFU = data.followUpDate !== undefined ? data.followUpDate.trim() : "";
+    if (
+      !submittedFU &&
+      data.followUpInterval &&
+      !["no follow-up", "none", "no_followup", "custom date"].includes(data.followUpInterval.trim().toLowerCase())
+    ) {
+      const resolvedFromInterval = resolveFollowUpToDate(data.followUpInterval, apptDateNorm);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(resolvedFromInterval)) {
+        const [ry, rm, rd] = resolvedFromInterval.split("-");
+        submittedFU = `${rd}-${rm}-${ry}`;
+      }
+    }
     const submittedFUNorm = submittedFU ? resolveFollowUpToDate(submittedFU, apptDateNorm) : "";
     const isUnchangedInheritedFU = Boolean(
       appt.inheritedFollowUp &&
