@@ -32,6 +32,7 @@ import {
   ChevronRight,
   History,
   Utensils,
+  Share2,
 } from "lucide-react";
 import LogoutConfirmModal from "@/components/LogoutConfirmModal";
 
@@ -134,6 +135,7 @@ export default function AdminSidebar({ currentPath }: AdminSidebarProps) {
     {
       title: "TELECALLING & FOLLOW-UPS",
       items: [
+        { label: "CRM Leads (Meta)", href: "/admin/crm-leads", icon: Share2 },
         { label: "All Follow-Ups", href: "/admin/all-follow-ups", icon: CalendarCheck },
         { label: "Telecaller Accounts", href: "/admin/telecaller-accounts", icon: Headphones },
         { label: "Telecaller Updates", href: "/admin/telecaller-updates", icon: PhoneCall },
