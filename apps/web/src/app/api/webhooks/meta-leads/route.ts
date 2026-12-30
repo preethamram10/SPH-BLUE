@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
       const a = Buffer.from(sigHeader);
       const b = Buffer.from(expectedSig);
       if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        console.warn("[Meta Webhook] X-Hub-Signature-256 mismatch — check Meta App Secret in CRM settings.");
         return NextResponse.json({ success: false, error: "Invalid signature" }, { status: 403 });
       }
     }

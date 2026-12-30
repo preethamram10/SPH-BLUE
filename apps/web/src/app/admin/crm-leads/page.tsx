@@ -545,9 +545,11 @@ export default function AdminCrmLeadsPage() {
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Meta App ID</label>
                   <input
+                    name="meta_app_id"
+                    autoComplete="off"
                     value={appId}
                     onChange={(e) => setAppId(e.target.value)}
-                    placeholder="e.g. 123456789012345"
+                    placeholder="e.g. 1736387978112603"
                     className="w-full px-3 py-2 border border-slate-200 rounded-xl font-semibold"
                   />
                 </div>
@@ -555,6 +557,8 @@ export default function AdminCrmLeadsPage() {
                   <label className="block font-bold text-slate-700 mb-1">Meta App Secret</label>
                   <input
                     type="password"
+                    name="meta_app_secret"
+                    autoComplete="new-password"
                     value={appSecret}
                     onChange={(e) => setAppSecret(e.target.value)}
                     placeholder="Paste App Secret from App Settings -> Basic"
