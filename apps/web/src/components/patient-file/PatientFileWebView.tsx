@@ -192,10 +192,12 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
 
   // Interactive Prescription Viewer Modal State
   const [isViewerOpen, setIsViewerOpen] = useState(false);
+  const [viewerImagesOverride, setViewerImagesOverride] = useState<string[] | null>(null);
   const [viewerIndex, setViewerIndex] = useState(0);
   const [rotation, setRotation] = useState(0);
   const [zoomScale, setZoomScale] = useState(1);
   const touchStartX = useRef<number>(0);
+  const activeViewerImages = viewerImagesOverride ?? uploadedImages;
 
   // Package Registration Modal State
   const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
@@ -217,7 +219,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
         setRotation(0);
         setZoomScale(1);
       } else if (e.key === "ArrowRight") {
-        setViewerIndex((idx) => Math.min(uploadedImages.length - 1, idx + 1));
+        setViewerIndex((idx) => Math.min(activeViewerImages.length - 1, idx + 1));
         setRotation(0);
         setZoomScale(1);
       } else if (e.key === "Escape") {
@@ -226,7 +228,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isViewerOpen, uploadedImages.length]);
+  }, [isViewerOpen, activeViewerImages.length]);
 
   // Load from API
   const loadPatientFile = () => {
@@ -1218,6 +1220,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                           key={idx}
                           className="relative aspect-square rounded-xl border border-slate-200 overflow-hidden cursor-pointer group shadow-2xs"
                           onClick={() => {
+                            setViewerImagesOverride(null);
                             setViewerIndex(idx);
                             setRotation(0);
                             setZoomScale(1);
@@ -1512,6 +1515,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                         key={idx}
                         className="relative w-20 h-20 rounded-lg border border-slate-200 shrink-0 overflow-hidden cursor-pointer group hover:border-sky-400 transition-colors shadow-2xs"
                         onClick={() => {
+                          setViewerImagesOverride(null);
                           setViewerIndex(idx);
                           setRotation(0);
                           setZoomScale(1);
@@ -1825,7 +1829,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                                   <div
                                     key={rIdx}
                                     onClick={() => {
-                                      setUploadedImages(h.prescriptionImages);
+                                      setViewerImagesOverride(h.prescriptionImages);
                                       setViewerIndex(rIdx);
                                       setRotation(0);
                                       setZoomScale(1);
@@ -1973,7 +1977,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                                 <div
                                   key={rIdx}
                                   onClick={() => {
-                                    setUploadedImages(h.prescriptionImages);
+                                    setViewerImagesOverride(h.prescriptionImages);
                                     setViewerIndex(rIdx);
                                     setRotation(0);
                                     setZoomScale(1);
@@ -2177,13 +2181,13 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
       )}
 
       {/* WEB INTERACTIVE PRESCRIPTION VIEWER MODAL (ROTATE, ZOOM, < >, DELETE) */}
-      {isViewerOpen && uploadedImages.length > 0 && (
+      {isViewerOpen && activeViewerImages.length > 0 && (
         <div className="fixed inset-0 bg-slate-950/95 z-50 flex flex-col justify-between p-4">
           {/* Top Bar */}
           <div className="flex items-center justify-between border-b border-white/10 pb-3 px-2">
             <div className="flex items-center gap-2 bg-white/10 px-3 py-1 rounded-full text-white font-bold text-xs">
               <ImageIcon className="w-3.5 h-3.5" />
-              <span>{viewerIndex + 1} / {uploadedImages.length}</span>
+              <span>{viewerIndex + 1} / {activeViewerImages.length}</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -2229,19 +2233,21 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
                 </button>
               )}
 
-              {/* Delete */}
-              <button
-                onClick={() => {
-                  if (confirm("Are you sure you want to remove this prescription image?")) {
-                    handleRemoveImage(viewerIndex);
-                    if (uploadedImages.length <= 1) setIsViewerOpen(false);
-                  }
-                }}
-                className="p-1.5 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30"
-                title="Delete"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
+              {/* Delete (only for current visit's uploaded images, not historical preview) */}
+              {!viewerImagesOverride && (
+                <button
+                  onClick={() => {
+                    if (confirm("Are you sure you want to remove this prescription image?")) {
+                      handleRemoveImage(viewerIndex);
+                      if (activeViewerImages.length <= 1) setIsViewerOpen(false);
+                    }
+                  }}
+                  className="p-1.5 rounded-lg bg-red-500/20 text-red-400 hover:bg-red-500/30"
+                  title="Delete"
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              )}
 
               {/* Close */}
               <button
@@ -2261,7 +2267,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
             }}
             onTouchEnd={(e) => {
               const diff = touchStartX.current - e.changedTouches[0].clientX;
-              if (diff > 40 && viewerIndex < uploadedImages.length - 1) {
+              if (diff > 40 && viewerIndex < activeViewerImages.length - 1) {
                 setViewerIndex((idx) => idx + 1);
                 setRotation(0);
                 setZoomScale(1);
@@ -2273,7 +2279,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
             }}
           >
             {/* Prev Arrow (<) */}
-            {uploadedImages.length > 1 && (
+            {activeViewerImages.length > 1 && (
               <button
                 type="button"
                 onClick={() => {
@@ -2292,7 +2298,7 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
             )}
 
             <ZoomableImageViewer
-              src={resolvePrescriptionImageUrl(uploadedImages[viewerIndex])}
+              src={resolvePrescriptionImageUrl(activeViewerImages[viewerIndex])}
               alt="Prescription"
               zoom={zoomScale}
               onZoomChange={setZoomScale}
@@ -2304,17 +2310,17 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
             />
 
             {/* Next Arrow (>) */}
-            {uploadedImages.length > 1 && (
+            {activeViewerImages.length > 1 && (
               <button
                 type="button"
                 onClick={() => {
-                  if (viewerIndex < uploadedImages.length - 1) {
+                  if (viewerIndex < activeViewerImages.length - 1) {
                     setViewerIndex(viewerIndex + 1);
                     setRotation(0);
                     setZoomScale(1);
                   }
                 }}
-                disabled={viewerIndex === uploadedImages.length - 1}
+                disabled={viewerIndex === activeViewerImages.length - 1}
                 className="absolute right-4 z-10 w-12 h-12 rounded-full bg-black/70 hover:bg-black/90 border border-white/20 text-white flex items-center justify-center transition-all disabled:opacity-20 disabled:cursor-not-allowed hover:scale-105 shadow-2xl cursor-pointer"
                 title="Next image (>)"
               >
@@ -2324,17 +2330,17 @@ export default function PatientFileWebView({ role, sidebar }: PatientFileWebView
           </div>
 
           {/* Swipe Hint */}
-          {uploadedImages.length > 1 && (
+          {activeViewerImages.length > 1 && (
             <div className="flex items-center justify-center gap-2 py-1 text-white/60 text-[11px] font-semibold select-none">
               <ChevronLeft className="w-3.5 h-3.5" />
-              <span>Tap &lt; and &gt; arrows or swipe to flip images ({viewerIndex + 1} of {uploadedImages.length})</span>
+              <span>Tap &lt; and &gt; arrows or swipe to flip images ({viewerIndex + 1} of {activeViewerImages.length})</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </div>
           )}
 
           {/* Bottom Thumbnails Strip */}
           <div className="border-t border-white/10 pt-3 flex justify-center gap-2 overflow-x-auto pb-2">
-            {uploadedImages.map((src, idx) => (
+            {activeViewerImages.map((src, idx) => (
               <button
                 key={idx}
                 onClick={() => {

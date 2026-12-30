@@ -146,7 +146,9 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [isDrawingModalOpen, setIsDrawingModalOpen] = useState(false);
   const [isViewerOpen, setIsViewerOpen] = useState(false);
+  const [viewerImagesOverride, setViewerImagesOverride] = useState<string[] | null>(null);
   const [viewerInitialIndex, setViewerInitialIndex] = useState(0);
+  const activeViewerImages = viewerImagesOverride ?? uploadedImages;
 
   // Package Registration Modal State
   const [isPackageModalOpen, setIsPackageModalOpen] = useState(false);
@@ -1237,6 +1239,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                             key={idx}
                             style={styles.thumbnailWrapper}
                             onPress={() => {
+                              setViewerImagesOverride(null);
                               setViewerInitialIndex(idx);
                               setIsViewerOpen(true);
                             }}
@@ -1451,6 +1454,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                             key={idx}
                             style={styles.thumbnailWrapper}
                             onPress={() => {
+                              setViewerImagesOverride(null);
                               setViewerInitialIndex(idx);
                               setIsViewerOpen(true);
                             }}
@@ -1796,7 +1800,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                                   key={rIdx}
                                   style={styles.rxThumbCard}
                                   onPress={() => {
-                                    setUploadedImages(h.prescriptionImages);
+                                    setViewerImagesOverride(h.prescriptionImages);
                                     setViewerInitialIndex(rIdx);
                                     setIsViewerOpen(true);
                                   }}
@@ -1930,7 +1934,7 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
                                 key={rIdx}
                                 style={styles.rxThumbCard}
                                 onPress={() => {
-                                  setUploadedImages(h.prescriptionImages);
+                                  setViewerImagesOverride(h.prescriptionImages);
                                   setViewerInitialIndex(rIdx);
                                   setIsViewerOpen(true);
                                 }}
@@ -2090,10 +2094,13 @@ export const PatientFileView: React.FC<PatientFileViewProps> = ({ role, bottomNa
         {/* FULL-SCREEN INTERACTIVE PRESCRIPTION VIEWER (SLIDER, ROTATE, ZOOM) */}
         <PrescriptionViewerModal
           visible={isViewerOpen}
-          images={uploadedImages.map(resolvePrescriptionImageUrl)}
+          images={activeViewerImages.map(resolvePrescriptionImageUrl)}
           initialIndex={viewerInitialIndex}
-          onClose={() => setIsViewerOpen(false)}
-          onDeleteImage={handleRemoveImage}
+          onClose={() => {
+            setIsViewerOpen(false);
+            setViewerImagesOverride(null);
+          }}
+          onDeleteImage={viewerImagesOverride ? undefined : handleRemoveImage}
         />
 
         {/* PACKAGE REGISTRATION MODAL */}
