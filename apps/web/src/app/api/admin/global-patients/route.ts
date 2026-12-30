@@ -45,6 +45,22 @@ export async function GET(req: NextRequest) {
       }
     });
 
+    const toSortableDate = (raw?: string) => {
+      const s = String(raw || "").trim().split("T")[0].replace(/\//g, "-");
+      const parts = s.split("-");
+      if (parts.length === 3 && parts[2].length === 4) {
+        return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
+      }
+      return s;
+    };
+
+    const isVisitedAppt = (a: any) =>
+      Boolean(a.isFeeCollected) ||
+      Boolean(a.paidAt) ||
+      a.status === "COMPLETED" ||
+      Boolean(a.isOldEntry) ||
+      Boolean(a.isHistorical);
+
     // 3. Aggregate unique patients map
     const patientMap = new Map<string, any>();
 
@@ -56,9 +72,10 @@ export async function GET(req: NextRequest) {
       const matchedAppts =
         apptsByRegId.get(reg) || (phoneDigits ? apptsByPhone.get(phoneDigits) : []) || [];
       const sortedAppts = [...matchedAppts].sort((a, b) =>
-        String(b.appointmentDate || "").localeCompare(String(a.appointmentDate || ""))
+        toSortableDate(b.appointmentDate).localeCompare(toSortableDate(a.appointmentDate))
       );
-      const latest = sortedAppts[0];
+      const visitedAppts = sortedAppts.filter(isVisitedAppt);
+      const latest = visitedAppts[0] || sortedAppts[0];
 
       const rawB = String(p.branch || latest?.branch || "Kphb Branch");
       const normB = rawB.toLowerCase().replace(/spiritual\s*homeopathy/gi, "").replace(/\bbranch\b/gi, "").replace(/[^a-z0-9]/g, "").trim();
@@ -78,7 +95,7 @@ export async function GET(req: NextRequest) {
           ((latest as any)?.age ? `${(latest as any).age} / ${(latest as any).gender || "General"}` : "General"),
         registeredBranch: cleanBranch,
         lastDoctor: String(latest?.doctorName || "Dr. Prashant K Vaidya"),
-        totalVisits: Math.max(matchedAppts.length, 1),
+        totalVisits: visitedAppts.length,
         lastVisitDate: normalizeDateStr(String(latest?.appointmentDate || p.createdAt?.slice(0, 10) || "Recent")),
         condition: String(p.diseases || (p as any).subject || latest?.diseases || latest?.diagnosisNotes || "Homeopathy Care"),
         subject: String((p as any).subject || p.diseases || latest?.diseases || latest?.diagnosisNotes || "Homeopathy Care"),
@@ -125,9 +142,10 @@ export async function GET(req: NextRequest) {
           (reg ? apptsByRegId.get(reg) : null) ||
           (phoneDigits ? apptsByPhone.get(phoneDigits) : null) || [a];
         const sortedAppts = [...matchedAppts].sort((x, y) =>
-          String(y.appointmentDate || "").localeCompare(String(x.appointmentDate || ""))
+          toSortableDate(y.appointmentDate).localeCompare(toSortableDate(x.appointmentDate))
         );
-        const latest = sortedAppts[0] || a;
+        const visitedAppts = sortedAppts.filter(isVisitedAppt);
+        const latest = visitedAppts[0] || sortedAppts[0] || a;
 
         let rawB = String(a.branch || "Kphb Branch");
         if (rawB.toLowerCase().includes("chandanagar nagar")) rawB = "Chandanagar Branch";
@@ -148,7 +166,7 @@ export async function GET(req: NextRequest) {
           ageGender: "General",
           registeredBranch: cleanBranch,
           lastDoctor: String(latest.doctorName || "Dr. Prashant K Vaidya"),
-          totalVisits: matchedAppts.length,
+          totalVisits: visitedAppts.length,
           lastVisitDate: normalizeDateStr(String(latest.appointmentDate || "Recent")),
           condition: String(a.diseases || a.diagnosisNotes || "General Consultation"),
           subject: String(a.diseases || a.diagnosisNotes || "General Consultation"),
@@ -215,14 +233,6 @@ export async function GET(req: NextRequest) {
     }
 
     // Apply requested sort order
-    const toSortableDate = (raw?: string) => {
-      const s = String(raw || "").trim().split("T")[0].replace(/\//g, "-");
-      const parts = s.split("-");
-      if (parts.length === 3 && parts[2].length === 4) {
-        return `${parts[2]}-${parts[1].padStart(2, "0")}-${parts[0].padStart(2, "0")}`;
-      }
-      return s;
-    };
     if (sortBy === "az") {
       allPatients.sort((a, b) => String(a.name || "").trim().localeCompare(String(b.name || "").trim()));
     } else if (sortBy === "za") {
