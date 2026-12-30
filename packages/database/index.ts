@@ -8981,15 +8981,15 @@ export const telecallerCallLogService = {
     const prevHistory: TelecallerCallLogHistoryEntry[] = Array.isArray(existing.updateHistory) && existing.updateHistory.length > 0
       ? [...existing.updateHistory]
       : [
-          {
-            updatedAt: existing.createdAt || nowIso,
-            updatedBy: existing.agentName || "Telecaller",
-            callOutcome: existing.callOutcome,
-            followUpDate: existing.followUpDate,
-            followUpTime: existing.followUpTime,
-            notes: existing.notes || "Initial call logged.",
-          },
-        ];
+        {
+          updatedAt: existing.createdAt || nowIso,
+          updatedBy: existing.agentName || "Telecaller",
+          callOutcome: existing.callOutcome,
+          followUpDate: existing.followUpDate,
+          followUpTime: existing.followUpTime,
+          notes: existing.notes || "Initial call logged.",
+        },
+      ];
 
     prevHistory.unshift({
       updatedAt: nowIso,
@@ -9636,48 +9636,48 @@ export const revenueQualityService = {
     // Sync to Prisma tables when available
     if (!params.skipDiskWrite) {
       try {
-      if (prisma && (prisma as any).branchMonthTotals) {
-        await (prisma as any).branchMonthTotals.upsert({
-          where: {
-            branch_month_unique: {
+        if (prisma && (prisma as any).branchMonthTotals) {
+          await (prisma as any).branchMonthTotals.upsert({
+            where: {
+              branch_month_unique: {
+                branchId,
+                month,
+              },
+            },
+            update: {
+              revenueTotal: { increment: amount },
+              monthsTotal: { increment: monthsToAdd },
+            },
+            create: {
               branchId,
               month,
+              revenueTotal: amount,
+              monthsTotal: monthsToAdd,
             },
-          },
-          update: {
-            revenueTotal: { increment: amount },
-            monthsTotal: { increment: monthsToAdd },
-          },
-          create: {
-            branchId,
-            month,
-            revenueTotal: amount,
-            monthsTotal: monthsToAdd,
-          },
-        }).catch(() => { });
+          }).catch(() => { });
 
-        await (prisma as any).branchMonthPatients.upsert({
-          where: {
-            branch_month_patient_unique: {
+          await (prisma as any).branchMonthPatients.upsert({
+            where: {
+              branch_month_patient_unique: {
+                branchId,
+                month,
+                patientId: cleanPatientId,
+              },
+            },
+            update: {
+              revenue: { increment: amount },
+              months: { increment: monthsToAdd },
+            },
+            create: {
               branchId,
               month,
               patientId: cleanPatientId,
+              revenue: amount,
+              months: monthsToAdd,
             },
-          },
-          update: {
-            revenue: { increment: amount },
-            months: { increment: monthsToAdd },
-          },
-          create: {
-            branchId,
-            month,
-            patientId: cleanPatientId,
-            revenue: amount,
-            months: monthsToAdd,
-          },
-        }).catch(() => { });
-      }
-    } catch { }
+          }).catch(() => { });
+        }
+      } catch { }
     }
 
     return {
@@ -11287,12 +11287,12 @@ function getRewardsStore(): RewardsStoreData {
             enabled: parsed.medicineNotificationTimings?.enabled !== false,
             morningTime:
               typeof parsed.medicineNotificationTimings?.morningTime === "string" &&
-              /^\d{2}:\d{2}$/.test(parsed.medicineNotificationTimings.morningTime)
+                /^\d{2}:\d{2}$/.test(parsed.medicineNotificationTimings.morningTime)
                 ? parsed.medicineNotificationTimings.morningTime
                 : "08:45",
             eveningTime:
               typeof parsed.medicineNotificationTimings?.eveningTime === "string" &&
-              /^\d{2}:\d{2}$/.test(parsed.medicineNotificationTimings.eveningTime)
+                /^\d{2}:\d{2}$/.test(parsed.medicineNotificationTimings.eveningTime)
                 ? parsed.medicineNotificationTimings.eveningTime
                 : "20:00",
           },
@@ -12388,6 +12388,300 @@ export const branchHolidayService = {
     }
 
     return { isHoliday: false };
+  },
+};
+
+// ============================================================================
+// 23. CRM LEADS & META INTEGRATION SERVICE
+// ============================================================================
+
+export type CrmLeadSource = "Facebook" | "Instagram" | "Google Ads" | "Manual";
+export type CrmLeadStatus =
+  | "NEW"
+  | "CONTACTED"
+  | "INTERESTED"
+  | "BOOKED"
+  | "NOT_INTERESTED";
+
+export interface CrmLeadRecord {
+  id: string;
+  externalLeadId?: string;
+  source: CrmLeadSource;
+  name: string;
+  phone: string;
+  email?: string;
+  city?: string;
+  condition?: string;
+  branch?: string;
+  pageId?: string;
+  pageName?: string;
+  formId?: string;
+  formName?: string;
+  campaignName?: string;
+  adName?: string;
+  rawFields?: Record<string, string>;
+  status: CrmLeadStatus;
+  notes?: string;
+  assignedToId?: string;
+  assignedToName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CrmMetaSettings {
+  appId: string;
+  appSecret: string;
+  verifyToken: string;
+  systemUserToken: string;
+  subscribedPages?: Array<{ id: string; name: string; subscribedAt: string }>;
+  updatedAt?: string;
+}
+
+declare global {
+  var __sphCrmLeadsStore: CrmLeadRecord[] | undefined;
+  var __sphCrmSettingsStore: { meta: CrmMetaSettings } | undefined;
+}
+
+function resolveCacheFilePath(fileName: string): string {
+  const webCache = path.resolve(process.cwd(), "apps/web/node_modules/.cache");
+  if (fs.existsSync(path.join(webCache, fileName))) {
+    return path.join(webCache, fileName);
+  }
+  const rootCache = path.resolve(process.cwd(), "node_modules/.cache");
+  if (fs.existsSync(path.join(rootCache, fileName))) {
+    return path.join(rootCache, fileName);
+  }
+  if (fs.existsSync(webCache)) {
+    return path.join(webCache, fileName);
+  }
+  if (!fs.existsSync(rootCache)) {
+    try {
+      fs.mkdirSync(rootCache, { recursive: true });
+    } catch {
+      return path.resolve(process.cwd(), `.${fileName}`);
+    }
+  }
+  return path.join(rootCache, fileName);
+}
+
+function getCrmLeadsStore(): CrmLeadRecord[] {
+  if (global.__sphCrmLeadsStore) return global.__sphCrmLeadsStore;
+  try {
+    const file = resolveCacheFilePath("crm_leads_store.json");
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (Array.isArray(parsed)) {
+        global.__sphCrmLeadsStore = parsed;
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to read crm_leads_store:", err);
+  }
+  global.__sphCrmLeadsStore = [];
+  return global.__sphCrmLeadsStore;
+}
+
+function saveCrmLeadsToDisk(leads: CrmLeadRecord[]) {
+  try {
+    const file = resolveCacheFilePath("crm_leads_store.json");
+    fs.writeFileSync(file, JSON.stringify(leads, null, 2), "utf-8");
+  } catch (err) {
+    console.warn("Failed to save crm_leads_store:", err);
+  }
+}
+
+function getCrmSettingsStore(): { meta: CrmMetaSettings } {
+  if (global.__sphCrmSettingsStore) return global.__sphCrmSettingsStore;
+  const fallback: { meta: CrmMetaSettings } = {
+    meta: {
+      appId: process.env.META_APP_ID || "",
+      appSecret: process.env.META_APP_SECRET || "",
+      verifyToken: process.env.META_VERIFY_TOKEN || "sph_meta_2027",
+      systemUserToken: process.env.META_SYSTEM_USER_TOKEN || "",
+      subscribedPages: [],
+    },
+  };
+  try {
+    const file = resolveCacheFilePath("crm_settings_store.json");
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf-8"));
+      if (parsed && parsed.meta) {
+        global.__sphCrmSettingsStore = {
+          meta: { ...fallback.meta, ...parsed.meta },
+        };
+        return global.__sphCrmSettingsStore;
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to read crm_settings_store:", err);
+  }
+  global.__sphCrmSettingsStore = fallback;
+  return global.__sphCrmSettingsStore;
+}
+
+function saveCrmSettingsToDisk(settings: { meta: CrmMetaSettings }) {
+  try {
+    const file = resolveCacheFilePath("crm_settings_store.json");
+    fs.writeFileSync(file, JSON.stringify(settings, null, 2), "utf-8");
+  } catch (err) {
+    console.warn("Failed to save crm_settings_store:", err);
+  }
+}
+
+export const crmSettingsService = {
+  async getMetaSettings(): Promise<CrmMetaSettings> {
+    return getCrmSettingsStore().meta;
+  },
+
+  async saveMetaSettings(patch: Partial<CrmMetaSettings>): Promise<CrmMetaSettings> {
+    const store = getCrmSettingsStore();
+    store.meta = {
+      ...store.meta,
+      ...patch,
+      updatedAt: new Date().toISOString(),
+    };
+    global.__sphCrmSettingsStore = store;
+    saveCrmSettingsToDisk(store);
+    return store.meta;
+  },
+};
+
+export const crmLeadsService = {
+  async getLeads(filters?: {
+    source?: string;
+    status?: string;
+    branch?: string;
+    search?: string;
+  }): Promise<CrmLeadRecord[]> {
+    const store = [...getCrmLeadsStore()].sort((a, b) =>
+      String(b.createdAt || "").localeCompare(String(a.createdAt || ""))
+    );
+    return store.filter((lead) => {
+      if (filters?.source && filters.source !== "ALL" && lead.source !== filters.source) {
+        return false;
+      }
+      if (filters?.status && filters.status !== "ALL" && lead.status !== filters.status) {
+        return false;
+      }
+      if (filters?.branch && filters.branch !== "ALL" && filters.branch !== "All Branches") {
+        const lb = String(lead.branch || "").toLowerCase();
+        const fb = filters.branch.toLowerCase();
+        if (!lb.includes(fb) && !fb.includes(lb)) return false;
+      }
+      if (filters?.search) {
+        const q = filters.search.toLowerCase();
+        const hay = [
+          lead.name,
+          lead.phone,
+          lead.email,
+          lead.pageName,
+          lead.campaignName,
+          lead.condition,
+          lead.branch,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  },
+
+  async upsertLead(input: {
+    externalLeadId?: string;
+    source: CrmLeadSource;
+    name: string;
+    phone: string;
+    email?: string;
+    city?: string;
+    condition?: string;
+    branch?: string;
+    pageId?: string;
+    pageName?: string;
+    formId?: string;
+    formName?: string;
+    campaignName?: string;
+    adName?: string;
+    rawFields?: Record<string, string>;
+    notes?: string;
+    createdAt?: string;
+  }): Promise<{ lead: CrmLeadRecord; created: boolean }> {
+    const store = getCrmLeadsStore();
+    const clean10 = String(input.phone || "").replace(/\D/g, "").slice(-10);
+    const now = new Date().toISOString();
+
+    const existing = store.find(
+      (l) =>
+        (input.externalLeadId && l.externalLeadId === input.externalLeadId) ||
+        (clean10.length === 10 && String(l.phone || "").replace(/\D/g, "").slice(-10) === clean10 && l.source === input.source)
+    );
+
+    if (existing) {
+      existing.name = input.name || existing.name;
+      existing.email = input.email || existing.email;
+      existing.city = input.city || existing.city;
+      existing.condition = input.condition || existing.condition;
+      existing.branch = input.branch || existing.branch;
+      existing.pageId = input.pageId || existing.pageId;
+      existing.pageName = input.pageName || existing.pageName;
+      existing.formId = input.formId || existing.formId;
+      existing.formName = input.formName || existing.formName;
+      existing.campaignName = input.campaignName || existing.campaignName;
+      existing.adName = input.adName || existing.adName;
+      if (input.rawFields) existing.rawFields = { ...(existing.rawFields || {}), ...input.rawFields };
+      existing.updatedAt = now;
+      saveCrmLeadsToDisk(store);
+      return { lead: existing, created: false };
+    }
+
+    const lead: CrmLeadRecord = {
+      id: `lead_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      externalLeadId: input.externalLeadId,
+      source: input.source,
+      name: (input.name || "New Lead").trim(),
+      phone: clean10 || String(input.phone || "").trim(),
+      email: input.email?.trim() || "",
+      city: input.city?.trim() || "",
+      condition: input.condition?.trim() || "",
+      branch: input.branch?.trim() || "",
+      pageId: input.pageId,
+      pageName: input.pageName,
+      formId: input.formId,
+      formName: input.formName,
+      campaignName: input.campaignName,
+      adName: input.adName,
+      rawFields: input.rawFields,
+      status: "NEW",
+      notes: input.notes || "",
+      createdAt: input.createdAt || now,
+      updatedAt: now,
+    };
+    store.unshift(lead);
+    saveCrmLeadsToDisk(store);
+    return { lead, created: true };
+  },
+
+  async updateLead(
+    id: string,
+    patch: Partial<Pick<CrmLeadRecord, "status" | "branch" | "notes" | "assignedToId" | "assignedToName" | "condition">>
+  ): Promise<CrmLeadRecord | null> {
+    const store = getCrmLeadsStore();
+    const lead = store.find((l) => l.id === id);
+    if (!lead) return null;
+    Object.assign(lead, patch, { updatedAt: new Date().toISOString() });
+    saveCrmLeadsToDisk(store);
+    return lead;
+  },
+
+  async deleteLead(id: string): Promise<boolean> {
+    const store = getCrmLeadsStore();
+    const idx = store.findIndex((l) => l.id === id);
+    if (idx === -1) return false;
+    store.splice(idx, 1);
+    saveCrmLeadsToDisk(store);
+    return true;
   },
 };
 
