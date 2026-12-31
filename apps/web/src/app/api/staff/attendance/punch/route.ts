@@ -3,6 +3,22 @@ import { staffAttendanceService, staffLeaveService, branchHolidayService } from 
 import { uploadAttendancePhotoToS3 } from "@/utils/s3Upload";
 import { sendFcmNotification } from "@/lib/fcm";
 
+function parseTime12hToMinutes(tStr?: string): number | null {
+  const s = String(tStr || "").trim().toUpperCase();
+  const m = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+  if (!m) return null;
+  let hh = parseInt(m[1], 10);
+  const mm = parseInt(m[2], 10);
+  if (m[3] === "PM" && hh !== 12) hh += 12;
+  if (m[3] === "AM" && hh === 12) hh = 0;
+  return hh * 60 + mm;
+}
+
+function getCurrentISTMinutes(): number {
+  const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  return nowIst.getUTCHours() * 60 + nowIst.getUTCMinutes();
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -28,11 +44,15 @@ export async function POST(req: Request) {
       );
     }
 
-    const holidayCheck = await branchHolidayService.isBranchHoliday(branch || "KPHB Branch");
+    const holidayCheck = await branchHolidayService.isBranchHoliday(
+      branch || "KPHB Branch",
+      undefined,
+      String(staffId)
+    );
     if (holidayCheck.isHoliday) {
       return NextResponse.json(
         {
-          error: `Today is marked as a Holiday for ${branch || "your branch"} (${holidayCheck.reason || "Branch Holiday"}). Punch In/Out is disabled.`,
+          error: `Today is marked as a Free Holiday (${holidayCheck.reason || "Holiday"}). Punch In/Out is disabled and no pay will be cut.`,
           isBranchHoliday: true,
           holidayReason: holidayCheck.reason,
         },
@@ -50,6 +70,31 @@ export async function POST(req: Request) {
         },
         { status: 403 }
       );
+    }
+
+    const approvedPermissionToday = await staffLeaveService
+      .getApprovedPermissionOnDate(String(staffId))
+      .catch(() => null);
+    const isPunchInReq = String(type || "").toLowerCase().includes("in");
+    if (
+      isPunchInReq &&
+      approvedPermissionToday &&
+      approvedPermissionToday.halfDaySlot === "Morning Half" &&
+      approvedPermissionToday.permissionToTime
+    ) {
+      const upToMins = parseTime12hToMinutes(approvedPermissionToday.permissionToTime);
+      const nowMins = getCurrentISTMinutes();
+      if (upToMins !== null && nowMins < upToMins && !body.confirmEarlyHalfDayLogin) {
+        return NextResponse.json(
+          {
+            requiresEarlyHalfDayConfirm: true,
+            leaveUpToTime: approvedPermissionToday.permissionToTime,
+            halfDaySlot: approvedPermissionToday.halfDaySlot,
+            error: `Your Morning Half leave is up to ${approvedPermissionToday.permissionToTime}. Do you want to login now?`,
+          },
+          { status: 409 }
+        );
+      }
     }
 
     // Upload selfie strictly to AWS S3 using dedicated attendance credentials (no VPS fallback)
@@ -109,10 +154,10 @@ export async function POST(req: Request) {
       location: resolvedLocation || "Clinic Location",
       coords,
       shift,
-      leaveId,
-      leaveType,
-      permissionFromTime,
-      permissionToTime,
+      leaveId: leaveId || approvedPermissionToday?.id,
+      leaveType: leaveType || approvedPermissionToday?.leaveType,
+      permissionFromTime: permissionFromTime || approvedPermissionToday?.permissionFromTime,
+      permissionToTime: permissionToTime || approvedPermissionToday?.permissionToTime,
     });
 
     const isPunchIn = String(type || "").toUpperCase().includes("IN");

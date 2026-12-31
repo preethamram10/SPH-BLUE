@@ -4,11 +4,12 @@ import React, { useState, useEffect } from "react";
 import AdminSidebar from "@/components/AdminSidebar";
 import { HRLeaveApprovalManagement } from "@/components/hr/HRLeaveApprovalManagement";
 import { LatePunchApprovalSection } from "@/components/hr/LatePunchApprovalSection";
+import { BranchHolidaysSection } from "@/components/hr/BranchHolidaysSection";
 import { LeaveRequest } from "@/components/staff/StaffLeaveRequestSection";
-import { CalendarX, Clock } from "lucide-react";
+import { CalendarX, Clock, Sparkles } from "lucide-react";
 
 export default function LeaveRequestsPage() {
-  const [activeTab, setActiveTab] = useState<"leaves" | "late">("leaves");
+  const [activeTab, setActiveTab] = useState<"leaves" | "late" | "holidays">("leaves");
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -81,6 +82,16 @@ export default function LeaveRequestsPage() {
                 <Clock className="w-3.5 h-3.5" />
                 <span>Late Punch Approvals</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("holidays")}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-extrabold cursor-pointer transition ${
+                  activeTab === "holidays" ? "bg-emerald-600 text-white shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Holidays</span>
+              </button>
             </div>
           </div>
         </header>
@@ -88,6 +99,8 @@ export default function LeaveRequestsPage() {
         <div className="p-7 max-w-7xl space-y-6">
           {activeTab === "late" ? (
             <LatePunchApprovalSection roleLabel="ADMIN" />
+          ) : activeTab === "holidays" ? (
+            <BranchHolidaysSection roleLabel="ADMIN" />
           ) : loading ? (
             <div className="p-12 text-center text-slate-400">Loading leave requests...</div>
           ) : (

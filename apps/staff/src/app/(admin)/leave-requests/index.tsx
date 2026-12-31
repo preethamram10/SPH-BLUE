@@ -16,8 +16,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { API_BASE_URL } from "../../../config/api";
 import { AdminBottomNav } from "../../../components/admin/AdminBottomNav";
 import { MobileLatePunchApprovalSection } from "../../../components/hr/MobileLatePunchApprovalSection";
+import { MobileHolidaysSection } from "../../../components/hr/MobileHolidaysSection";
 
 const FILTER_TABS = ["All", "Pending", "Approved", "Rejected", "Revoked"];
+
+function formatDDMMYYYY(dStr?: string | null): string {
+  const s = String(dStr || "").trim().split("T")[0].replace(/\//g, "-");
+  if (!s) return "";
+  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymd) return `${ymd[3]}-${ymd[2]}-${ymd[1]}`;
+  const dmy = s.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (dmy) return s;
+  return s;
+}
 
 function toLeaveYMD(dStr: string): string {
   const s = String(dStr || "").trim();
@@ -35,7 +46,7 @@ function getTodayYMD(): string {
 
 export default function MobileLeaveRequestsScreen() {
   const router = useRouter();
-  const [activeSection, setActiveSection] = useState<"leaves" | "late">("leaves");
+  const [activeSection, setActiveSection] = useState<"leaves" | "late" | "holidays">("leaves");
   const [leaves, setLeaves] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -187,9 +198,6 @@ export default function MobileLeaveRequestsScreen() {
           <Text style={styles.headerTitle}>Leave Approvals</Text>
           <Text style={styles.headerSub}>Review &amp; Authorize Clinic Duty Leaves</Text>
         </View>
-        <TouchableOpacity style={styles.refreshBtn} onPress={fetchLeaves}>
-          <Ionicons name="refresh" size={18} color="#0284c7" />
-        </TouchableOpacity>
       </View>
 
       <View style={styles.sectionSwitchBar}>
@@ -211,210 +219,199 @@ export default function MobileLeaveRequestsScreen() {
             Late Punch Approvals
           </Text>
         </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setActiveSection("holidays")}
+          style={[
+            styles.sectionSwitchBtn,
+            activeSection === "holidays" && { backgroundColor: "#059669", borderColor: "#059669" },
+          ]}
+        >
+          <Ionicons name="sparkles-outline" size={14} color={activeSection === "holidays" ? "#ffffff" : "#475569"} />
+          <Text style={[styles.sectionSwitchText, activeSection === "holidays" && styles.sectionSwitchTextActive]}>
+            Holidays
+          </Text>
+        </TouchableOpacity>
       </View>
 
       {activeSection === "late" ? (
         <MobileLatePunchApprovalSection roleLabel="ADMIN" />
+      ) : activeSection === "holidays" ? (
+        <MobileHolidaysSection roleLabel="ADMIN" />
       ) : (
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#0284c7"]} />}
-      >
-        {/* Modern Clean White Hero Card (matches Total Revenue / PayLater UI) */}
-        <View style={styles.heroCard}>
-          <View style={styles.heroTop}>
-            <View>
-              <Text style={styles.heroSub}>TOTAL LEAVE REQUESTS</Text>
-              <Text style={styles.heroTotal}>{leaves.length}</Text>
-            </View>
-            <View style={styles.heroIconBox}>
-              <Ionicons name="calendar" size={24} color="#0284c7" />
-            </View>
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.content}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#0284c7"]} />}
+        >
+          {/* Search Bar */}
+          <View style={styles.searchContainer}>
+            <Ionicons name="search" size={16} color="#94a3b8" style={{ marginRight: 8 }} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search employee, branch, or reason..."
+              placeholderTextColor="#94a3b8"
+              value={search}
+              onChangeText={setSearch}
+            />
+            {search.length > 0 && (
+              <TouchableOpacity onPress={() => setSearch("")}>
+                <Ionicons name="close-circle" size={16} color="#94a3b8" />
+              </TouchableOpacity>
+            )}
           </View>
 
-          {/* Inline Summary Strip */}
-          <View style={styles.heroSummaryRow}>
-            <View style={styles.heroSummaryItem}>
-              <Text style={styles.heroSummaryLabel}>PENDING</Text>
-              <Text style={[styles.heroSummaryValue, { color: "#d97706" }]}>{pendingCount}</Text>
-            </View>
-            <View style={styles.heroSummaryDivider} />
-            <View style={styles.heroSummaryItem}>
-              <Text style={styles.heroSummaryLabel}>APPROVED</Text>
-              <Text style={[styles.heroSummaryValue, { color: "#16a34a" }]}>{approvedCount}</Text>
-            </View>
-            <View style={styles.heroSummaryDivider} />
-            <View style={styles.heroSummaryItem}>
-              <Text style={styles.heroSummaryLabel}>DECISION RATE</Text>
-              <Text style={[styles.heroSummaryValue, { color: "#0284c7" }]}>
-                {leaves.length > 0 ? Math.round(((leaves.length - pendingCount) / leaves.length) * 100) : 0}%
-              </Text>
-            </View>
+          {/* Filter Strip */}
+          <View style={styles.filterStrip}>
+            {FILTER_TABS.map((tab) => (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.filterChip, activeFilter === tab && styles.filterChipActive]}
+                onPress={() => setActiveFilter(tab)}
+              >
+                <Text style={[styles.filterChipText, activeFilter === tab && styles.filterChipTextActive]}>
+                  {tab}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
-        </View>
 
-        {/* Search Bar */}
-        <View style={styles.searchContainer}>
-          <Ionicons name="search" size={16} color="#94a3b8" style={{ marginRight: 8 }} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search employee, branch, or reason..."
-            placeholderTextColor="#94a3b8"
-            value={search}
-            onChangeText={setSearch}
-          />
-          {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch("")}>
-              <Ionicons name="close-circle" size={16} color="#94a3b8" />
-            </TouchableOpacity>
-          )}
-        </View>
+          {/* Leave Requests Card List */}
+          {loading && !refreshing ? (
+            <ActivityIndicator size="large" color="#0284c7" style={{ marginTop: 30 }} />
+          ) : filteredLeaves.length === 0 ? (
+            <View style={styles.emptyCard}>
+              <Ionicons name="checkmark-done-circle-outline" size={44} color="#cbd5e1" />
+              <Text style={styles.emptyTitle}>No leave requests found</Text>
+              <Text style={styles.emptySub}>All employee leave applications are currently processed.</Text>
+            </View>
+          ) : (
+            filteredLeaves.map((item) => {
+              const isPending = item.status === "Pending";
+              const isApproved = item.status === "Approved";
+              const isBusy = actionLoading === item.id;
 
-        {/* Filter Strip */}
-        <View style={styles.filterStrip}>
-          {FILTER_TABS.map((tab) => (
-            <TouchableOpacity
-              key={tab}
-              style={[styles.filterChip, activeFilter === tab && styles.filterChipActive]}
-              onPress={() => setActiveFilter(tab)}
-            >
-              <Text style={[styles.filterChipText, activeFilter === tab && styles.filterChipTextActive]}>
-                {tab}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+              return (
+                <View key={item.id} style={styles.leaveCard}>
+                  <View style={styles.leaveCardTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.empName}>{item.staffName}</Text>
+                      <View style={styles.branchRow}>
+                        <Ionicons name="business" size={11} color="#64748b" />
+                        <Text style={styles.branchText}>{item.branch}</Text>
+                      </View>
+                    </View>
 
-        {/* Leave Requests Card List */}
-        {loading && !refreshing ? (
-          <ActivityIndicator size="large" color="#0284c7" style={{ marginTop: 30 }} />
-        ) : filteredLeaves.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Ionicons name="checkmark-done-circle-outline" size={44} color="#cbd5e1" />
-            <Text style={styles.emptyTitle}>No leave requests found</Text>
-            <Text style={styles.emptySub}>All employee leave applications are currently processed.</Text>
-          </View>
-        ) : (
-          filteredLeaves.map((item) => {
-            const isPending = item.status === "Pending";
-            const isApproved = item.status === "Approved";
-            const isBusy = actionLoading === item.id;
-
-            return (
-              <View key={item.id} style={styles.leaveCard}>
-                <View style={styles.leaveCardTop}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.empName}>{item.staffName}</Text>
-                    <View style={styles.branchRow}>
-                      <Ionicons name="business" size={11} color="#64748b" />
-                      <Text style={styles.branchText}>{item.branch}</Text>
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        isApproved
+                          ? styles.badgeApproved
+                          : isPending
+                            ? styles.badgePending
+                            : item.status === "Revoked"
+                              ? { backgroundColor: "#ffedd5" }
+                              : styles.badgeRejected,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          isApproved
+                            ? { color: "#16a34a" }
+                            : isPending
+                              ? { color: "#d97706" }
+                              : item.status === "Revoked"
+                                ? { color: "#c2410c" }
+                                : { color: "#ef4444" },
+                        ]}
+                      >
+                        ● {item.status}
+                      </Text>
                     </View>
                   </View>
 
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      isApproved
-                        ? styles.badgeApproved
-                        : isPending
-                        ? styles.badgePending
-                        : item.status === "Revoked"
-                        ? { backgroundColor: "#ffedd5" }
-                        : styles.badgeRejected,
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        isApproved
-                          ? { color: "#16a34a" }
-                          : isPending
-                          ? { color: "#d97706" }
-                          : item.status === "Revoked"
-                          ? { color: "#c2410c" }
-                          : { color: "#ef4444" },
-                      ]}
-                    >
-                      ● {item.status}
-                    </Text>
+                  {/* Dates & Leave Type Banner */}
+                  <View style={styles.datesBox}>
+                    <View style={styles.dateItem}>
+                      <Text style={styles.dateLabel}>LEAVE TYPE</Text>
+                      <Text style={styles.leaveTypeVal}>
+                        {item.leaveType}
+                        {item.halfDaySlot ? ` (${item.halfDaySlot})` : ""}
+                      </Text>
+                      {item.permissionFromTime && item.permissionToTime ? (
+                        <Text style={{ fontSize: 10.5, fontWeight: "700", color: "#0284c7", marginTop: 2 }}>
+                          {item.permissionFromTime} – {item.permissionToTime}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <View style={styles.dateDivider} />
+                    <View style={styles.dateItem}>
+                      <Text style={styles.dateLabel}>DURATION</Text>
+                      <Text style={styles.datesVal}>
+                        {formatDDMMYYYY(item.fromDate)} to {formatDDMMYYYY(item.toDate)}
+                      </Text>
+                    </View>
                   </View>
+
+                  {/* Reason */}
+                  <View style={styles.reasonBox}>
+                    <Text style={styles.reasonText}>💬 "{item.reason || "Personal work"}"</Text>
+                  </View>
+
+                  {/* Action Buttons for Pending */}
+                  {isPending && (
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        disabled={isBusy}
+                        style={[styles.actionBtn, styles.approveBtn]}
+                        onPress={() => handleApprove(item.id, item.staffName)}
+                      >
+                        {isBusy ? (
+                          <ActivityIndicator size="small" color="#ffffff" />
+                        ) : (
+                          <>
+                            <Ionicons name="checkmark-circle" size={16} color="#ffffff" />
+                            <Text style={styles.approveBtnText}>Approve Leave</Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        disabled={isBusy}
+                        style={[styles.actionBtn, styles.rejectBtn]}
+                        onPress={() => handleReject(item.id, item.staffName)}
+                      >
+                        <Ionicons name="close-circle-outline" size={16} color="#ef4444" />
+                        <Text style={styles.rejectBtnText}>Decline</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {isApproved && toLeaveYMD(item.toDate) >= getTodayYMD() && (
+                    <View style={styles.actionRow}>
+                      <TouchableOpacity
+                        disabled={isBusy}
+                        style={[styles.actionBtn, { backgroundColor: "#fff7ed", borderWidth: 1, borderColor: "#fdba74" }]}
+                        onPress={() => handleRevoke(item.id, item.staffName)}
+                      >
+                        {isBusy ? (
+                          <ActivityIndicator size="small" color="#c2410c" />
+                        ) : (
+                          <>
+                            <Ionicons name="refresh-circle-outline" size={16} color="#c2410c" />
+                            <Text style={{ color: "#c2410c", fontWeight: "800", fontSize: 12.5 }}>
+                              Revoke Leave (Today / Future)
+                            </Text>
+                          </>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
-
-                {/* Dates & Leave Type Banner */}
-                <View style={styles.datesBox}>
-                  <View style={styles.dateItem}>
-                    <Text style={styles.dateLabel}>LEAVE TYPE</Text>
-                    <Text style={styles.leaveTypeVal}>{item.leaveType} Leave</Text>
-                  </View>
-                  <View style={styles.dateDivider} />
-                  <View style={styles.dateItem}>
-                    <Text style={styles.dateLabel}>DURATION</Text>
-                    <Text style={styles.datesVal}>
-                      {item.fromDate} to {item.toDate}
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Reason */}
-                <View style={styles.reasonBox}>
-                  <Text style={styles.reasonText}>💬 "{item.reason || "Personal work"}"</Text>
-                </View>
-
-                {/* Action Buttons for Pending */}
-                {isPending && (
-                  <View style={styles.actionRow}>
-                    <TouchableOpacity
-                      disabled={isBusy}
-                      style={[styles.actionBtn, styles.approveBtn]}
-                      onPress={() => handleApprove(item.id, item.staffName)}
-                    >
-                      {isBusy ? (
-                        <ActivityIndicator size="small" color="#ffffff" />
-                      ) : (
-                        <>
-                          <Ionicons name="checkmark-circle" size={16} color="#ffffff" />
-                          <Text style={styles.approveBtnText}>Approve Leave</Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      disabled={isBusy}
-                      style={[styles.actionBtn, styles.rejectBtn]}
-                      onPress={() => handleReject(item.id, item.staffName)}
-                    >
-                      <Ionicons name="close-circle-outline" size={16} color="#ef4444" />
-                      <Text style={styles.rejectBtnText}>Decline</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                {isApproved && toLeaveYMD(item.toDate) >= getTodayYMD() && (
-                  <View style={styles.actionRow}>
-                    <TouchableOpacity
-                      disabled={isBusy}
-                      style={[styles.actionBtn, { backgroundColor: "#fff7ed", borderWidth: 1, borderColor: "#fdba74" }]}
-                      onPress={() => handleRevoke(item.id, item.staffName)}
-                    >
-                      {isBusy ? (
-                        <ActivityIndicator size="small" color="#c2410c" />
-                      ) : (
-                        <>
-                          <Ionicons name="refresh-circle-outline" size={16} color="#c2410c" />
-                          <Text style={{ color: "#c2410c", fontWeight: "800", fontSize: 12.5 }}>
-                            Revoke Leave (Today / Future)
-                          </Text>
-                        </>
-                      )}
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            );
-          })
-        )}
-      </ScrollView>
+              );
+            })
+          )}
+        </ScrollView>
       )}
 
       {/* Embedded Admin Bottom Navigation */}

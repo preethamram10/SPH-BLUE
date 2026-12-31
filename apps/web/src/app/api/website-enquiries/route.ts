@@ -184,3 +184,27 @@ export async function PATCH(req: NextRequest) {
     );
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    let id = String(searchParams.get("id") || "").trim();
+    if (!id) {
+      const body = await req.json().catch(() => null);
+      id = String(body?.id || "").trim();
+    }
+    if (!id) {
+      return NextResponse.json({ success: false, error: "id is required" }, { status: 400 });
+    }
+    const deleted = await websiteEnquiryService.delete(id);
+    if (!deleted) {
+      return NextResponse.json({ success: false, error: "Website enquiry not found" }, { status: 404 });
+    }
+    return NextResponse.json({ success: true });
+  } catch (err: any) {
+    return NextResponse.json(
+      { success: false, error: err?.message || "Failed to delete website enquiry" },
+      { status: 500 }
+    );
+  }
+}

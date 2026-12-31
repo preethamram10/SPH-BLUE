@@ -30,10 +30,13 @@ export async function GET(req: Request) {
     );
 
     const resolvedBranch = String((emp as any)?.branch || branchParam || "KPHB Branch").trim();
-    const holidayCheck = await branchHolidayService.isBranchHoliday(resolvedBranch, date).catch(() => ({ isHoliday: false, reason: undefined }));
+    const holidayCheck = await branchHolidayService
+      .isBranchHoliday(resolvedBranch, date, staffId)
+      .catch(() => ({ isHoliday: false, reason: undefined }));
 
     const employeeShift = emp
       ? {
+          salary: Number((emp as any).salary) || 0,
           shiftType: (emp as any).shiftType || "SINGLE_STRICT",
           shiftHours: (emp as any).shiftHours || "",
           shiftStartTime: (emp as any).shiftStartTime || "",

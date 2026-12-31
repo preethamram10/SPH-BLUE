@@ -7,9 +7,10 @@ export async function GET(req: NextRequest) {
   try {
     const branch = req.nextUrl.searchParams.get("branch") || "";
     const date = req.nextUrl.searchParams.get("date") || undefined;
+    const staffId = req.nextUrl.searchParams.get("staffId") || undefined;
     const config = await branchHolidayService.getConfig();
     const holidayStatus = branch
-      ? await branchHolidayService.isBranchHoliday(branch, date)
+      ? await branchHolidayService.isBranchHoliday(branch, date, staffId)
       : null;
 
     return NextResponse.json({
@@ -40,6 +41,29 @@ export async function POST(req: NextRequest) {
         );
       }
       const config = await branchHolidayService.setDateHoliday({
+        branch,
+        date,
+        isHoliday: Boolean(body.isHoliday),
+        reason: typeof body.reason === "string" ? body.reason : undefined,
+        markedBy: typeof body.markedBy === "string" ? body.markedBy : "Admin",
+      });
+      return NextResponse.json({ success: true, config });
+    }
+
+    if (action === "toggle_staff_holiday") {
+      const staffId = String(body.staffId || "").trim();
+      const staffName = String(body.staffName || "Staff Member").trim();
+      const branch = String(body.branch || "Clinic").trim();
+      const date = String(body.date || "").trim();
+      if (!staffId || !date) {
+        return NextResponse.json(
+          { success: false, error: "Staff ID and date are required." },
+          { status: 400 }
+        );
+      }
+      const config = await branchHolidayService.setStaffHoliday({
+        staffId,
+        staffName,
         branch,
         date,
         isHoliday: Boolean(body.isHoliday),

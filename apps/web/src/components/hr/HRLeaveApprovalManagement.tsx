@@ -204,7 +204,17 @@ export const HRLeaveApprovalManagement: React.FC<HRLeaveManagementProps> = ({
                 <tr key={req.id || idx} className="hover:bg-slate-50/70 transition">
                   <td className="py-3.5 px-4 font-semibold text-slate-900">{req.staffName}</td>
                   <td className="py-3.5 px-4 text-xs text-slate-500">{req.branch}</td>
-                  <td className="py-3.5 px-4 font-medium text-slate-800">{req.leaveType}</td>
+                  <td className="py-3.5 px-4 font-medium text-slate-800">
+                    <div>{req.leaveType}</div>
+                    {((req as any).halfDaySlot || (req as any).permissionFromTime) && (
+                      <div className="text-[11px] text-sky-700 font-semibold mt-0.5">
+                        {(req as any).halfDaySlot ? `${(req as any).halfDaySlot} • ` : ""}
+                        {(req as any).permissionFromTime && (req as any).permissionToTime
+                          ? `${(req as any).permissionFromTime} – ${(req as any).permissionToTime}`
+                          : ""}
+                      </div>
+                    )}
+                  </td>
                   <td className="py-3.5 px-4 text-xs">
                     <div>
                       {formatDateDDMMYYYYSlash(req.fromDate)} to {formatDateDDMMYYYYSlash(req.toDate)}

@@ -56,12 +56,28 @@ function formatDisplayDateTime(dateTimeStr?: string): string {
 
 export default function AdminTotalRevenuePage() {
   // Stable dates initialized cleanly to avoid SSR prerender mismatch
-  const [todayStr, setTodayStr] = useState("2026-11-20");
-  const [yesterdayStr, setYesterdayStr] = useState("2026-11-19");
-  const [currentYearStr, setCurrentYearStr] = useState("2026");
-  const [currentMonthNumStr, setCurrentMonthNumStr] = useState("11");
-  const [thisMonthPrefix, setThisMonthPrefix] = useState("2026-11");
-  const [prevMonthPrefix, setPrevMonthPrefix] = useState("2026-10");
+  const [todayStr, setTodayStr] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
+  );
+  const [yesterdayStr, setYesterdayStr] = useState(() => {
+    const yd = new Date(Date.now() - 86400000);
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(yd);
+  });
+  const [currentYearStr, setCurrentYearStr] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric" }).format(new Date())
+  );
+  const [currentMonthNumStr, setCurrentMonthNumStr] = useState(() =>
+    String(parseInt(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", month: "2-digit" }).format(new Date()), 10))
+  );
+  const [thisMonthPrefix, setThisMonthPrefix] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit" }).format(new Date()).slice(0, 7)
+  );
+  const [prevMonthPrefix, setPrevMonthPrefix] = useState(() => {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() - 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
 
   useEffect(() => {
     const d = new Date();
@@ -1115,10 +1131,14 @@ export default function AdminTotalRevenuePage() {
                   className="w-full px-2 py-1 text-[11px] h-7 border border-slate-200 rounded-md focus:ring-1 focus:ring-emerald-500 focus:outline-none bg-slate-50/50 font-medium"
                 >
                   <option value="all">All Years</option>
-                  <option value="2026">2026</option>
-                  <option value="2025">2025</option>
-                  <option value="2024">2024</option>
-                  <option value="2023">2023</option>
+                  {Array.from(
+                    { length: Math.max(1, Number(currentYearStr) - 2023 + 1) },
+                    (_, i) => String(Number(currentYearStr) - i)
+                  ).map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
                 </select>
               </div>
 

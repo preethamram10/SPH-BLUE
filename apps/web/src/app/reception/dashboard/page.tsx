@@ -1123,7 +1123,7 @@ export default function ReceptionDashboardPage() {
 
                 <div className="flex items-center gap-1 text-[11px] font-bold text-[#0284c7]">
                   <Calendar className="w-3 h-3" />
-                  <span>{selectedDate}</span>
+                  <span>{selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1")}</span>
                 </div>
               </div>
 
@@ -1731,7 +1731,7 @@ export default function ReceptionDashboardPage() {
                             <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
                               <span>👨‍⚕️ {item.doctorName}</span>
                               <span>•</span>
-                              <span>🕒 {item.appointmentDate} @ {item.timeSlot}</span>
+                              <span>🕒 {String(item.appointmentDate || "").replace(/^(\d{4})-(\d{2})-(\d{2})/, "$3-$2-$1")} @ {item.timeSlot}</span>
                               {item.phone && (
                                 <>
                                   <span>•</span>

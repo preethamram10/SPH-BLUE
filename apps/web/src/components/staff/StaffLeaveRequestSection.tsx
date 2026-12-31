@@ -8,7 +8,10 @@ export interface LeaveRequest {
   staffId: string;
   staffName: string;
   branch: string;
-  leaveType: "Casual" | "Sick" | "Privilege" | "Emergency" | "Half Day" | "1 Hour" | "2 Hours" | "3 Hours" | "4 Hours" | "5 Hours" | string;
+  leaveType: "Casual" | "Sick" | "Privilege" | "Emergency" | "Half Day" | "1 Hour" | "2 Hours" | "3 Hours" | "4 Hours" | string;
+  halfDaySlot?: "Morning Half" | "Evening Half";
+  permissionFromTime?: string;
+  permissionToTime?: string;
   fromDate: string;
   toDate: string;
   joiningDate: string;
@@ -19,8 +22,17 @@ export interface LeaveRequest {
   createdAt: string;
 }
 
+function getTodayISTYMD(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 interface StaffLeaveProps {
-  staff: { id: string; name: string; branch: string };
+  staff: { id: string; name: string; branch: string; shiftStartTime?: string; shiftEndTime?: string };
   leavesList: LeaveRequest[];
   onLeaveSubmitted: (newLeave: LeaveRequest) => void;
 }
@@ -32,12 +44,19 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
 }) => {
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [leaveType, setLeaveType] = useState<LeaveRequest["leaveType"]>("Casual");
+  const [halfDaySlot, setHalfDaySlot] = useState<"Morning Half" | "Evening Half">("Morning Half");
+  const [permissionFromTime, setPermissionFromTime] = useState("");
+  const [permissionToTime, setPermissionToTime] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [joiningDate, setJoiningDate] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const todayYMD = getTodayISTYMD();
+
+  const shiftStartDefault = staff.shiftStartTime || "10:00 AM";
+  const shiftEndDefault = staff.shiftEndTime || "06:00 PM";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,8 +65,19 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
       return;
     }
 
+    if (fromDate < todayYMD || toDate < todayYMD) {
+      setErrorMsg("Past dates cannot be selected for leave or permission.");
+      return;
+    }
+
     if (new Date(fromDate) > new Date(toDate)) {
       setErrorMsg("'To Date' cannot be earlier than 'From Date'.");
+      return;
+    }
+
+    const isHourly = /^(\d+)\s*Hour/i.test(leaveType);
+    if (isHourly && (!permissionFromTime || !permissionToTime)) {
+      setErrorMsg("Please select From Time and To Time within your shift.");
       return;
     }
 
@@ -59,6 +89,23 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
       staffName: staff.name,
       branch: staff.branch,
       leaveType,
+      halfDaySlot: leaveType === "Half Day" ? halfDaySlot : undefined,
+      permissionFromTime:
+        leaveType === "Half Day"
+          ? halfDaySlot === "Morning Half"
+            ? shiftStartDefault
+            : permissionFromTime || "02:30 PM"
+          : isHourly
+            ? permissionFromTime
+            : undefined,
+      permissionToTime:
+        leaveType === "Half Day"
+          ? halfDaySlot === "Morning Half"
+            ? permissionToTime || "02:30 PM"
+            : shiftEndDefault
+          : isHourly
+            ? permissionToTime
+            : undefined,
       fromDate,
       toDate,
       joiningDate,
@@ -208,13 +255,93 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
                   <option value="Privilege">Privilege Leave</option>
                   <option value="Emergency">Emergency Leave</option>
                   <option value="Half Day">Half Day</option>
-                  <option value="1 Hour">1 Hour</option>
-                  <option value="2 Hours">2 Hours</option>
-                  <option value="3 Hours">3 Hours</option>
-                  <option value="4 Hours">4 Hours</option>
-                  <option value="5 Hours">5 Hours</option>
+                  <option value="1 Hour">1 Hour Permission</option>
+                  <option value="2 Hours">2 Hours Permission</option>
+                  <option value="3 Hours">3 Hours Permission</option>
+                  <option value="4 Hours">4 Hours Permission</option>
                 </select>
               </div>
+
+              {leaveType === "Half Day" && (
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <div className="flex gap-2">
+                    {(["Morning Half", "Evening Half"] as const).map((slot) => (
+                      <button
+                        key={slot}
+                        type="button"
+                        onClick={() => {
+                          setHalfDaySlot(slot);
+                          if (slot === "Morning Half") {
+                            setPermissionFromTime(shiftStartDefault);
+                            setPermissionToTime("02:30 PM");
+                          } else {
+                            setPermissionFromTime("02:30 PM");
+                            setPermissionToTime(shiftEndDefault);
+                          }
+                        }}
+                        className={`flex-1 py-1.5 rounded-lg text-xs font-bold border ${
+                          halfDaySlot === slot
+                            ? "bg-emerald-600 text-white border-emerald-600"
+                            : "bg-white text-slate-700 border-slate-200"
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        From {halfDaySlot === "Morning Half" ? "(Fixed)" : "(Editable)"}
+                      </label>
+                      <input
+                        type="text"
+                        readOnly={halfDaySlot === "Morning Half"}
+                        value={halfDaySlot === "Morning Half" ? shiftStartDefault : permissionFromTime || "02:30 PM"}
+                        onChange={(e) => setPermissionFromTime(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Up-to {halfDaySlot === "Evening Half" ? "(Fixed)" : "(Editable)"}
+                      </label>
+                      <input
+                        type="text"
+                        readOnly={halfDaySlot === "Evening Half"}
+                        value={halfDaySlot === "Evening Half" ? shiftEndDefault : permissionToTime || "02:30 PM"}
+                        onChange={(e) => setPermissionToTime(e.target.value)}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/^(\d+)\s*Hour/i.test(leaveType) && (
+                <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">From Time</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 11:00 AM"
+                      value={permissionFromTime}
+                      onChange={(e) => setPermissionFromTime(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1">To Time</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. 01:00 PM"
+                      value={permissionToTime}
+                      onChange={(e) => setPermissionToTime(e.target.value)}
+                      className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                    />
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -222,6 +349,7 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
                   <input
                     type="date"
                     required
+                    min={todayYMD}
                     value={fromDate}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -239,6 +367,7 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
                   <input
                     type="date"
                     required
+                    min={fromDate || todayYMD}
                     value={toDate}
                     onChange={(e) => setToDate(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"
@@ -253,6 +382,7 @@ export const StaffLeaveRequestSection: React.FC<StaffLeaveProps> = ({
                 <input
                   type="date"
                   required
+                  min={toDate || todayYMD}
                   value={joiningDate}
                   onChange={(e) => setJoiningDate(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none"

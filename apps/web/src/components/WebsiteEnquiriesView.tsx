@@ -14,6 +14,7 @@ import {
   Stethoscope,
   Building2,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 
 interface WebsiteEnquiry {
@@ -303,6 +304,26 @@ export default function WebsiteEnquiriesView({ role }: WebsiteEnquiriesViewProps
     }
   };
 
+  const canDelete = role === "ADMIN" || role === "HR";
+
+  const handleDeleteEnquiry = async (e: WebsiteEnquiry) => {
+    if (!canDelete) return;
+    if (!window.confirm(`Delete website booking/enquiry for ${e.patientName} (${e.phone})?`)) return;
+    try {
+      const res = await fetch(`/api/website-enquiries?id=${encodeURIComponent(e.id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data?.success) {
+        fetchEnquiries();
+      } else {
+        alert(data?.error || "Failed to delete enquiry");
+      }
+    } catch {
+      alert("Network error while deleting enquiry.");
+    }
+  };
+
   const title = role === "RECEPTION" ? "Web Appointments" : "Website Bookings & Enquiries";
   const subtitle =
     role === "RECEPTION"
@@ -504,18 +525,30 @@ export default function WebsiteEnquiriesView({ role }: WebsiteEnquiriesViewProps
                       )}
                     </td>
                     <td className="py-3 px-4 text-right">
-                      {e.status === "ENQUIRY" ? (
-                        <button
-                          type="button"
-                          onClick={() => openBookModal(e)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-extrabold cursor-pointer shadow-xs"
-                        >
-                          <CalendarCheck className="w-3.5 h-3.5" />
-                          <span>Fetch &amp; Book</span>
-                        </button>
-                      ) : (
-                        <span className="text-[11px] font-bold text-emerald-600">Converted ✓</span>
-                      )}
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {e.status === "ENQUIRY" ? (
+                          <button
+                            type="button"
+                            onClick={() => openBookModal(e)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-extrabold cursor-pointer shadow-xs"
+                          >
+                            <CalendarCheck className="w-3.5 h-3.5" />
+                            <span>Fetch &amp; Book</span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] font-bold text-emerald-600">Converted ✓</span>
+                        )}
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteEnquiry(e)}
+                            title="Delete Website Booking"
+                            className="p-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 cursor-pointer transition"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

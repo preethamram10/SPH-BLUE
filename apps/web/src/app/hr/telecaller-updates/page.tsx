@@ -35,6 +35,34 @@ interface CallLogItem {
   createdAt: string;
 }
 
+function formatCallDateTimeIST(createdAt?: string, fallback?: string): string {
+  const raw = (createdAt && !isNaN(new Date(createdAt).getTime()))
+    ? createdAt
+    : (fallback && !isNaN(new Date(fallback).getTime()))
+      ? fallback
+      : "";
+  if (raw) {
+    const d = new Date(raw);
+    const datePart = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Asia/Kolkata",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    })
+      .format(d)
+      .replace(/\//g, "-");
+    const timePart = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: true,
+    }).format(d);
+    return `${datePart} • ${timePart} IST`;
+  }
+  const s = String(fallback || "").trim();
+  return s.replace(/^(\d{4})-(\d{2})-(\d{2})/, "$3-$2-$1") || "—";
+}
+
 export default function HRTelecallerUpdatesPage() {
   const router = useRouter();
   const [logs, setLogs] = useState<CallLogItem[]>([]);
@@ -306,7 +334,7 @@ export default function HRTelecallerUpdatesPage() {
       `"${(l.agentName || "").replace(/"/g, '""')}"`,
       `"${(l.telecallerId || "").replace(/"/g, '""')}"`,
       `"${(l.branch || "").replace(/"/g, '""')}"`,
-      `"${(l.dateTime || "").replace(/"/g, '""')}"`,
+      `"${formatCallDateTimeIST(l.createdAt, l.dateTime).replace(/"/g, '""')}"`,
       `"${(l.duration || "").replace(/"/g, '""')}"`,
       `"${(l.callOutcome || "").replace(/"/g, '""')}"`,
       `"${(l.notes || "").replace(/"/g, '""')}"`,
@@ -661,7 +689,9 @@ export default function HRTelecallerUpdatesPage() {
                           </div>
                         </td>
                         <td className="py-3.5 px-4">
-                          <p className="font-bold text-slate-800">{item.dateTime}</p>
+                          <p className="font-bold text-slate-800 whitespace-nowrap">
+                            {formatCallDateTimeIST(item.createdAt, item.dateTime)}
+                          </p>
                         </td>
                         <td className="py-3.5 px-4">
                           <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-slate-100 text-slate-700">

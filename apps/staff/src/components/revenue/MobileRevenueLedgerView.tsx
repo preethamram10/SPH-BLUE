@@ -826,7 +826,7 @@ export function MobileRevenueLedgerView({
             <View style={styles.customInputsRow}>
               <TextInput
                 style={styles.customInput}
-                placeholder="From: 2026-11-01"
+                placeholder={`From: ${new Date().getFullYear()}-01-01`}
                 placeholderTextColor={REVENUE_COLORS.slate400}
                 value={customFrom}
                 onChangeText={(v) => {
@@ -837,7 +837,7 @@ export function MobileRevenueLedgerView({
               <Text style={{ color: REVENUE_COLORS.slate400, fontWeight: "700" }}>to</Text>
               <TextInput
                 style={styles.customInput}
-                placeholder="To: 2026-11-30"
+                placeholder={`To: ${new Date().getFullYear()}-01-31`}
                 placeholderTextColor={REVENUE_COLORS.slate400}
                 value={customTo}
                 onChangeText={(v) => {

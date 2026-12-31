@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import HRSidebar from "@/components/HRSidebar";
 import BranchHolidayPanel from "@/components/BranchHolidayPanel";
+import { WebFullAttendanceCalendar } from "@/components/hr/WebFullAttendanceCalendar";
 import { formatToIST12Hour } from "@/utils/timeFormat";
 import {
   UserCheck,
@@ -66,7 +67,15 @@ export default function HREmployeeAttendancePage() {
 
   // Full Attendance state
   const [selectedStaffId, setSelectedStaffId] = useState<string>("");
-  const [selectedMonth, setSelectedMonth] = useState<string>("2026-11");
+  const [selectedMonth, setSelectedMonth] = useState<string>(() =>
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+    })
+      .format(new Date())
+      .slice(0, 7)
+  );
   const [fullAttendanceData, setFullAttendanceData] = useState<any | null>(null);
   const [fullLoading, setFullLoading] = useState(false);
   const [fullStatusFilter, setFullStatusFilter] = useState<string>("ALL");
@@ -97,7 +106,7 @@ export default function HREmployeeAttendancePage() {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // Fetch Daily Attendance
@@ -230,11 +239,10 @@ export default function HREmployeeAttendancePage() {
                 <button
                   type="button"
                   onClick={() => setViewMode("daily")}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                    viewMode === "daily"
-                      ? "bg-white text-[#0284c7] shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${viewMode === "daily"
+                    ? "bg-white text-[#0284c7] shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                    }`}
                 >
                   <Clock className="w-3.5 h-3.5" />
                   Daily Roster
@@ -247,11 +255,10 @@ export default function HREmployeeAttendancePage() {
                       setSelectedStaffId(employeesList[0].id);
                     }
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                    viewMode === "full"
-                      ? "bg-[#0284c7] text-white shadow-xs"
-                      : "text-slate-600 hover:text-slate-900"
-                  }`}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${viewMode === "full"
+                    ? "bg-[#0284c7] text-white shadow-xs"
+                    : "text-slate-600 hover:text-slate-900"
+                    }`}
                 >
                   <CalendarRange className="w-3.5 h-3.5" />
                   Full Attendance (Multi-Shift)
@@ -335,7 +342,9 @@ export default function HREmployeeAttendancePage() {
               </div>
               <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-xs">
                 <p className="text-[10.5px] font-extrabold text-slate-400 uppercase">Selected Date</p>
-                <h3 className="text-base font-extrabold text-slate-800 mt-1">{selectedDate}</h3>
+                <h3 className="text-base font-extrabold text-slate-800 mt-1">
+                  {selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1")}
+                </h3>
               </div>
             </div>
 
@@ -344,19 +353,19 @@ export default function HREmployeeAttendancePage() {
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
                   <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[10.5px] font-extrabold text-slate-400 uppercase tracking-wider">
-                      <th className="py-3 px-4">Staff Member</th>
-                      <th className="py-3 px-4">Branch</th>
-                      <th className="py-3 px-4">Report Time</th>
-                      <th className="py-3 px-4">Shift Type</th>
-                      <th className="py-3 px-4">Punch In (Selfie &amp; GPS)</th>
-                      <th className="py-3 px-4">Punch Out (Selfie &amp; GPS)</th>
-                      <th className="py-3 px-4">Working Hours</th>
-                      <th className="py-3 px-4">Compliance</th>
-                      <th className="py-3 px-4 text-right">Actions</th>
+                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[9.5px] font-extrabold text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                      <th className="py-2.5 px-2.5">Staff Member</th>
+                      <th className="py-2.5 px-2.5">Branch</th>
+                      <th className="py-2.5 px-2.5">Report Time</th>
+                      <th className="py-2.5 px-2.5">Shift Type</th>
+                      <th className="py-2.5 px-2.5">Punch In (Selfie &amp; GPS)</th>
+                      <th className="py-2.5 px-2.5">Punch Out (Selfie &amp; GPS)</th>
+                      <th className="py-2.5 px-2.5">Working Hours</th>
+                      <th className="py-2.5 px-2.5">Compliance</th>
+                      <th className="py-2.5 px-2.5 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
+                  <tbody className="divide-y divide-slate-100 text-[11px] font-medium text-slate-700 [&_td]:py-2.5 [&_td]:px-2.5">
                     {loading ? (
                       <tr>
                         <td colSpan={9} className="text-center py-10 text-slate-400">Loading attendance data...</td>
@@ -365,7 +374,9 @@ export default function HREmployeeAttendancePage() {
                       <tr>
                         <td colSpan={9} className="text-center py-12 text-slate-400">
                           <UserCheck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                          <p className="font-semibold text-slate-600">No attendance records for {selectedDate}.</p>
+                          <p className="font-semibold text-slate-600">
+                            No attendance records for {selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1")}.
+                          </p>
                           <p className="text-[11px] text-slate-400">Staff punches and reporting schedules will display here.</p>
                         </td>
                       </tr>
@@ -444,7 +455,7 @@ export default function HREmployeeAttendancePage() {
                                     )}
                                   </div>
                                   {(item.shift1PunchInLocation || item.punchInLocation) && (
-                                    <div className="flex items-center gap-1 pl-1 text-[10.5px] text-slate-600 max-w-[210px]">
+                                    <div className="flex items-center gap-1 pl-0.5 text-[10px] text-slate-600 max-w-[140px]">
                                       <span className="truncate" title={item.shift1PunchInLocation || item.punchInLocation}>
                                         📍 {item.shift1PunchInLocation || item.punchInLocation}
                                       </span>
@@ -499,7 +510,7 @@ export default function HREmployeeAttendancePage() {
                                     )}
                                   </div>
                                   {item.shift2PunchInLocation && (
-                                    <div className="flex items-center gap-1 pl-1 text-[10.5px] text-purple-800 max-w-[210px]">
+                                    <div className="flex items-center gap-1 pl-0.5 text-[10px] text-purple-800 max-w-[140px]">
                                       <span className="truncate" title={item.shift2PunchInLocation}>
                                         📍 {item.shift2PunchInLocation}
                                       </span>
@@ -517,7 +528,7 @@ export default function HREmployeeAttendancePage() {
                                 </div>
                               </div>
                             ) : item.punchInTime ? (
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-col items-start gap-1 max-w-[140px]">
                                 {item.punchInPhoto && (
                                   <button
                                     type="button"
@@ -541,10 +552,10 @@ export default function HREmployeeAttendancePage() {
                                     />
                                   </button>
                                 )}
-                                <div>
-                                  <span className="font-bold text-slate-800">{formatToIST12Hour(item.punchInTime)}</span>
+                                <div className="w-full">
+                                  <span className="font-bold text-slate-800 block">{formatToIST12Hour(item.punchInTime)}</span>
                                   {item.punchInLocation && (
-                                    <div className="flex items-center gap-1 text-[10.5px] text-slate-600 max-w-[190px]">
+                                    <div className="flex items-center gap-1 text-[10px] text-slate-600 max-w-[140px]">
                                       <span className="truncate" title={item.punchInLocation}>
                                         📍 {item.punchInLocation}
                                       </span>
@@ -612,7 +623,7 @@ export default function HREmployeeAttendancePage() {
                                     )}
                                   </div>
                                   {item.shift1PunchOutLocation && (
-                                    <div className="flex items-center gap-1 pl-1 text-[10.5px] text-slate-600 max-w-[210px]">
+                                    <div className="flex items-center gap-1 pl-0.5 text-[10px] text-slate-600 max-w-[140px]">
                                       <span className="truncate" title={item.shift1PunchOutLocation}>
                                         📍 {item.shift1PunchOutLocation}
                                       </span>
@@ -671,7 +682,7 @@ export default function HREmployeeAttendancePage() {
                                     )}
                                   </div>
                                   {item.shift2PunchOutLocation && (
-                                    <div className="flex items-center gap-1 pl-1 text-[10.5px] text-purple-800 max-w-[210px]">
+                                    <div className="flex items-center gap-1 pl-0.5 text-[10px] text-purple-800 max-w-[140px]">
                                       <span className="truncate" title={item.shift2PunchOutLocation}>
                                         📍 {item.shift2PunchOutLocation}
                                       </span>
@@ -689,7 +700,7 @@ export default function HREmployeeAttendancePage() {
                                 </div>
                               </div>
                             ) : item.punchOutTime ? (
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-col items-start gap-1 max-w-[140px]">
                                 {item.punchOutPhoto && (
                                   <button
                                     type="button"
@@ -713,10 +724,10 @@ export default function HREmployeeAttendancePage() {
                                     />
                                   </button>
                                 )}
-                                <div>
-                                  <span className="font-bold text-slate-800">{formatToIST12Hour(item.punchOutTime)}</span>
+                                <div className="w-full">
+                                  <span className="font-bold text-slate-800 block">{formatToIST12Hour(item.punchOutTime)}</span>
                                   {item.punchOutLocation && (
-                                    <div className="flex items-center gap-1 text-[10.5px] text-slate-600 max-w-[190px]">
+                                    <div className="flex items-center gap-1 text-[10px] text-slate-600 max-w-[140px]">
                                       <span className="truncate" title={item.punchOutLocation}>
                                         📍 {item.punchOutLocation}
                                       </span>
@@ -750,17 +761,16 @@ export default function HREmployeeAttendancePage() {
                           {/* Status */}
                           <td className="py-3.5 px-4">
                             <span
-                              className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border mr-2 ${
-                                item.status === "Present"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : item.status === "Late"
+                              className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border mr-2 ${item.status === "Present"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : item.status === "Late"
                                   ? "bg-amber-50 text-amber-700 border-amber-200"
                                   : item.status === "On Leave"
-                                  ? "bg-purple-50 text-purple-700 border-purple-200"
-                                  : item.status === "Absent"
-                                  ? "bg-rose-50 text-rose-700 border-rose-200"
-                                  : "bg-sky-50 text-sky-700 border-sky-200"
-                              }`}
+                                    ? "bg-purple-50 text-purple-700 border-purple-200"
+                                    : item.status === "Absent"
+                                      ? "bg-rose-50 text-rose-700 border-rose-200"
+                                      : "bg-sky-50 text-sky-700 border-sky-200"
+                                }`}
                             >
                               {item.status}
                             </span>
@@ -831,11 +841,10 @@ export default function HREmployeeAttendancePage() {
                         key={st}
                         type="button"
                         onClick={() => setFullStatusFilter(st)}
-                        className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer text-[11px] ${
-                          fullStatusFilter === st
-                            ? "bg-white text-slate-900 shadow-2xs font-extrabold"
-                            : "text-slate-600 hover:text-slate-900"
-                        }`}
+                        className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer text-[11px] ${fullStatusFilter === st
+                          ? "bg-white text-slate-900 shadow-2xs font-extrabold"
+                          : "text-slate-600 hover:text-slate-900"
+                          }`}
                       >
                         {st}
                       </button>
@@ -854,74 +863,6 @@ export default function HREmployeeAttendancePage() {
                 Back to Daily Roster
               </button>
             </div>
-
-            {/* Selected Employee Profile Header Card */}
-            {selectedEmployeeObj && (
-              <div className="bg-gradient-to-r from-sky-900 via-sky-800 to-indigo-900 text-white rounded-3xl p-6 shadow-md border border-sky-700/50">
-                <div className="flex flex-wrap items-center justify-between gap-6">
-                  <div className="flex items-center gap-4">
-                    <div className="w-14 h-14 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center font-extrabold text-xl text-sky-200 border border-white/20 shadow-inner">
-                      {selectedEmployeeObj.name?.slice(0, 2).toUpperCase() || "SP"}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2.5">
-                        <h2 className="text-xl font-black tracking-tight">{selectedEmployeeObj.name}</h2>
-                        {selectedEmployeeObj.shiftType === "MULTI_STRICT" ? (
-                          <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-purple-500/30 text-purple-200 border border-purple-400/30">
-                            Multi-Shift / Split Shift
-                          </span>
-                        ) : (
-                          <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold bg-sky-500/30 text-sky-200 border border-sky-400/30">
-                            Single Shift
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-sky-200/80 mt-1">
-                        Staff ID: <span className="font-mono font-bold text-white">{selectedEmployeeObj.id}</span> • Role:{" "}
-                        <span className="font-bold text-white">{selectedEmployeeObj.role}</span> • Branch:{" "}
-                        <span className="font-bold text-white">{selectedEmployeeObj.branch}</span>
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* Shift Timing Details */}
-                  <div className="bg-white/10 backdrop-blur-md rounded-2xl p-3.5 border border-white/15 text-xs space-y-1 min-w-[280px]">
-                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-sky-200">Scheduled Shift Configuration</div>
-                    {selectedEmployeeObj.shiftType === "MULTI_STRICT" ? (
-                      <div className="space-y-1">
-                        <div className="flex justify-between items-center text-white font-medium">
-                          <span className="text-sky-200">Shift 1 (Morning):</span>
-                          <span className="font-bold">{selectedEmployeeObj.shift1Start || "09:00 AM"} - {selectedEmployeeObj.shift1End || "01:00 PM"}</span>
-                        </div>
-                        <div className="flex justify-between items-center text-white font-medium">
-                          <span className="text-sky-200">Shift 2 (Evening):</span>
-                          <span className="font-bold">{selectedEmployeeObj.shift2Start || "04:30 PM"} - {selectedEmployeeObj.shift2End || "08:30 PM"}</span>
-                        </div>
-                        <div className="text-[10px] text-purple-200 pt-1 border-t border-white/10 flex justify-between">
-                          <span>Target: {selectedEmployeeObj.dailyHours || "8 hrs/day"}</span>
-                          <span>Grace: {selectedEmployeeObj.graceMinutes || 15} mins</span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="space-y-1">
-                        <div className="flex justify-between items-center text-white font-medium">
-                          <span className="text-sky-200">Shift Hours:</span>
-                          <span className="font-bold">{selectedEmployeeObj.shiftHours || "09:00 AM - 06:00 PM"}</span>
-                        </div>
-                        <div className="flex justify-between items-center text-white font-medium">
-                          <span className="text-sky-200">Report Time:</span>
-                          <span className="font-bold">{selectedEmployeeObj.shift1Start || "09:00 AM"}</span>
-                        </div>
-                        <div className="text-[10px] text-sky-200 pt-1 border-t border-white/10 flex justify-between">
-                          <span>Target: {selectedEmployeeObj.dailyHours || "9 hrs/day"}</span>
-                          <span>Grace: {selectedEmployeeObj.graceMinutes || 15} mins</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
 
             {/* Monthly Analytics Cards */}
             {fullAttendanceData?.summary && (
@@ -959,269 +900,17 @@ export default function HREmployeeAttendancePage() {
               </div>
             )}
 
-            {/* Comprehensive Multi-Shift Daily Logs Table */}
-            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-[#0284c7]" />
-                  <h3 className="text-xs font-black text-slate-800 uppercase tracking-wider">
-                    Detailed Punch Log &amp; Multi-Shift Records ({filteredFullLogs.length} Days)
-                  </h3>
-                </div>
-                <span className="text-[11px] font-bold text-slate-400">All punch times in IST (12-Hour format)</span>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/70 text-[10.5px] font-extrabold text-slate-400 uppercase tracking-wider">
-                      <th className="py-3 px-4">Date &amp; Day</th>
-                      <th className="py-3 px-4">Shift Mode</th>
-                      <th className="py-3 px-4">Shift 1 / Morning (In — Out)</th>
-                      <th className="py-3 px-4">Shift 2 / Evening (In — Out)</th>
-                      <th className="py-3 px-4 text-center">Total Punches</th>
-                      <th className="py-3 px-4">Working Hours</th>
-                      <th className="py-3 px-4 text-right">Compliance Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs font-medium text-slate-700">
-                    {fullLoading ? (
-                      <tr>
-                        <td colSpan={7} className="text-center py-12 text-slate-400">
-                          <Clock className="w-6 h-6 text-sky-500 animate-spin mx-auto mb-2" />
-                          Loading full attendance records...
-                        </td>
-                      </tr>
-                    ) : filteredFullLogs.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="text-center py-12 text-slate-400">
-                          <UserCheck className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                          <p className="font-semibold text-slate-600">No attendance entries found for this month.</p>
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredFullLogs.map((log: any) => (
-                        <tr
-                          key={log.date}
-                          className={`hover:bg-slate-50/70 transition-colors ${
-                            log.isToday ? "bg-sky-50/40" : log.isSunday ? "bg-slate-50/30 text-slate-400" : ""
-                          }`}
-                        >
-                          {/* Date & Day */}
-                          <td className="py-3.5 px-4 font-bold text-slate-900">
-                            <div className="flex items-center gap-2">
-                              <span className="text-sm font-black text-slate-800">{log.dayNum}</span>
-                              <div>
-                                <div className="text-[11px] font-bold text-slate-800">
-                                  {log.monthShort} {log.dayName}
-                                  {log.isToday && (
-                                    <span className="ml-1.5 px-1.5 py-0.2 rounded text-[9.5px] bg-[#0284c7] text-white font-extrabold">
-                                      TODAY
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="text-[10px] text-slate-400 font-normal">{log.date}</span>
-                              </div>
-                            </div>
-                          </td>
-
-                          {/* Shift Mode */}
-                          <td className="py-3.5 px-4">
-                            {log.shiftType === "MULTI_STRICT" ? (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-50 text-purple-700 border border-purple-200">
-                                Split Shift
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                                Single Shift
-                              </span>
-                            )}
-                          </td>
-
-                          {/* Shift 1 Details */}
-                          <td className="py-3.5 px-4">
-                            {log.shift1PunchInTime || log.punchInTime ? (
-                              <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                  <span className="text-[10px] font-bold text-slate-400 uppercase w-7">In:</span>
-                                  <span className="font-bold text-emerald-700">
-                                    {formatToIST12Hour(log.shift1PunchInTime || log.punchInTime)}
-                                  </span>
-                                  {(log.shift1PunchInPhoto || log.punchInPhoto) && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setPreviewPhoto({
-                                          url: log.shift1PunchInPhoto || log.punchInPhoto,
-                                          title: `Shift 1 In Selfie - ${log.date}`,
-                                          location: log.shift1PunchInLocation || log.punchInLocation,
-                                          time: formatToIST12Hour(log.shift1PunchInTime || log.punchInTime),
-                                        })
-                                      }
-                                      className="cursor-pointer text-slate-400 hover:text-sky-600"
-                                      title="View Punch In Selfie"
-                                    >
-                                      <Camera className="w-3.5 h-3.5" />
-                                    </button>
-                                  )}
-                                </div>
-
-                                <div className="flex items-center gap-2">
-                                  <span className="text-[10px] font-bold text-slate-400 uppercase w-7">Out:</span>
-                                  {log.shift1PunchOutTime || (log.shiftType === "SINGLE_STRICT" && log.punchOutTime) ? (
-                                    <>
-                                      <span className="font-bold text-slate-700">
-                                        {formatToIST12Hour(log.shift1PunchOutTime || log.punchOutTime)}
-                                      </span>
-                                      {(log.shift1PunchOutPhoto || log.punchOutPhoto) && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setPreviewPhoto({
-                                              url: log.shift1PunchOutPhoto || log.punchOutPhoto,
-                                              title: `Shift 1 Out Selfie - ${log.date}`,
-                                              location: log.shift1PunchOutLocation || log.punchOutLocation,
-                                              time: formatToIST12Hour(log.shift1PunchOutTime || log.punchOutTime),
-                                            })
-                                          }
-                                          className="cursor-pointer text-slate-400 hover:text-sky-600"
-                                          title="View Punch Out Selfie"
-                                        >
-                                          <Camera className="w-3.5 h-3.5" />
-                                        </button>
-                                      )}
-                                    </>
-                                  ) : (
-                                    <span className="text-amber-600 text-[10.5px] italic">Not Punched Out</span>
-                                  )}
-                                </div>
-                              </div>
-                            ) : (
-                              <span className="text-slate-400 italic">No punches</span>
-                            )}
-                          </td>
-
-                          {/* Shift 2 Details */}
-                          <td className="py-3.5 px-4">
-                            {log.shiftType === "MULTI_STRICT" ? (
-                              log.shift2PunchInTime ? (
-                                <div className="space-y-1">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase w-7">In:</span>
-                                    <span className="font-bold text-emerald-700">
-                                      {formatToIST12Hour(log.shift2PunchInTime)}
-                                    </span>
-                                    {log.shift2PunchInPhoto && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setPreviewPhoto({
-                                            url: log.shift2PunchInPhoto,
-                                            title: `Shift 2 In Selfie - ${log.date}`,
-                                            location: log.shift2PunchInLocation,
-                                            time: formatToIST12Hour(log.shift2PunchInTime),
-                                          })
-                                        }
-                                        className="cursor-pointer text-slate-400 hover:text-sky-600"
-                                        title="View Shift 2 Selfie"
-                                      >
-                                        <Camera className="w-3.5 h-3.5" />
-                                      </button>
-                                    )}
-                                  </div>
-
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-[10px] font-bold text-slate-400 uppercase w-7">Out:</span>
-                                    {log.shift2PunchOutTime ? (
-                                      <>
-                                        <span className="font-bold text-slate-700">
-                                          {formatToIST12Hour(log.shift2PunchOutTime)}
-                                        </span>
-                                        {log.shift2PunchOutPhoto && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setPreviewPhoto({
-                                                url: log.shift2PunchOutPhoto,
-                                                title: `Shift 2 Out Selfie - ${log.date}`,
-                                                location: log.shift2PunchOutLocation,
-                                                time: formatToIST12Hour(log.shift2PunchOutTime),
-                                              })
-                                            }
-                                            className="cursor-pointer text-slate-400 hover:text-sky-600"
-                                            title="View Shift 2 Selfie"
-                                          >
-                                            <Camera className="w-3.5 h-3.5" />
-                                          </button>
-                                        )}
-                                      </>
-                                    ) : (
-                                      <span className="text-amber-600 text-[10.5px] italic">Not Punched Out</span>
-                                    )}
-                                  </div>
-                                </div>
-                              ) : (
-                                <span className="text-slate-400 italic">No Shift 2 Punches</span>
-                              )
-                            ) : (
-                              <span className="text-slate-300 italic">N/A (Single Shift)</span>
-                            )}
-                          </td>
-
-                          {/* Total Punches Log Modal Trigger */}
-                          <td className="py-3.5 px-4 text-center">
-                            {log.punches && log.punches.length > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => setPreviewPunchesDay(log)}
-                                className="px-2 py-0.5 rounded-full bg-slate-100 hover:bg-sky-50 hover:text-sky-700 text-slate-700 font-bold text-[10px] border border-slate-200 transition cursor-pointer"
-                              >
-                                {log.punches.length} Punches
-                              </button>
-                            ) : (
-                              <span className="text-slate-300">—</span>
-                            )}
-                          </td>
-
-                          {/* Working Hours */}
-                          <td className="py-3.5 px-4 font-bold text-[#0284c7]">
-                            {log.workingHours || "-"}
-                          </td>
-
-                          {/* Status */}
-                          <td className="py-3.5 px-4 text-right">
-                            <span
-                              className={`px-2.5 py-0.5 rounded-full text-[10.5px] font-extrabold border inline-block ${
-                                log.status === "Present"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : log.status === "Late"
-                                  ? "bg-amber-50 text-amber-700 border-amber-200"
-                                  : log.status === "Half Day"
-                                  ? "bg-sky-50 text-sky-700 border-sky-200"
-                                  : log.status === "On Leave"
-                                  ? "bg-purple-50 text-purple-700 border-purple-200"
-                                  : log.status === "Weekly Off"
-                                  ? "bg-slate-100 text-slate-500 border-slate-200"
-                                  : log.status === "Absent"
-                                  ? "bg-rose-50 text-rose-700 border-rose-200"
-                                  : "bg-slate-50 text-slate-400 border-slate-200"
-                              }`}
-                            >
-                              {log.status}
-                            </span>
-                            {log.leaveType && (
-                              <div className="text-[10px] text-purple-600 font-semibold mt-0.5">
-                                {log.leaveType}
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            {/* Monthly Attendance Calendar + Selected Date Login/Logout & Photos */}
+            <WebFullAttendanceCalendar
+              selectedMonth={selectedMonth}
+              onChangeMonth={setSelectedMonth}
+              logs={fullAttendanceData?.logs || []}
+              staffId={fullAttendanceData?.employee?.id || selectedStaffId}
+              branchName={fullAttendanceData?.employee?.branch || ""}
+              loading={fullLoading}
+              onPreviewPhoto={(p) => setPreviewPhoto(p)}
+              onViewPunches={(dayLog) => setPreviewPunchesDay(dayLog)}
+            />
           </div>
         )}
       </main>

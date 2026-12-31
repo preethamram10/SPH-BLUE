@@ -6,12 +6,16 @@ interface AnalogClockPickerProps {
   value: string; // e.g. "10:30 AM"
   onChange: (time: string) => void;
   doctorName?: string;
+  title?: string;
+  hideConfirmationBanner?: boolean;
 }
 
 export default function AnalogClockPicker({
   value,
   onChange,
   doctorName,
+  title,
+  hideConfirmationBanner = false,
 }: AnalogClockPickerProps) {
   // Parse incoming value or default to 10:00 AM
   const parseTime = (val: string) => {
@@ -85,7 +89,7 @@ export default function AnalogClockPicker({
             <Feather name="clock" size={14} color="#0284c7" />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Online Consultation Time (Clock)</Text>
+            <Text style={styles.headerTitle}>{title || "Online Consultation Time (Clock)"}</Text>
             <Text style={styles.headerSub}>Tap dial numbers to set hour and minutes</Text>
           </View>
         </View>
@@ -258,6 +262,7 @@ export default function AnalogClockPicker({
       </View>
 
       {/* Online Confirmation Banner */}
+      {!hideConfirmationBanner && (
       <View style={styles.confirmBanner}>
         <Feather name="check-circle" size={15} color="#16a34a" />
         <Text style={styles.confirmBannerText}>
@@ -271,6 +276,7 @@ export default function AnalogClockPicker({
           </Text>
         </Text>
       </View>
+      )}
     </View>
   );
 }

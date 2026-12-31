@@ -355,8 +355,10 @@ export default function FeeRequestsPage() {
                       const netAmt = Math.max(0, targetAmt - effectiveDiscount);
 
                       const dateFormatted = d.discountRespondedAt
-                        ? new Date(d.discountRespondedAt).toLocaleDateString("en-IN", { dateStyle: "medium" })
-                        : d.appointmentDate || (d.createdAt ? new Date(d.createdAt).toLocaleDateString("en-IN") : "Recent");
+                        ? new Date(d.discountRespondedAt).toLocaleDateString("en-GB").replace(/\//g, "-")
+                        : d.appointmentDate
+                          ? String(d.appointmentDate).replace(/^(\d{4})-(\d{2})-(\d{2})/, "$3-$2-$1")
+                          : (d.createdAt ? new Date(d.createdAt).toLocaleDateString("en-GB").replace(/\//g, "-") : "Recent");
 
                       return (
                         <tr key={d.id} className="hover:bg-slate-50/70 transition-colors">

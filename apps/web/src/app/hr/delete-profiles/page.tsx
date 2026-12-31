@@ -934,7 +934,7 @@ export default function DeleteProfilesPage() {
                               <div className="font-bold text-slate-800">{a.doctorName}</div>
                               <div className="flex items-center gap-2 mt-0.5 text-slate-500 font-medium">
                                 <Clock className="w-3 h-3 text-slate-400" />
-                                <span>{a.appointmentDate} @ {a.timeSlot}</span>
+                                <span>{String(a.appointmentDate || "").replace(/^(\d{4})-(\d{2})-(\d{2})/, "$3-$2-$1")} @ {a.timeSlot}</span>
                                 <span className="px-1.5 py-0.2 rounded bg-slate-100 text-[10px] text-slate-600 font-bold">
                                   {a.consultationMode}
                                 </span>

@@ -225,6 +225,37 @@ export function MobileWebsiteEnquiriesView({ role }: { role: "RECEPTION" | "ADMI
     }
   };
 
+  const canDelete = role === "ADMIN" || role === "HR";
+
+  const handleDeleteEnquiry = (e: WebsiteEnquiry) => {
+    if (!canDelete) return;
+    Alert.alert(
+      "Delete Website Booking",
+      `Delete website booking/enquiry for ${e.patientName} (${e.phone})?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              const res = await apiFetch<any>(`/website-enquiries?id=${encodeURIComponent(e.id)}`, {
+                method: "DELETE",
+              });
+              if (res?.success) {
+                fetchEnquiries();
+              } else {
+                Alert.alert("Error", res?.error || "Failed to delete enquiry");
+              }
+            } catch (err: any) {
+              Alert.alert("Error", err?.message || "Failed to delete enquiry");
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleConfirmBook = async () => {
     if (!bookingEnquiry) return;
     if (!formName.trim() || !formPhone.trim() || !formDate || !formSlot.trim()) {
@@ -413,20 +444,38 @@ export function MobileWebsiteEnquiriesView({ role }: { role: "RECEPTION" | "ADMI
 
                 {!!e.diseases && <Text style={styles.concernText}>Concern: {e.diseases}</Text>}
 
-                {e.status === "ENQUIRY" ? (
-                  <TouchableOpacity onPress={() => openBookModal(e)} style={styles.bookBtn}>
-                    <Ionicons name="calendar" size={14} color="#ffffff" />
-                    <Text style={styles.bookBtnText}>Fetch &amp; Book Appointment</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.bookedFooter}>
-                    <Ionicons name="checkmark-circle" size={15} color="#059669" />
-                    <Text style={styles.bookedFooterText}>
-                      Booked {e.bookedRegistrationId ? `(${e.bookedRegistrationId})` : ""}
-                      {e.bookedBy ? ` by ${e.bookedBy}` : ""}
-                    </Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
+                  <View style={{ flex: 1 }}>
+                    {e.status === "ENQUIRY" ? (
+                      <TouchableOpacity onPress={() => openBookModal(e)} style={styles.bookBtn}>
+                        <Ionicons name="calendar" size={14} color="#ffffff" />
+                        <Text style={styles.bookBtnText}>Fetch &amp; Book Appointment</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <View style={styles.bookedFooter}>
+                        <Ionicons name="checkmark-circle" size={15} color="#059669" />
+                        <Text style={styles.bookedFooterText}>
+                          Booked {e.bookedRegistrationId ? `(${e.bookedRegistrationId})` : ""}
+                          {e.bookedBy ? ` by ${e.bookedBy}` : ""}
+                        </Text>
+                      </View>
+                    )}
                   </View>
-                )}
+                  {canDelete && (
+                    <TouchableOpacity
+                      onPress={() => handleDeleteEnquiry(e)}
+                      style={{
+                        padding: 8,
+                        borderRadius: 10,
+                        backgroundColor: "#fef2f2",
+                        borderWidth: 1,
+                        borderColor: "#fecaca",
+                      }}
+                    >
+                      <Ionicons name="trash-outline" size={16} color="#dc2626" />
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
             ))
           )}

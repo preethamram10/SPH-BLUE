@@ -45,6 +45,13 @@ function toYMD(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function formatDDMMYYYY(val?: string): string {
+  const s = String(val || "").trim().split("T")[0].replace(/\//g, "-");
+  const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (ymd) return `${ymd[3]}-${ymd[2]}-${ymd[1]}`;
+  return s || "—";
+}
+
 function getPresetDates(period: PeriodKey): { from: string; to: string } {
   const now = new Date();
   if (period === "today") {
@@ -278,7 +285,7 @@ export default function IncompleteAppointmentsView({ role }: Props) {
             r.phone,
             r.branch,
             r.doctorName || "",
-            r.appointmentDate,
+            formatDDMMYYYY(r.appointmentDate),
             r.timeSlot || "",
             r.diseases || "",
             r.marketingSource || "",
@@ -523,7 +530,7 @@ export default function IncompleteAppointmentsView({ role }: Props) {
                         {appt.doctorName || "—"}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-bold text-slate-800">{appt.appointmentDate}</div>
+                        <div className="font-bold text-slate-800">{formatDDMMYYYY(appt.appointmentDate)}</div>
                         <div className="text-[11px] text-slate-500">{appt.timeSlot || "—"}</div>
                       </td>
                       <td className="py-3 px-4 text-slate-600 font-medium">

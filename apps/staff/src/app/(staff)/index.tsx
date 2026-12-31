@@ -36,6 +36,7 @@ import { clearAllAuthData, getActiveDoctor, getActiveStaff } from "../../service
 import { API_BASE_URL } from "../../config/api";
 import { showToast } from "../../components/ToastHost";
 import { StaffBottomNav, StaffTabType } from "../../components/staff/StaffBottomNav";
+import AnalogClockPicker from "../../components/AnalogClockPicker";
 
 const COLORS = {
   blue: "#0284c7",
@@ -105,8 +106,41 @@ export default function MobileStaffDashboard() {
   const [shift2Range, setShift2Range] = useState("");
   const [graceMinutes, setGraceMinutes] = useState(15); // Configurable by HR/Admin
 
-  // Filter for Daily Attendance History (This Month vs Last Month)
-  const [attendanceMonthFilter, setAttendanceMonthFilter] = useState<"this_month" | "last_month">("this_month");
+  // Attendance Calendar Month & Selected Date (live IST default today, auto-rolls on month change)
+  const getISTNowParts = () => {
+    const ymd = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+    const [y, m, d] = ymd.split("-").map((n) => parseInt(n, 10));
+    return { ymd, year: y, month: m - 1, day: d };
+  };
+  const [istNowParts, setIstNowParts] = useState(getISTNowParts);
+  const [calendarYear, setCalendarYear] = useState<number>(() => getISTNowParts().year);
+  const [calendarMonth, setCalendarMonth] = useState<number>(() => getISTNowParts().month);
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string>(() => getISTNowParts().ymd);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const fresh = getISTNowParts();
+      setIstNowParts((prev) => {
+        if (prev.ymd === fresh.ymd) return prev;
+        // If user was viewing the previous current month/today, auto-advance to the new month/today
+        setCalendarYear((cy) => (cy === prev.year ? fresh.year : cy));
+        setCalendarMonth((cm) => (cm === prev.month ? fresh.month : cm));
+        setSelectedCalendarDate((sd) => (sd === prev.ymd ? fresh.ymd : sd));
+        return fresh;
+      });
+    }, 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const [holidayConfig, setHolidayConfig] = useState<{
+    dateHolidays: Record<string, any>;
+    weeklyHolidays: Record<string, number[]>;
+    staffHolidays: Record<string, any>;
+  }>({ dateHolidays: {}, weeklyHolidays: {}, staffHolidays: {} });
   const [isOnApprovedLeaveToday, setIsOnApprovedLeaveToday] = useState(false);
 
   // Daily Work Report State (1 submission per day)
@@ -251,26 +285,34 @@ export default function MobileStaffDashboard() {
   // Real Attendance History from Backend Database (Zero Hardcoded / Fake Timings)
   const [historyLogs, setHistoryLogs] = useState<any[]>([]);
 
-  const fetchMonthlyHistory = useCallback(async (id: string, monthKey: "this_month" | "last_month") => {
+  const fetchHolidayConfig = useCallback(async () => {
     try {
-      const now = new Date();
-      let targetMonth: string;
-      if (monthKey === "last_month") {
-        const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-        targetMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      } else {
-        targetMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const res = await fetch(`${API_BASE_URL}/admin/branch-holidays`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.success && data.config) {
+          setHolidayConfig({
+            dateHolidays: data.config.dateHolidays || {},
+            weeklyHolidays: data.config.weeklyHolidays || {},
+            staffHolidays: data.config.staffHolidays || {},
+          });
+        }
       }
+    } catch (err) {
+      console.warn("Failed fetching holiday config:", err);
+    }
+  }, []);
 
+  const fetchMonthlyHistory = useCallback(async (id: string, year: number, monthIdx: number) => {
+    try {
+      const targetMonth = `${year}-${String(monthIdx + 1).padStart(2, "0")}`;
       const res = await fetch(`${API_BASE_URL}/admin/attendance?view=full&staffId=${encodeURIComponent(id)}&month=${targetMonth}`);
       if (res.ok) {
         const data = await res.json();
         if (data.success && Array.isArray(data.logs)) {
           setHistoryLogs(data.logs);
-          if (data.stats) {
-            setMonthlyPresentDays(data.stats.presentDays || 0);
-            setMonthlyLateLogins(data.stats.lateDays || 0);
-          }
+        } else {
+          setHistoryLogs([]);
         }
       }
     } catch (err) {
@@ -300,14 +342,13 @@ export default function MobileStaffDashboard() {
         let worked = d.workingHours && d.workingHours !== "-" ? d.workingHours : "—";
 
         // If today, synchronize with active todayRecord state
-        if (d.isToday) {
+        if (d.isToday || d.date === istNowParts.ymd) {
           if (isPunchedIn) {
-            inTime = punchInTime || inTime;
-            outTime = punchOutTime || (isPunchedOut ? outTime : "Active in Clinic");
-            status = isPunchedOut ? (punchStatus === "Late" ? "Late" : "On-Time") : "Duty Active";
+            inTime = punchInTime || todayRecord?.shift1PunchInTime || todayRecord?.punchInTime || inTime;
+            outTime = punchOutTime || todayRecord?.shift2PunchOutTime || todayRecord?.shift1PunchOutTime || todayRecord?.punchOutTime || (isPunchedOut ? outTime : "Active in Clinic");
+            status = isPunchedOut ? (punchStatus === "Late" ? "Late" : "On-Time") : (punchStatus === "Late" ? "Late" : "Duty Active");
             worked = todayRecord?.workingHours && todayRecord.workingHours !== "-" ? todayRecord.workingHours : (isPunchedOut ? "Completed" : "Active");
-          } else {
-            inTime = "—";
+          } else if (inTime === "—") {
             outTime = "—";
             status = "Pending";
             worked = "—";
@@ -322,7 +363,14 @@ export default function MobileStaffDashboard() {
           punchIn: inTime,
           punchOut: outTime,
           status,
-          lateMinutes: d.lateMinutes || 0,
+          lateMinutes:
+            d.isToday || d.date === istNowParts.ymd
+              ? Math.max(
+                  Number(d.lateMinutes || 0),
+                  Number(lateMinutes || 0),
+                  Number(todayRecord?.lateMinutes || 0)
+                )
+              : (d.lateMinutes || 0),
           hoursWorked: worked,
         };
       });
@@ -330,24 +378,28 @@ export default function MobileStaffDashboard() {
 
     // Dynamic generation from actual calendar days with strictly zero default / fake timings
     const logs: DailyLogRecord[] = [];
-    const now = new Date();
-    const isThisMonth = attendanceMonthFilter === "this_month";
-    const refDate = isThisMonth ? now : new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const y = refDate.getFullYear();
-    const m = refDate.getMonth();
+    const isCurrentMonth = calendarYear === istNowParts.year && calendarMonth === istNowParts.month;
+    const y = calendarYear;
+    const m = calendarMonth;
     const daysInMonth = new Date(y, m + 1, 0).getDate();
-    const todayNum = isThisMonth ? now.getDate() : daysInMonth;
+    const todayNum = isCurrentMonth ? istNowParts.day : daysInMonth;
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    const monthShort = refDate.toLocaleString("en-US", { month: "short" });
+    const monthShort = new Date(y, m, 1).toLocaleString("en-US", { month: "short" });
 
     for (let day = todayNum; day >= 1; day--) {
       const d = new Date(y, m, day);
       const dayName = dayNames[d.getDay()];
       const dayNumStr = String(day).padStart(2, "0");
       const dateIso = `${y}-${String(m + 1).padStart(2, "0")}-${dayNumStr}`;
-      const isSunday = d.getDay() === 0;
+      const branchKeyLower = (branchName || "").trim().toLowerCase();
+      const isAssignedHoliday =
+        (Array.isArray(holidayConfig.weeklyHolidays[branchKeyLower]) &&
+          holidayConfig.weeklyHolidays[branchKeyLower].includes(d.getDay())) ||
+        Boolean(holidayConfig.dateHolidays[`${branchKeyLower}::${dateIso}`]) ||
+        Boolean(holidayConfig.dateHolidays[`all branches::${dateIso}`]) ||
+        Boolean(holidayConfig.staffHolidays[`${staffId}::${dateIso}`]);
 
-      if (isThisMonth && day === now.getDate()) {
+      if (isCurrentMonth && day === istNowParts.day) {
         let status: DailyLogRecord["status"] = "Pending";
         let inTime = "—";
         let outTime = "—";
@@ -371,7 +423,7 @@ export default function MobileStaffDashboard() {
           lateMinutes,
           hoursWorked: worked,
         });
-      } else if (isSunday) {
+      } else if (isAssignedHoliday) {
         logs.push({
           dateIso,
           dayNum: dayNumStr,
@@ -398,7 +450,7 @@ export default function MobileStaffDashboard() {
       }
     }
     return logs;
-  }, [historyLogs, attendanceMonthFilter, isPunchedIn, isPunchedOut, punchInTime, punchOutTime, punchStatus, lateMinutes, todayRecord]);
+  }, [historyLogs, calendarYear, calendarMonth, istNowParts, isPunchedIn, isPunchedOut, punchInTime, punchOutTime, punchStatus, lateMinutes, todayRecord]);
 
   // Punch Verification Modal State
   const [punchModalVisible, setPunchModalVisible] = useState(false);
@@ -413,10 +465,48 @@ export default function MobileStaffDashboard() {
   const [detectedCoords, setDetectedCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [submittingPunch, setSubmittingPunch] = useState(false);
 
-  // Monthly Attendance Metrics
-  const [monthlyPresentDays, setMonthlyPresentDays] = useState(24);
-  const [monthlyLateLogins, setMonthlyLateLogins] = useState(2);
-  const [monthlyTotalDays] = useState(26);
+  // Real Monthly Attendance Metrics for the selected calendar month (Zero hardcoded defaults)
+  const monthlyKpiStats = useMemo(() => {
+    const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+    const branchKey = (branchName || "").trim().toLowerCase();
+    const weeklyOffDays = Array.isArray(holidayConfig.weeklyHolidays[branchKey])
+      ? holidayConfig.weeklyHolidays[branchKey]
+      : [];
+
+    let holidayCount = 0;
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ymd = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const weekday = new Date(calendarYear, calendarMonth, d).getDay();
+      const isHoliday =
+        weeklyOffDays.includes(weekday) ||
+        Boolean(holidayConfig.dateHolidays[`${branchKey}::${ymd}`]) ||
+        Boolean(holidayConfig.dateHolidays[`all branches::${ymd}`]) ||
+        Boolean(holidayConfig.staffHolidays[`${staffId}::${ymd}`]);
+      if (isHoliday) holidayCount++;
+    }
+
+    let presentDays = 0;
+    let lateLogins = 0;
+    activeDailyLogs.forEach((l) => {
+      if (
+        l.status === "On-Time" ||
+        l.status === "Late" ||
+        l.status === "Duty Active" ||
+        l.status === "Half Day"
+      ) {
+        presentDays++;
+      }
+      if (l.status === "Late" || Number(l.lateMinutes || 0) > 0) {
+        lateLogins++;
+      }
+    });
+
+    return {
+      presentDays,
+      lateLogins,
+      workingDays: Math.max(0, daysInMonth - holidayCount),
+    };
+  }, [activeDailyLogs, calendarYear, calendarMonth, holidayConfig, branchName, staffId]);
 
   // Leaves State
   const [leavesList, setLeavesList] = useState<LeaveRecord[]>([]);
@@ -425,9 +515,10 @@ export default function MobileStaffDashboard() {
 
   // Apply Leave Modal State
   const [applyModalVisible, setApplyModalVisible] = useState(false);
-  const [leaveType, setLeaveType] = useState("Casual Leave");
+  const [leaveType, setLeaveType] = useState("Full Day Leave");
   const [permissionFromTime, setPermissionFromTime] = useState("");
   const [permissionToTime, setPermissionToTime] = useState("");
+  const [showPermissionClock, setShowPermissionClock] = useState(false);
   const [halfDaySlot, setHalfDaySlot] = useState<"Morning Half" | "Evening Half">("Morning Half");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
@@ -470,15 +561,28 @@ export default function MobileStaffDashboard() {
     setCalendarModalVisible(true);
   };
 
+  const getTodayYMDLocal = () => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  };
+
   const handleSelectCalendarDate = (dayNum: number) => {
     const yyyy = String(calYear);
     const mm = String(calMonth + 1).padStart(2, "0");
     const dd = String(dayNum).padStart(2, "0");
     const formatted = `${yyyy}-${mm}-${dd}`;
 
+    if (formatted < getTodayYMDLocal()) {
+      Alert.alert("Past Date Not Allowed", "You cannot select a past date for leave or permission.");
+      return;
+    }
+
     if (calendarTarget === "from") {
       setFromDate(formatted);
-      if (!toDate || toDate < formatted) {
+      if (["Half Day", "1 Hour", "2 Hours", "3 Hours", "4 Hours"].includes(leaveType)) {
+        setToDate(formatted);
+        setReturnDate(formatted);
+      } else if (!toDate || toDate < formatted) {
         setToDate(formatted);
       }
     } else if (calendarTarget === "to") {
@@ -495,6 +599,12 @@ export default function MobileStaffDashboard() {
     }
 
     setCalendarModalVisible(false);
+  };
+
+  const formatDDMMYYYY = (dStr?: string) => {
+    const s = String(dStr || "").trim().split("T")[0].replace(/\//g, "-");
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}-${m[2]}-${m[1]}` : s;
   };
 
   const formatDisplayDate = (dStr: string) => {
@@ -683,19 +793,21 @@ export default function MobileStaffDashboard() {
   useEffect(() => {
     fetchTodayAttendance();
     fetchLeaves();
-    fetchMonthlyHistory(staffId, attendanceMonthFilter);
-  }, [fetchTodayAttendance, fetchLeaves, fetchMonthlyHistory, staffId, attendanceMonthFilter]);
+    fetchHolidayConfig();
+    fetchMonthlyHistory(staffId, calendarYear, calendarMonth);
+  }, [fetchTodayAttendance, fetchLeaves, fetchHolidayConfig, fetchMonthlyHistory, staffId, calendarYear, calendarMonth]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     Promise.all([
       fetchTodayAttendance(),
       fetchLeaves(),
-      fetchMonthlyHistory(staffId, attendanceMonthFilter),
+      fetchHolidayConfig(),
+      fetchMonthlyHistory(staffId, calendarYear, calendarMonth),
     ]).finally(() => {
       setRefreshing(false);
     });
-  }, [fetchTodayAttendance, fetchLeaves, fetchMonthlyHistory, staffId, attendanceMonthFilter]);
+  }, [fetchTodayAttendance, fetchLeaves, fetchHolidayConfig, fetchMonthlyHistory, staffId, calendarYear, calendarMonth]);
 
   const tryIpLocationFallback = async () => {
     const providers = [
@@ -1025,92 +1137,110 @@ export default function MobileStaffDashboard() {
       return;
     }
 
-    try {
-      setSubmittingPunch(true);
-      const res = await fetch(`${API_BASE_URL}/staff/attendance/punch`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          staffId,
-          staffName,
-          branch: branchName,
-          type: punchTypeToConfirm,
-          shift: punchShiftToConfirm,
-          photo: selfiePhoto,
-          location: detectedLocation,
-          coords: detectedCoords,
-          leaveId: approvedPermissionToday?.id,
-          leaveType: approvedPermissionToday?.leaveType,
-          permissionFromTime: approvedPermissionToday?.permissionFromTime,
-          permissionToTime: approvedPermissionToday?.permissionToTime,
-        }),
-      });
+    const submitPunch = async (confirmEarlyHalfDayLogin = false) => {
+      try {
+        setSubmittingPunch(true);
+        const res = await fetch(`${API_BASE_URL}/staff/attendance/punch`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            staffId,
+            staffName,
+            branch: branchName,
+            type: punchTypeToConfirm,
+            shift: punchShiftToConfirm,
+            photo: selfiePhoto,
+            location: detectedLocation,
+            coords: detectedCoords,
+            leaveId: approvedPermissionToday?.id,
+            leaveType: approvedPermissionToday?.leaveType,
+            permissionFromTime: approvedPermissionToday?.permissionFromTime,
+            permissionToTime: approvedPermissionToday?.permissionToTime,
+            confirmEarlyHalfDayLogin,
+          }),
+        });
 
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to record punch.");
-      }
-
-      setPunchModalVisible(false);
-      setTodayRecord(data);
-
-      const isMulti = staffShiftType === "MULTI_STRICT" || data.shiftType === "MULTI_STRICT";
-      const shiftLabel = punchShiftToConfirm === "shift2" ? "Shift 2 (Evening)" : "Shift 1 (Morning)";
-
-      if (punchTypeToConfirm === "permission_out") {
-        showToast(`Permission Log Out (${currentTime}) ✓`, "success");
-        Alert.alert(
-          "Permission Log Out Recorded",
-          `Logged out for permission at ${currentTime}. Remember to Punch In when you return.`
-        );
-      } else if (punchTypeToConfirm === "permission_in") {
-        showToast(`Returned from Permission (${currentTime}) ✓`, "success");
-        Alert.alert(
-          "Return Punch-In Recorded",
-          `Welcome back! Punched back in at ${currentTime}. Only actual working hours are counted.`
-        );
-      } else if (punchTypeToConfirm === "in") {
-        showToast(`Punched In (${currentTime}) ✓`, "success");
-        setIsPunchedIn(true);
-        setPunchInTime(data.shift1PunchInTime || data.punchInTime || currentTime);
-        setPunchStatus(data.status);
-        setLateMinutes(data.lateMinutes || 0);
-
-        if (data.status === "Late") {
-          setMonthlyLateLogins((prev) => prev + 1);
+        const data = await res.json();
+        if (res.status === 409 && data?.requiresEarlyHalfDayConfirm) {
+          setSubmittingPunch(false);
           Alert.alert(
-            "Late Punch-In Logged",
-            `Punched in at ${currentTime} for ${shiftLabel}. You are marked ${data.lateMinutes || 0} mins late.`
+            "Morning Half Leave Active",
+            data.error || `Your Morning Half leave is up to ${data.leaveUpToTime}. Do you want to login now?`,
+            [
+              { text: "Cancel", style: "cancel" },
+              { text: "Login Now", onPress: () => submitPunch(true) },
+            ]
           );
-        } else {
-          Alert.alert(
-            "Check-In Successful!",
-            `Punched in successfully at ${currentTime} for ${shiftLabel}. Have a wonderful shift!`
-          );
+          return;
         }
-      } else {
-        showToast(`Punched Out (${currentTime}) ✓`, "success");
-        if (!isMulti || punchShiftToConfirm === "shift2") {
-          setIsPunchedOut(true);
-          setPunchOutTime(data.shift2PunchOutTime || data.punchOutTime || currentTime);
-          Alert.alert(
-            "Duty Completed!",
-            `Punched out successfully at ${currentTime}. Your full duty for today is completed.`
-          );
-        } else {
-          Alert.alert(
-            "Shift 1 Completed!",
-            `Punched out of Shift 1 at ${currentTime}. Please remember to punch in for Shift 2 later.`
-          );
+        if (!res.ok) {
+          throw new Error(data.error || "Failed to record punch.");
         }
-      }
 
-      await fetchTodayAttendance();
-    } catch (err: any) {
-      Alert.alert("Punch Error", err.message || "Failed to record punch. Please try again.");
-    } finally {
-      setSubmittingPunch(false);
-    }
+        setPunchModalVisible(false);
+        setTodayRecord(data);
+        setPunchModalVisible(false);
+        setTodayRecord(data);
+
+        const isMulti = staffShiftType === "MULTI_STRICT" || data.shiftType === "MULTI_STRICT";
+        const shiftLabel = punchShiftToConfirm === "shift2" ? "Shift 2 (Evening)" : "Shift 1 (Morning)";
+
+        if (punchTypeToConfirm === "permission_out") {
+          showToast(`Permission Log Out (${currentTime}) ✓`, "success");
+          Alert.alert(
+            "Permission Log Out Recorded",
+            `Logged out for permission at ${currentTime}. Remember to Punch In when you return.`
+          );
+        } else if (punchTypeToConfirm === "permission_in") {
+          showToast(`Returned from Permission (${currentTime}) ✓`, "success");
+          Alert.alert(
+            "Return Punch-In Recorded",
+            `Welcome back! Punched back in at ${currentTime}. Only actual working hours are counted.`
+          );
+        } else if (punchTypeToConfirm === "in") {
+          showToast(`Punched In (${currentTime}) ✓`, "success");
+          setIsPunchedIn(true);
+          setPunchInTime(data.shift1PunchInTime || data.punchInTime || currentTime);
+          setPunchStatus(data.status);
+          setLateMinutes(data.lateMinutes || 0);
+
+          if (data.status === "Late") {
+            Alert.alert(
+              "Late Punch-In Logged",
+              `Punched in at ${currentTime} for ${shiftLabel}. You are marked ${data.lateMinutes || 0} mins late.`
+            );
+          } else {
+            Alert.alert(
+              "Check-In Successful!",
+              `Punched in successfully at ${currentTime} for ${shiftLabel}. Have a wonderful shift!`
+            );
+          }
+        } else {
+          showToast(`Punched Out (${currentTime}) ✓`, "success");
+          if (!isMulti || punchShiftToConfirm === "shift2") {
+            setIsPunchedOut(true);
+            setPunchOutTime(data.shift2PunchOutTime || data.punchOutTime || currentTime);
+            Alert.alert(
+              "Duty Completed!",
+              `Punched out successfully at ${currentTime}. Your full duty for today is completed.`
+            );
+          } else {
+            Alert.alert(
+              "Shift 1 Completed!",
+              `Punched out of Shift 1 at ${currentTime}. Please remember to punch in for Shift 2 later.`
+            );
+          }
+        }
+
+        await fetchTodayAttendance();
+      } catch (err: any) {
+        Alert.alert("Punch Failed", err?.message || "Unable to record attendance.");
+      } finally {
+        setSubmittingPunch(false);
+      }
+    };
+
+    await submitPunch(false);
   };
 
   const parseHourMinute = (t?: string, fallbackH = 9, fallbackM = 0) => {
@@ -1160,17 +1290,70 @@ export default function MobileStaffDashboard() {
     return slots;
   }, [leaveType, employeeShiftData, shiftStart]);
 
+  const shiftBounds = useMemo(() => {
+    const startObj = parseHourMinute(
+      employeeShiftData?.shiftStartTime || employeeShiftData?.shift1Start || shiftStart || "10:00 AM",
+      10,
+      0
+    );
+    const endObj = parseHourMinute(
+      employeeShiftData?.shiftEndTime || employeeShiftData?.shift2End || employeeShiftData?.shift1End || "06:00 PM",
+      18,
+      0
+    );
+    const startMins = startObj.h * 60 + startObj.m;
+    let endMins = endObj.h * 60 + endObj.m;
+    if (endMins <= startMins) endMins = startMins + 8 * 60;
+    const midMins = Math.round(((startMins + endMins) / 2) / 30) * 30;
+    return {
+      startMins,
+      endMins,
+      midMins,
+      startLabel: formatMinsTo12H(startMins),
+      endLabel: formatMinsTo12H(endMins),
+      midLabel: formatMinsTo12H(midMins),
+    };
+  }, [employeeShiftData, shiftStart]);
+
+  const halfDayEditableTimeOptions = useMemo(() => {
+    const opts: string[] = [];
+    for (let m = shiftBounds.startMins + 60; m <= shiftBounds.endMins - 60; m += 30) {
+      opts.push(formatMinsTo12H(m));
+    }
+    return opts;
+  }, [shiftBounds]);
+
   // Apply Leave Submission
   const handleApplyLeave = async () => {
     if (!fromDate.trim() || !toDate.trim()) {
       Alert.alert("Missing Dates", "Please specify both Start Date and End Date.");
       return;
     }
+    const todayYMD = getTodayYMDLocal();
+    if (fromDate < todayYMD || toDate < todayYMD) {
+      Alert.alert("Past Date Not Allowed", "You cannot apply for leave or permission on past dates.");
+      return;
+    }
     const isHourlyPerm = /^(\d+)\s*Hour/i.test(leaveType);
+    const isHalfDay = leaveType === "Half Day";
     if (isHourlyPerm && (!permissionFromTime || !permissionToTime)) {
       Alert.alert("Select Permission Hour", "Please select which hour(s) within your working shift you need permission.");
       return;
     }
+    const resolvedFromTime = isHourlyPerm
+      ? permissionFromTime
+      : isHalfDay
+        ? halfDaySlot === "Morning Half"
+          ? shiftBounds.startLabel
+          : permissionFromTime || shiftBounds.midLabel
+        : undefined;
+    const resolvedToTime = isHourlyPerm
+      ? permissionToTime
+      : isHalfDay
+        ? halfDaySlot === "Morning Half"
+          ? permissionToTime || shiftBounds.midLabel
+          : shiftBounds.endLabel
+        : undefined;
     if (!leaveReason.trim()) {
       Alert.alert("Missing Reason", "Please provide a reason for the leave application.");
       return;
@@ -1186,9 +1369,9 @@ export default function MobileStaffDashboard() {
           staffName,
           branch: branchName,
           leaveType,
-          permissionFromTime: isHourlyPerm ? permissionFromTime : undefined,
-          permissionToTime: isHourlyPerm ? permissionToTime : undefined,
-          halfDaySlot: leaveType === "Half Day" ? halfDaySlot : undefined,
+          permissionFromTime: resolvedFromTime,
+          permissionToTime: resolvedToTime,
+          halfDaySlot: isHalfDay ? halfDaySlot : undefined,
           fromDate,
           toDate,
           joiningDate: returnDate.trim() || toDate,
@@ -1246,20 +1429,72 @@ export default function MobileStaffDashboard() {
     return { total, approved, pending, rejected };
   }, [leavesList]);
 
-  // Payroll Calculations (November 2026)
-  const baseSalary = 25000;
-  const workingDays = 26;
-  const dailyRate = Math.round((baseSalary / workingDays) * 100) / 100;
-  // Late penalty rule: 15m grace; 2 late logins = ₹500 rule penalty if exceeds threshold
-  const lateDeductionAmount = monthlyLateLogins >= 2 ? 500 : 0;
-  const unpaidLeaveDays = leaveStats.approved > 0 ? 1 : 0;
-  const leaveDeductionAmount = unpaidLeaveDays * dailyRate;
-  const professionalTax = 200;
+  // Real Payroll Calculations for Selected Month
+  const baseSalary = Number(employeeShiftData?.salary) || 0;
+  const workingDays = monthlyKpiStats.workingDays || 26;
+  const dailyRate = workingDays > 0 ? Math.round((baseSalary / workingDays) * 100) / 100 : 0;
+
+  const payrollAbsenceStats = useMemo(() => {
+    const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+    const branchKey = (branchName || "").trim().toLowerCase();
+    const weeklyOffDays = Array.isArray(holidayConfig.weeklyHolidays[branchKey])
+      ? holidayConfig.weeklyHolidays[branchKey]
+      : [];
+    const logByDate = new Map<string, DailyLogRecord>();
+    activeDailyLogs.forEach((l) => {
+      if (l.dateIso) logByDate.set(l.dateIso.slice(0, 10), l);
+    });
+
+    let fullDayLeaveCount = 0;
+    let halfDayLeaveCount = 0;
+    let notLoginCount = 0;
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ymd = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const weekday = new Date(calendarYear, calendarMonth, d).getDay();
+      const isHoliday =
+        weeklyOffDays.includes(weekday) ||
+        Boolean(holidayConfig.dateHolidays[`${branchKey}::${ymd}`]) ||
+        Boolean(holidayConfig.dateHolidays[`all branches::${ymd}`]) ||
+        Boolean(holidayConfig.staffHolidays[`${staffId}::${ymd}`]);
+      if (isHoliday) continue;
+
+      const approvedLeave = leavesList.find((l) => {
+        if (String(l.status || "").toLowerCase() !== "approved") return false;
+        const f = String(l.fromDate || "").slice(0, 10);
+        const t = String(l.toDate || l.fromDate || "").slice(0, 10);
+        return f && ymd >= f && ymd <= t;
+      });
+
+      if (approvedLeave) {
+        const lt = String(approvedLeave.leaveType || "").toLowerCase();
+        if (lt.includes("half")) {
+          halfDayLeaveCount++;
+        } else if (!lt.includes("hour") && !lt.includes("permission")) {
+          fullDayLeaveCount++;
+        }
+        continue;
+      }
+
+      const log = logByDate.get(ymd);
+      const hasPunchIn = Boolean(log?.punchIn && log.punchIn !== "—");
+      if (ymd < istNowParts.ymd && !hasPunchIn) {
+        notLoginCount++;
+      }
+    }
+
+    const totalAbsenceDays = fullDayLeaveCount + halfDayLeaveCount * 0.5 + notLoginCount;
+    return { fullDayLeaveCount, halfDayLeaveCount, notLoginCount, totalAbsenceDays };
+  }, [calendarYear, calendarMonth, branchName, holidayConfig, staffId, activeDailyLogs, leavesList, istNowParts.ymd]);
+
+  // Late penalty rule: 15m grace; 2+ late logins = ₹500 rule penalty
+  const lateDeductionAmount = monthlyKpiStats.lateLogins >= 2 ? 500 : 0;
+  const leaveDeductionAmount = Math.round(payrollAbsenceStats.totalAbsenceDays * dailyRate * 100) / 100;
   const totalMiscPayCuts = useMemo(() => {
     return staffPayCuts.reduce((acc, c) => acc + (Number(c.amount) || 0), 0);
   }, [staffPayCuts]);
 
-  const totalDeductions = lateDeductionAmount + leaveDeductionAmount + professionalTax + totalMiscPayCuts;
+  const totalDeductions = lateDeductionAmount + leaveDeductionAmount + totalMiscPayCuts;
   const netTakeHomePay = Math.max(0, Math.round(baseSalary - totalDeductions));
 
   return (
@@ -1668,13 +1903,15 @@ export default function MobileStaffDashboard() {
             </View>
 
             {/* Attendance & Late Login Summary KPIs */}
-            <Text style={styles.sectionTitle}>NOVEMBER 2026 ATTENDANCE KPI STRIP</Text>
+            <Text style={styles.sectionTitle}>
+              {new Date(calendarYear, calendarMonth, 1).toLocaleString("en-US", { month: "long", year: "numeric" }).toUpperCase()} ATTENDANCE KPI STRIP
+            </Text>
             <View style={styles.kpiGrid}>
               <View style={styles.kpiCard}>
                 <View style={[styles.kpiIconBox, { backgroundColor: "#dcfce7" }]}>
                   <Ionicons name="checkmark-done" size={18} color="#16a34a" />
                 </View>
-                <Text style={styles.kpiVal}>{monthlyPresentDays}</Text>
+                <Text style={styles.kpiVal}>{monthlyKpiStats.presentDays}</Text>
                 <Text style={styles.kpiLabel}>Days Present</Text>
               </View>
 
@@ -1682,7 +1919,7 @@ export default function MobileStaffDashboard() {
                 <View style={[styles.kpiIconBox, { backgroundColor: "#fef3c7" }]}>
                   <Ionicons name="time" size={18} color="#d97706" />
                 </View>
-                <Text style={[styles.kpiVal, { color: "#d97706" }]}>{monthlyLateLogins}</Text>
+                <Text style={[styles.kpiVal, { color: "#d97706" }]}>{monthlyKpiStats.lateLogins}</Text>
                 <Text style={styles.kpiLabel}>Late Logins</Text>
               </View>
 
@@ -1690,7 +1927,7 @@ export default function MobileStaffDashboard() {
                 <View style={[styles.kpiIconBox, { backgroundColor: "#e0f2fe" }]}>
                   <Ionicons name="calendar-outline" size={18} color="#0284c7" />
                 </View>
-                <Text style={styles.kpiVal}>{monthlyTotalDays}</Text>
+                <Text style={styles.kpiVal}>{monthlyKpiStats.workingDays}</Text>
                 <Text style={styles.kpiLabel}>Working Days</Text>
               </View>
             </View>
@@ -1709,129 +1946,488 @@ export default function MobileStaffDashboard() {
               </Text>
             </View>
 
-            {/* Daily Attendance History (This Month & Last Month) */}
-            <View style={styles.dailyHistorySection}>
-              <View style={styles.dailyHistoryHeader}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <Ionicons name="calendar-sharp" size={16} color="#0284c7" />
-                  <Text style={styles.dailyHistoryTitle}>DAILY PUNCH & DUTY HISTORY</Text>
-                </View>
-                <Text style={styles.dailyHistoryCount}>{activeDailyLogs.length} Days Logged</Text>
-              </View>
+            {/* Monthly Attendance Calendar */}
+            {(() => {
+              const monthLabel = new Date(calendarYear, calendarMonth, 1).toLocaleString("en-US", {
+                month: "long",
+                year: "numeric",
+              });
+              const canGoNext =
+                calendarYear < istNowParts.year ||
+                (calendarYear === istNowParts.year && calendarMonth < istNowParts.month);
+              const firstWeekday = new Date(calendarYear, calendarMonth, 1).getDay();
+              const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+              const logByDate = new Map<string, DailyLogRecord>();
+              activeDailyLogs.forEach((l) => {
+                if (l.dateIso) logByDate.set(l.dateIso.slice(0, 10), l);
+              });
 
-              {/* Month Selector Pills */}
-              <View style={styles.monthToggleRow}>
-                <TouchableOpacity
-                  style={[
-                    styles.monthToggleBtn,
-                    attendanceMonthFilter === "this_month" && styles.monthToggleBtnActive,
-                  ]}
-                  onPress={() => setAttendanceMonthFilter("this_month")}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name="calendar-outline"
-                    size={13}
-                    color={attendanceMonthFilter === "this_month" ? "#0284c7" : "#64748b"}
-                  />
-                  <Text
-                    style={[
-                      styles.monthToggleText,
-                      attendanceMonthFilter === "this_month" && styles.monthToggleTextActive,
-                    ]}
+              const branchKey = (branchName || "").trim().toLowerCase();
+              const weeklyOffDays = Array.isArray(holidayConfig.weeklyHolidays[branchKey])
+                ? holidayConfig.weeklyHolidays[branchKey]
+                : [];
+
+              const getDayInfo = (ymd: string, weekday: number) => {
+                const log = logByDate.get(ymd);
+                const dateHoliday =
+                  holidayConfig.dateHolidays[`${branchKey}::${ymd}`] ||
+                  holidayConfig.dateHolidays[`all branches::${ymd}`];
+                const staffHoliday = holidayConfig.staffHolidays[`${staffId}::${ymd}`];
+                const isWeeklyOff = weeklyOffDays.includes(weekday);
+                const isHoliday = Boolean(dateHoliday || staffHoliday || isWeeklyOff);
+                const holidayLabel =
+                  staffHoliday?.reason ||
+                  dateHoliday?.reason ||
+                  (isWeeklyOff ? "Hospital Weekly Off" : "Hospital Holiday");
+
+                const approvedLeave = leavesList.find((l) => {
+                  if (String(l.status || "").toLowerCase() !== "approved") return false;
+                  const f = String(l.fromDate || "").slice(0, 10);
+                  const t = String(l.toDate || l.fromDate || "").slice(0, 10);
+                  return f && ymd >= f && ymd <= t;
+                });
+
+                const leaveTypeLower = String(approvedLeave?.leaveType || "").toLowerCase();
+                const isHourPerm =
+                  Boolean(approvedLeave) &&
+                  (leaveTypeLower.includes("hour") || leaveTypeLower.includes("permission"));
+                const isHalfDay = Boolean(approvedLeave) && leaveTypeLower.includes("half");
+                const isFullDayLeave = Boolean(approvedLeave) && !isHourPerm && !isHalfDay;
+                const isLateTodayLive =
+                  ymd === istNowParts.ymd &&
+                  (punchStatus === "Late" ||
+                    Number(lateMinutes || 0) > 0 ||
+                    todayRecord?.status === "Late" ||
+                    Number(todayRecord?.lateMinutes || 0) > 0);
+                const isLate =
+                  log?.status === "Late" ||
+                  Number(log?.lateMinutes || 0) > 0 ||
+                  isLateTodayLive;
+                const hasPunchIn = Boolean(log?.punchIn && log.punchIn !== "—");
+                const isNotLogin =
+                  ymd < istNowParts.ymd && !hasPunchIn && !isHoliday && !approvedLeave;
+
+                const isPresent =
+                  !isHoliday &&
+                  !isFullDayLeave &&
+                  !isHalfDay &&
+                  !isHourPerm &&
+                  (hasPunchIn || (ymd === istNowParts.ymd && isPunchedIn));
+
+                return {
+                  log,
+                  isHoliday,
+                  holidayLabel,
+                  approvedLeave,
+                  isFullDayLeave,
+                  isHalfDay,
+                  isHourPerm,
+                  isLate,
+                  isNotLogin,
+                  isPresent,
+                };
+              };
+
+              const monthsBack =
+                (istNowParts.year * 12 + istNowParts.month) -
+                (calendarYear * 12 + calendarMonth);
+              const canGoPrev = monthsBack < 2;
+
+              const handlePrevMonth = () => {
+                if (!canGoPrev) return;
+                const nextM = calendarMonth === 0 ? 11 : calendarMonth - 1;
+                const nextY = calendarMonth === 0 ? calendarYear - 1 : calendarYear;
+                setCalendarYear(nextY);
+                setCalendarMonth(nextM);
+                setSelectedCalendarDate(
+                  nextY === istNowParts.year && nextM === istNowParts.month
+                    ? istNowParts.ymd
+                    : `${nextY}-${String(nextM + 1).padStart(2, "0")}-01`
+                );
+              };
+
+              const handleNextMonth = () => {
+                if (!canGoNext) return;
+                const nextM = calendarMonth === 11 ? 0 : calendarMonth + 1;
+                const nextY = calendarMonth === 11 ? calendarYear + 1 : calendarYear;
+                setCalendarYear(nextY);
+                setCalendarMonth(nextM);
+                setSelectedCalendarDate(
+                  nextY === istNowParts.year && nextM === istNowParts.month
+                    ? istNowParts.ymd
+                    : `${nextY}-${String(nextM + 1).padStart(2, "0")}-01`
+                );
+              };
+
+              const cells: Array<{ day: number | null; ymd: string; weekday: number }> = [];
+              for (let i = 0; i < firstWeekday; i++) {
+                cells.push({ day: null, ymd: `empty-${i}`, weekday: i });
+              }
+              for (let d = 1; d <= daysInMonth; d++) {
+                const ymd = `${calendarYear}-${String(calendarMonth + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+                cells.push({ day: d, ymd, weekday: new Date(calendarYear, calendarMonth, d).getDay() });
+              }
+              while (cells.length % 7 !== 0) {
+                cells.push({ day: null, ymd: `tail-${cells.length}`, weekday: cells.length % 7 });
+              }
+
+              const selParts = selectedCalendarDate.split("-").map((n) => parseInt(n, 10));
+              const selWeekday =
+                selParts.length === 3
+                  ? new Date(selParts[0], selParts[1] - 1, selParts[2]).getDay()
+                  : 0;
+              const selectedInfo = getDayInfo(selectedCalendarDate, selWeekday);
+              const selWeekdayName = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][selWeekday];
+
+              return (
+                <View style={styles.dailyHistorySection}>
+                  {/* Month Navigation Header */}
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      marginBottom: 12,
+                    }}
                   >
-                    This Month (Nov 2026)
-                  </Text>
-                </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={!canGoPrev}
+                      onPress={handlePrevMonth}
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 10,
+                        backgroundColor: "#f1f5f9",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderWidth: 1,
+                        borderColor: "#e2e8f0",
+                        opacity: canGoPrev ? 1 : 0.3,
+                      }}
+                    >
+                      <Ionicons name="chevron-back" size={18} color="#0f172a" />
+                    </TouchableOpacity>
+                    <View style={{ alignItems: "center" }}>
+                      <Text style={{ fontSize: 15, fontWeight: "900", color: "#0f172a" }}>
+                        {monthLabel}
+                      </Text>
+                      <Text style={{ fontSize: 10.5, fontWeight: "600", color: "#64748b" }}>
+                        Tap any date to view login & logout time
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      disabled={!canGoNext}
+                      onPress={handleNextMonth}
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 10,
+                        backgroundColor: "#f1f5f9",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        borderWidth: 1,
+                        borderColor: "#e2e8f0",
+                        opacity: canGoNext ? 1 : 0.3,
+                      }}
+                    >
+                      <Ionicons name="chevron-forward" size={18} color="#0f172a" />
+                    </TouchableOpacity>
+                  </View>
 
-                <TouchableOpacity
-                  style={[
-                    styles.monthToggleBtn,
-                    attendanceMonthFilter === "last_month" && styles.monthToggleBtnActive,
-                  ]}
-                  onPress={() => setAttendanceMonthFilter("last_month")}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons
-                    name="time-outline"
-                    size={13}
-                    color={attendanceMonthFilter === "last_month" ? "#0284c7" : "#64748b"}
-                  />
-                  <Text
-                    style={[
-                      styles.monthToggleText,
-                      attendanceMonthFilter === "last_month" && styles.monthToggleTextActive,
-                    ]}
+                  {/* Calendar Card */}
+                  <View
+                    style={{
+                      backgroundColor: "#ffffff",
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: "#e2e8f0",
+                      padding: 10,
+                    }}
                   >
-                    Last Month (Oct 2026)
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Daily Log Cards */}
-              <View style={styles.dailyLogList}>
-                {activeDailyLogs.map((log, idx) => (
-                  <View key={`${log.dateIso}-${idx}`} style={styles.dailyLogCard}>
-                    <View style={styles.dailyLogDateCol}>
-                      <Text style={styles.dailyLogDay}>{log.dayName}</Text>
-                      <Text style={styles.dailyLogDate}>{log.dayNum} {log.monthShort}</Text>
+                    {/* Weekday Headers */}
+                    <View style={{ flexDirection: "row", marginBottom: 6 }}>
+                      {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((wd) => (
+                        <View key={wd} style={{ flex: 1, alignItems: "center", paddingVertical: 4 }}>
+                          <Text style={{ fontSize: 11, fontWeight: "800", color: wd === "Sun" ? "#059669" : "#64748b" }}>
+                            {wd}
+                          </Text>
+                        </View>
+                      ))}
                     </View>
 
-                    <View style={styles.dailyLogTimesCol}>
-                      <View style={styles.dailyLogTimeRow}>
-                        <Ionicons name="log-in-outline" size={13} color="#16a34a" />
-                        <Text style={styles.dailyLogTimeLabel}>In: </Text>
-                        <Text style={styles.dailyLogTimeVal}>{log.punchIn}</Text>
-                      </View>
-                      <View style={styles.dailyLogTimeRow}>
-                        <Ionicons name="log-out-outline" size={13} color="#dc2626" />
-                        <Text style={styles.dailyLogTimeLabel}>Out: </Text>
-                        <Text style={styles.dailyLogTimeVal}>{log.punchOut}</Text>
-                      </View>
-                    </View>
+                    {/* Weeks Grid */}
+                    {Array.from({ length: cells.length / 7 }).map((_, rowIdx) => (
+                      <View key={`row-${rowIdx}`} style={{ flexDirection: "row", gap: 4, marginBottom: 4 }}>
+                        {cells.slice(rowIdx * 7, rowIdx * 7 + 7).map((cell) => {
+                          if (!cell.day) {
+                            return <View key={cell.ymd} style={{ flex: 1, height: 42 }} />;
+                          }
+                          const info = getDayInfo(cell.ymd, cell.weekday);
+                          const isSelected = selectedCalendarDate === cell.ymd;
+                          const isToday = cell.ymd === istNowParts.ymd;
 
-                    <View style={styles.dailyLogStatusCol}>
-                      {log.status === "On-Time" && (
-                        <View style={styles.statusPillOnTime}>
-                          <Text style={styles.statusPillOnTimeText}>✓ On-Time</Text>
-                        </View>
-                      )}
-                      {log.status === "Late" && (
-                        <View style={styles.statusPillLate}>
-                          <Text style={styles.statusPillLateText}>⚠️ Late (+{log.lateMinutes}m)</Text>
-                        </View>
-                      )}
-                      {log.status === "Weekly Off" && (
-                        <View style={styles.statusPillOff}>
-                          <Text style={styles.statusPillOffText}>Weekly Off</Text>
-                        </View>
-                      )}
-                      {log.status === "Duty Active" && (
-                        <View style={styles.statusPillActive}>
-                          <Text style={styles.statusPillActiveText}>Active Duty</Text>
-                        </View>
-                      )}
-                      {(log.status === "Pending" || log.status === "Absent") && (
-                        <View style={styles.statusPillPending}>
-                          <Text style={styles.statusPillPendingText}>{log.status === "Absent" ? "Absent" : "Not Punched"}</Text>
-                        </View>
-                      )}
-                      {log.status === "On Leave" && (
-                        <View style={styles.statusPillOff}>
-                          <Text style={styles.statusPillOffText}>On Leave</Text>
-                        </View>
-                      )}
-                      {log.status === "Half Day" && (
-                        <View style={styles.statusPillLate}>
-                          <Text style={styles.statusPillLateText}>Half Day</Text>
-                        </View>
-                      )}
-                      <Text style={styles.dailyLogDuration}>{log.hoursWorked}</Text>
+                          let bg = "#f8fafc";
+                          let border = "#e2e8f0";
+                          let textCol = "#0f172a";
+
+                          if (info.isHoliday) {
+                            bg = "#dcfce7";
+                            border = "#16a34a";
+                            textCol = "#15803d";
+                          } else if (info.isFullDayLeave) {
+                            bg = "#fee2e2";
+                            border = "#ef4444";
+                            textCol = "#b91c1c";
+                          } else if (info.isHalfDay) {
+                            bg = "#ffedd5";
+                            border = "#f97316";
+                            textCol = "#c2410c";
+                          } else if (info.isHourPerm) {
+                            bg = "#fef9c3";
+                            border = "#eab308";
+                            textCol = "#854d0e";
+                          } else if (info.isPresent) {
+                            bg = "#15803d";
+                            border = "#166534";
+                            textCol = "#ffffff";
+                          }
+
+                          return (
+                            <TouchableOpacity
+                              key={cell.ymd}
+                              activeOpacity={0.75}
+                              onPress={() => setSelectedCalendarDate(cell.ymd)}
+                              style={{
+                                flex: 1,
+                                height: 42,
+                                borderRadius: 10,
+                                backgroundColor: bg,
+                                borderWidth: isSelected ? 2 : 1,
+                                borderColor: isSelected ? "#0284c7" : border,
+                                alignItems: "center",
+                                justifyContent: "center",
+                                position: "relative",
+                              }}
+                            >
+                              <Text
+                                style={{
+                                  fontSize: 13,
+                                  fontWeight: isSelected || isToday ? "900" : "700",
+                                  color: textCol,
+                                }}
+                              >
+                                {cell.day}
+                              </Text>
+                              {isToday && (
+                                <Text style={{ fontSize: 7.5, fontWeight: "800", color: info.isPresent ? "#dcfce7" : "#0284c7", marginTop: -2 }}>
+                                  TODAY
+                                </Text>
+                              )}
+                              {info.isLate && (
+                                <View
+                                  style={{
+                                    position: "absolute",
+                                    top: 4,
+                                    right: 4,
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: 3,
+                                    backgroundColor: "#dc2626",
+                                  }}
+                                />
+                              )}
+                              {!info.isLate && info.isNotLogin && (
+                                <View
+                                  style={{
+                                    position: "absolute",
+                                    top: 4,
+                                    right: 4,
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: 3,
+                                    backgroundColor: "#eab308",
+                                  }}
+                                />
+                              )}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    ))}
+
+                    {/* Color Legend */}
+                    <View
+                      style={{
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                        gap: 10,
+                        marginTop: 8,
+                        paddingTop: 8,
+                        borderTopWidth: 1,
+                        borderTopColor: "#f1f5f9",
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: "#15803d", borderWidth: 1, borderColor: "#166534" }} />
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#475569" }}>Present</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: "#dcfce7", borderWidth: 1, borderColor: "#16a34a" }} />
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#475569" }}>Holiday</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: "#fee2e2", borderWidth: 1, borderColor: "#ef4444" }} />
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#475569" }}>Full Day</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: "#ffedd5", borderWidth: 1, borderColor: "#f97316" }} />
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#475569" }}>Half Day</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: "#fef9c3", borderWidth: 1, borderColor: "#eab308" }} />
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#475569" }}>Hour Perm</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#dc2626" }} />
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#475569" }}>Late Login</Text>
+                      </View>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#eab308" }} />
+                        <Text style={{ fontSize: 10, fontWeight: "700", color: "#475569" }}>Not Login</Text>
+                      </View>
                     </View>
                   </View>
-                ))}
-              </View>
-            </View>
+
+                  {/* Selected Date Login & Logout Details */}
+                  <View
+                    style={{
+                      marginTop: 12,
+                      backgroundColor: "#ffffff",
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: "#cbd5e1",
+                      padding: 14,
+                      gap: 10,
+                    }}
+                  >
+                    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
+                      <View>
+                        <Text style={{ fontSize: 14, fontWeight: "900", color: "#0f172a" }}>
+                          {formatDDMMYYYY(selectedCalendarDate)} • {selWeekdayName}
+                        </Text>
+                        <Text style={{ fontSize: 11, fontWeight: "600", color: "#64748b", marginTop: 1 }}>
+                          Hours Worked: {selectedInfo.log?.hoursWorked || "—"}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                        {selectedInfo.isLate && (
+                          <View style={styles.statusPillLate}>
+                            <Text style={styles.statusPillLateText}>
+                              Late (+{selectedCalendarDate === istNowParts.ymd
+                                ? Math.max(
+                                    Number(selectedInfo.log?.lateMinutes || 0),
+                                    Number(lateMinutes || 0),
+                                    Number(todayRecord?.lateMinutes || 0)
+                                  )
+                                : (selectedInfo.log?.lateMinutes || 0)}m)
+                            </Text>
+                          </View>
+                        )}
+                        {selectedInfo.isNotLogin && (
+                          <View style={{ backgroundColor: "#fef9c3", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#a16207" }}>
+                              Not Logged In
+                            </Text>
+                          </View>
+                        )}
+                        {selectedInfo.isHoliday && (
+                          <View style={{ backgroundColor: "#dcfce7", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 }}>
+                            <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#15803d" }}>
+                              {selectedInfo.holidayLabel}
+                            </Text>
+                          </View>
+                        )}
+                        {selectedInfo.approvedLeave && (
+                          <View
+                            style={{
+                              backgroundColor: selectedInfo.isFullDayLeave
+                                ? "#fee2e2"
+                                : selectedInfo.isHalfDay
+                                  ? "#ffedd5"
+                                  : "#fef9c3",
+                              paddingHorizontal: 8,
+                              paddingVertical: 4,
+                              borderRadius: 8,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: "800",
+                                color: selectedInfo.isFullDayLeave
+                                  ? "#b91c1c"
+                                  : selectedInfo.isHalfDay
+                                    ? "#c2410c"
+                                    : "#854d0e",
+                              }}
+                            >
+                              {selectedInfo.approvedLeave.leaveType} (Approved)
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    </View>
+
+                    <View style={{ flexDirection: "row", gap: 10 }}>
+                      <View
+                        style={{
+                          flex: 1,
+                          backgroundColor: "#f0fdf4",
+                          borderWidth: 1,
+                          borderColor: "#bbf7d0",
+                          borderRadius: 12,
+                          padding: 10,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#15803d" }}>LOGIN TIME</Text>
+                        <Text style={{ fontSize: 15, fontWeight: "900", color: "#0f172a", marginTop: 3 }}>
+                          {selectedCalendarDate === istNowParts.ymd
+                            ? (punchInTime || todayRecord?.shift1PunchInTime || todayRecord?.punchInTime || selectedInfo.log?.punchIn || "—")
+                            : (selectedInfo.log?.punchIn || "—")}
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          flex: 1,
+                          backgroundColor: "#fef2f2",
+                          borderWidth: 1,
+                          borderColor: "#fecaca",
+                          borderRadius: 12,
+                          padding: 10,
+                        }}
+                      >
+                        <Text style={{ fontSize: 10.5, fontWeight: "800", color: "#b91c1c" }}>LOGOUT TIME</Text>
+                        <Text style={{ fontSize: 15, fontWeight: "900", color: "#0f172a", marginTop: 3 }}>
+                          {selectedCalendarDate === istNowParts.ymd
+                            ? (punchOutTime || todayRecord?.shift2PunchOutTime || todayRecord?.shift1PunchOutTime || todayRecord?.punchOutTime || (isPunchedIn && !isPunchedOut ? "Active in Clinic" : selectedInfo.log?.punchOut || "—"))
+                            : (selectedInfo.log?.punchOut || "—")}
+                        </Text>
+                      </View>
+                    </View>
+
+                    {selectedInfo.approvedLeave && (
+                      <Text style={{ fontSize: 11, color: "#475569", fontWeight: "600" }}>
+                        Leave Note: {(selectedInfo.approvedLeave as any).halfDaySlot ? `${(selectedInfo.approvedLeave as any).halfDaySlot} • ` : ""}
+                        {(selectedInfo.approvedLeave as any).permissionFromTime && (selectedInfo.approvedLeave as any).permissionToTime
+                          ? `${(selectedInfo.approvedLeave as any).permissionFromTime} - ${(selectedInfo.approvedLeave as any).permissionToTime} • `
+                          : ""}
+                        {selectedInfo.approvedLeave.reason || "Approved"}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              );
+            })()}
           </View>
         )}
 
@@ -1979,7 +2575,60 @@ export default function MobileStaffDashboard() {
             {/* Net Payout Hero Banner */}
             <View style={styles.payoutCard}>
               <View style={styles.payoutTopRow}>
-                <Text style={styles.payoutMonthLabel}>NOVEMBER 2026 STATEMENT</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {(() => {
+                    const monthsBack =
+                      (istNowParts.year * 12 + istNowParts.month) -
+                      (calendarYear * 12 + calendarMonth);
+                    const canPrev = monthsBack < 2;
+                    const canNext =
+                      calendarYear < istNowParts.year ||
+                      (calendarYear === istNowParts.year && calendarMonth < istNowParts.month);
+                    return (
+                      <>
+                        <TouchableOpacity
+                          disabled={!canPrev}
+                          onPress={() => {
+                            if (!canPrev) return;
+                            const nextM = calendarMonth === 0 ? 11 : calendarMonth - 1;
+                            const nextY = calendarMonth === 0 ? calendarYear - 1 : calendarYear;
+                            setCalendarYear(nextY);
+                            setCalendarMonth(nextM);
+                            setSelectedCalendarDate(
+                              nextY === istNowParts.year && nextM === istNowParts.month
+                                ? istNowParts.ymd
+                                : `${nextY}-${String(nextM + 1).padStart(2, "0")}-01`
+                            );
+                          }}
+                          style={{ padding: 2, opacity: canPrev ? 1 : 0.3 }}
+                        >
+                          <Ionicons name="chevron-back" size={16} color="#94a3b8" />
+                        </TouchableOpacity>
+                        <Text style={styles.payoutMonthLabel}>
+                          {new Date(calendarYear, calendarMonth, 1).toLocaleString("en-US", { month: "long", year: "numeric" }).toUpperCase()} STATEMENT
+                        </Text>
+                        <TouchableOpacity
+                          disabled={!canNext}
+                          onPress={() => {
+                            if (!canNext) return;
+                            const nextM = calendarMonth === 11 ? 0 : calendarMonth + 1;
+                            const nextY = calendarMonth === 11 ? calendarYear + 1 : calendarYear;
+                            setCalendarYear(nextY);
+                            setCalendarMonth(nextM);
+                            setSelectedCalendarDate(
+                              nextY === istNowParts.year && nextM === istNowParts.month
+                                ? istNowParts.ymd
+                                : `${nextY}-${String(nextM + 1).padStart(2, "0")}-01`
+                            );
+                          }}
+                          style={{ padding: 2, opacity: canNext ? 1 : 0.3 }}
+                        >
+                          <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+                        </TouchableOpacity>
+                      </>
+                    );
+                  })()}
+                </View>
                 <View style={styles.payoutStatusBadge}>
                   <Text style={styles.payoutStatusText}>READY FOR PAYOUT</Text>
                 </View>
@@ -1991,7 +2640,7 @@ export default function MobileStaffDashboard() {
               <View style={styles.payoutMetricsRow}>
                 <View style={styles.payoutMetricItem}>
                   <Text style={styles.payoutMetricVal}>₹{baseSalary.toLocaleString("en-IN")}</Text>
-                  <Text style={styles.payoutMetricLabel}>Gross Base</Text>
+                  <Text style={styles.payoutMetricLabel}>Monthly Salary</Text>
                 </View>
                 <View style={styles.payoutMetricDivider} />
                 <View style={styles.payoutMetricItem}>
@@ -2002,41 +2651,29 @@ export default function MobileStaffDashboard() {
                 </View>
                 <View style={styles.payoutMetricDivider} />
                 <View style={styles.payoutMetricItem}>
-                  <Text style={styles.payoutMetricVal}>{monthlyPresentDays} / {workingDays}</Text>
+                  <Text style={styles.payoutMetricVal}>{monthlyKpiStats.presentDays} / {workingDays}</Text>
                   <Text style={styles.payoutMetricLabel}>Days Worked</Text>
                 </View>
               </View>
             </View>
 
-            {/* Itemized Earnings Breakdown */}
-            <Text style={styles.sectionTitle}>EARNINGS BREAKDOWN</Text>
+            {/* Salary Only */}
+            <Text style={styles.sectionTitle}>SALARY</Text>
             <View style={styles.breakdownCard}>
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Basic Salary</Text>
-                <Text style={styles.breakdownVal}>₹15,000.00</Text>
-              </View>
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>House Rent Allowance (HRA)</Text>
-                <Text style={styles.breakdownVal}>₹6,500.00</Text>
-              </View>
-              <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Special Clinic Allowance</Text>
-                <Text style={styles.breakdownVal}>₹3,500.00</Text>
-              </View>
-              <View style={[styles.breakdownRow, styles.breakdownTotalRow]}>
-                <Text style={styles.breakdownTotalLabel}>Gross Monthly Pay</Text>
-                <Text style={styles.breakdownTotalVal}>₹25,000.00</Text>
+              <View style={[styles.breakdownRow, { borderBottomWidth: 0 }]}>
+                <Text style={styles.breakdownTotalLabel}>Monthly Salary</Text>
+                <Text style={styles.breakdownTotalVal}>₹{baseSalary.toLocaleString("en-IN")}.00</Text>
               </View>
             </View>
 
-            {/* Itemized Deductions (With Late Login Calculation) */}
-            <Text style={styles.sectionTitle}>DEDUCTIONS &amp; LATE LOGIN CALCULATIONS</Text>
+            {/* Itemized Deductions (Late Login, Leave / Not Logged In, Pay Cuts) */}
+            <Text style={styles.sectionTitle}>DEDUCTIONS &amp; PAY CUTS</Text>
             <View style={styles.breakdownCard}>
               <View style={styles.breakdownRow}>
                 <View style={{ flex: 1, paddingRight: 8 }}>
                   <Text style={styles.breakdownLabel}>Late Login Deduction</Text>
                   <Text style={styles.breakdownSub}>
-                    {monthlyLateLogins} late logins recorded (Cutoff: 09:15 AM)
+                    {monthlyKpiStats.lateLogins} late logins recorded (Cutoff: {cutoffTimeStr})
                   </Text>
                 </View>
                 <Text style={[styles.breakdownVal, { color: "#dc2626" }]}>
@@ -2046,9 +2683,9 @@ export default function MobileStaffDashboard() {
 
               <View style={styles.breakdownRow}>
                 <View style={{ flex: 1, paddingRight: 8 }}>
-                  <Text style={styles.breakdownLabel}>Unpaid Leave Absence</Text>
+                  <Text style={styles.breakdownLabel}>Leave &amp; Not Logged In (Absent)</Text>
                   <Text style={styles.breakdownSub}>
-                    {unpaidLeaveDays} day × ₹{dailyRate.toFixed(2)} / day
+                    {payrollAbsenceStats.fullDayLeaveCount} Full Day, {payrollAbsenceStats.halfDayLeaveCount} Half Day, {payrollAbsenceStats.notLoginCount} Not Logged In × ₹{dailyRate.toFixed(2)} / day
                   </Text>
                 </View>
                 <Text style={[styles.breakdownVal, { color: "#dc2626" }]}>
@@ -2057,8 +2694,15 @@ export default function MobileStaffDashboard() {
               </View>
 
               <View style={styles.breakdownRow}>
-                <Text style={styles.breakdownLabel}>Professional Tax (PT)</Text>
-                <Text style={[styles.breakdownVal, { color: "#dc2626" }]}>-₹200.00</Text>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={styles.breakdownLabel}>Pay Cuts (Admin / HR)</Text>
+                  <Text style={styles.breakdownSub}>
+                    {staffPayCuts.length} pay cut(s) recorded
+                  </Text>
+                </View>
+                <Text style={[styles.breakdownVal, { color: "#dc2626" }]}>
+                  {totalMiscPayCuts > 0 ? `-₹${totalMiscPayCuts.toLocaleString("en-IN")}.00` : "₹0.00"}
+                </Text>
               </View>
 
               <View style={[styles.breakdownRow, styles.breakdownTotalRow]}>
@@ -2125,17 +2769,6 @@ export default function MobileStaffDashboard() {
                 </View>
               </>
             )}
-
-            {/* Payout Direct Deposit Information */}
-            <View style={styles.payoutInfoCard}>
-              <Ionicons name="card-outline" size={20} color="#0284c7" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.payoutInfoTitle}>Direct Bank Transfer</Text>
-                <Text style={styles.payoutInfoDesc}>
-                  Salary will be credited on 1st Dec 2026 to registered Axis Bank account •••••• 4892.
-                </Text>
-              </View>
-            </View>
           </View>
         )}
 
@@ -2428,63 +3061,79 @@ export default function MobileStaffDashboard() {
               <Text style={styles.fieldLabel}>LEAVE TYPE</Text>
               <View style={styles.typePillsRow}>
                 {[
-                  "Casual Leave",
-                  "Sick Leave",
-                  "Emergency Leave",
-                  "Privilege Leave",
-                  "Half Day",
-                  "1 Hour",
-                  "2 Hours",
-                  "3 Hours",
-                  "4 Hours",
-                  "5 Hours",
-                ].map((type) => {
-                  const sel = leaveType === type;
+                  { label: "Full Day Leave", value: "Full Day Leave" },
+                  { label: "Half Day Leave", value: "Half Day" },
+                  { label: "Hours Leave", value: "1 Hour" },
+                ].map((opt) => {
+                  const sel =
+                    opt.value === "1 Hour"
+                      ? /^(\d+)\s*Hour/i.test(leaveType)
+                      : leaveType === opt.value;
                   return (
                     <TouchableOpacity
-                      key={type}
+                      key={opt.label}
                       style={[styles.typePill, sel && styles.typePillActive]}
                       onPress={() => {
-                        setLeaveType(type);
-                        setPermissionFromTime("");
-                        setPermissionToTime("");
-                        if (["Half Day", "1 Hour", "2 Hours", "3 Hours", "4 Hours", "5 Hours"].includes(type) && fromDate) {
-                          if (!toDate) setToDate(fromDate);
-                          if (!returnDate) setReturnDate(fromDate);
+                        setLeaveType(opt.value);
+                        if (opt.value === "Half Day") {
+                          if (halfDaySlot === "Morning Half") {
+                            setPermissionFromTime(shiftBounds.startLabel);
+                            setPermissionToTime(shiftBounds.midLabel);
+                          } else {
+                            setPermissionFromTime(shiftBounds.midLabel);
+                            setPermissionToTime(shiftBounds.endLabel);
+                          }
+                          if (fromDate) {
+                            setToDate(fromDate);
+                            setReturnDate(fromDate);
+                          }
+                        } else if (opt.value === "1 Hour") {
+                          const endMins = Math.min(shiftBounds.endMins, shiftBounds.startMins + 60);
+                          setPermissionFromTime(shiftBounds.startLabel);
+                          setPermissionToTime(formatMinsTo12H(endMins));
+                          if (fromDate) {
+                            setToDate(fromDate);
+                            setReturnDate(fromDate);
+                          }
+                        } else {
+                          setPermissionFromTime("");
+                          setPermissionToTime("");
                         }
                       }}
                       activeOpacity={0.8}
                     >
                       <Text style={[styles.typePillText, sel && styles.typePillTextActive]}>
-                        {type}
+                        {opt.label}
                       </Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
 
-              {/* Working-Hours Permission Slot Picker */}
-              {permissionTimeSlots.length > 0 && (
-                <View style={{ marginBottom: 14 }}>
-                  <Text style={styles.fieldLabel}>
-                    SELECT PERMISSION HOUR (WITHIN WORKING HOURS) *
-                  </Text>
+              {/* Hours Leave Duration Sub-Pills */}
+              {/^(\d+)\s*Hour/i.test(leaveType) && (
+                <View style={{ marginBottom: 12 }}>
+                  <Text style={styles.fieldLabel}>DURATION *</Text>
                   <View style={styles.typePillsRow}>
-                    {permissionTimeSlots.map((slot) => {
-                      const active =
-                        permissionFromTime === slot.from && permissionToTime === slot.to;
+                    {["1 Hour", "2 Hours", "3 Hours", "4 Hours"].map((hrType) => {
+                      const active = leaveType === hrType;
                       return (
                         <TouchableOpacity
-                          key={slot.label}
+                          key={hrType}
                           style={[styles.typePill, active && styles.typePillActive]}
                           onPress={() => {
-                            setPermissionFromTime(slot.from);
-                            setPermissionToTime(slot.to);
+                            setLeaveType(hrType);
+                            const hrs = parseInt(hrType, 10) || 1;
+                            const parsed = parseHourMinute(permissionFromTime || shiftBounds.startLabel, 10, 0);
+                            const startM = parsed.h * 60 + parsed.m;
+                            const clampedStart = Math.max(shiftBounds.startMins, Math.min(startM, shiftBounds.endMins - hrs * 60));
+                            setPermissionFromTime(formatMinsTo12H(clampedStart));
+                            setPermissionToTime(formatMinsTo12H(clampedStart + hrs * 60));
                           }}
                           activeOpacity={0.8}
                         >
                           <Text style={[styles.typePillText, active && styles.typePillTextActive]}>
-                            {slot.label}
+                            {hrType}
                           </Text>
                         </TouchableOpacity>
                       );
@@ -2493,107 +3142,278 @@ export default function MobileStaffDashboard() {
                 </View>
               )}
 
-              {/* Half Day Slot Picker */}
-              {leaveType === "Half Day" && (
-                <View style={{ marginBottom: 14 }}>
-                  <Text style={styles.fieldLabel}>SELECT HALF DAY SESSION *</Text>
-                  <View style={styles.typePillsRow}>
-                    {(["Morning Half", "Evening Half"] as const).map((slot) => {
-                      const active = halfDaySlot === slot;
-                      return (
-                        <TouchableOpacity
-                          key={slot}
-                          style={[styles.typePill, active && styles.typePillActive]}
-                          onPress={() => setHalfDaySlot(slot)}
-                          activeOpacity={0.8}
-                        >
-                          <Text style={[styles.typePillText, active && styles.typePillTextActive]}>
-                            {slot}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
+              {/* Working-Hours Permission Analog Clock Picker */}
+              {/^(\d+)\s*Hour/i.test(leaveType) && (() => {
+                const durHrs = parseInt(leaveType.match(/^(\d+)\s*Hour/i)?.[1] || "1", 10) || 1;
+                const activeFrom = permissionFromTime || shiftBounds.startLabel;
+                const activeTo =
+                  permissionToTime ||
+                  formatMinsTo12H(Math.min(shiftBounds.endMins, shiftBounds.startMins + durHrs * 60));
+                return (
+                  <View style={{ marginBottom: 14 }}>
+                    <TouchableOpacity
+                      onPress={() => setShowPermissionClock(true)}
+                      activeOpacity={0.8}
+                      style={{
+                        flexDirection: "row",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        backgroundColor: "#f0f9ff",
+                        borderWidth: 1,
+                        borderColor: "#bae6fd",
+                        paddingHorizontal: 12,
+                        paddingVertical: 10,
+                        borderRadius: 10,
+                      }}
+                    >
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <Ionicons name="time-outline" size={18} color="#0284c7" />
+                        <Text style={{ fontSize: 12.5, fontWeight: "800", color: "#0369a1" }}>
+                          {activeFrom}  →  {activeTo}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0284c7" }}>
+                        Change
+                      </Text>
+                    </TouchableOpacity>
+
+                    <Modal visible={showPermissionClock} transparent animationType="fade">
+                      <View style={styles.modalBackdrop}>
+                        <View style={{ backgroundColor: "#ffffff", borderRadius: 18, padding: 14, width: "92%", maxWidth: 360, alignSelf: "center", gap: 10 }}>
+                          <View style={{ transform: [{ scale: 0.92 }], marginVertical: -8 }}>
+                            <AnalogClockPicker
+                              value={activeFrom}
+                              title="Permission Start Time"
+                              hideConfirmationBanner
+                              onChange={(picked) => {
+                                const parsed = parseHourMinute(picked, 10, 0);
+                                const pMins = parsed.h * 60 + parsed.m;
+                                const eMins = pMins + durHrs * 60;
+                                if (pMins < shiftBounds.startMins || eMins > shiftBounds.endMins) {
+                                  Alert.alert(
+                                    "Outside Shift Hours",
+                                    `Must stay within ${shiftBounds.startLabel} – ${shiftBounds.endLabel}.`
+                                  );
+                                  return;
+                                }
+                                setPermissionFromTime(picked);
+                                setPermissionToTime(formatMinsTo12H(eMins));
+                              }}
+                            />
+                          </View>
+                          <TouchableOpacity
+                            onPress={() => setShowPermissionClock(false)}
+                            style={{ backgroundColor: "#0284c7", borderRadius: 10, paddingVertical: 10, alignItems: "center" }}
+                          >
+                            <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "800" }}>Done</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </Modal>
                   </View>
-                </View>
-              )}
+                );
+              })()}
 
-              {/* Start Date & End Date Picker Buttons */}
-              <View style={styles.datesGrid}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>FROM DATE *</Text>
-                  <TouchableOpacity
-                    style={styles.datePickerBtn}
-                    onPress={() => openCalendarPicker("from")}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="calendar-outline" size={18} color="#0284c7" />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.datePickerVal, !fromDate && styles.datePickerPlaceholder]}>
-                        {fromDate ? formatDisplayDate(fromDate) : "Select Date"}
-                      </Text>
-                      {fromDate ? (
-                        <Text style={styles.datePickerSub}>{fromDate}</Text>
-                      ) : null}
+                  {/* Half Day Slot Picker */}
+                  {leaveType === "Half Day" && (
+                    <View style={{ marginBottom: 14 }}>
+                      <Text style={styles.fieldLabel}>SELECT HALF DAY SESSION *</Text>
+                      <View style={styles.typePillsRow}>
+                        {(["Morning Half", "Evening Half"] as const).map((slot) => {
+                          const active = halfDaySlot === slot;
+                          return (
+                            <TouchableOpacity
+                              key={slot}
+                              style={[styles.typePill, active && styles.typePillActive]}
+                              onPress={() => {
+                                setHalfDaySlot(slot);
+                                if (slot === "Morning Half") {
+                                  setPermissionFromTime(shiftBounds.startLabel);
+                                  setPermissionToTime(shiftBounds.midLabel);
+                                } else {
+                                  setPermissionFromTime(shiftBounds.midLabel);
+                                  setPermissionToTime(shiftBounds.endLabel);
+                                }
+                              }}
+                              activeOpacity={0.8}
+                            >
+                              <Text style={[styles.typePillText, active && styles.typePillTextActive]}>
+                                {slot}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+
+                      <TouchableOpacity
+                        onPress={() => setShowPermissionClock(true)}
+                        activeOpacity={0.8}
+                        style={{
+                          marginTop: 10,
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          backgroundColor: "#f0f9ff",
+                          borderWidth: 1,
+                          borderColor: "#bae6fd",
+                          paddingHorizontal: 12,
+                          paddingVertical: 10,
+                          borderRadius: 10,
+                        }}
+                      >
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                          <Ionicons name="time-outline" size={18} color="#0284c7" />
+                          <Text style={{ fontSize: 12.5, fontWeight: "800", color: "#0369a1" }}>
+                            {halfDaySlot === "Morning Half"
+                              ? `${shiftBounds.startLabel} (Fixed)  →  ${permissionToTime || shiftBounds.midLabel}`
+                              : `${permissionFromTime || shiftBounds.midLabel}  →  ${shiftBounds.endLabel} (Fixed)`}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 11.5, fontWeight: "800", color: "#0284c7" }}>
+                          Change
+                        </Text>
+                      </TouchableOpacity>
+
+                      <Modal visible={showPermissionClock} transparent animationType="fade">
+                        <View style={styles.modalBackdrop}>
+                          <View style={{ backgroundColor: "#ffffff", borderRadius: 18, padding: 14, width: "92%", maxWidth: 360, alignSelf: "center", gap: 10 }}>
+                            <View style={{ transform: [{ scale: 0.92 }], marginVertical: -8 }}>
+                              <AnalogClockPicker
+                                value={
+                                  halfDaySlot === "Morning Half"
+                                    ? permissionToTime || shiftBounds.midLabel
+                                    : permissionFromTime || shiftBounds.midLabel
+                                }
+                                title={halfDaySlot === "Morning Half" ? "Select Up-to Time" : "Select From Time"}
+                                hideConfirmationBanner
+                                onChange={(picked) => {
+                                  const parsed = parseHourMinute(picked, 14, 0);
+                                  const pMins = parsed.h * 60 + parsed.m;
+                                  if (pMins <= shiftBounds.startMins || pMins >= shiftBounds.endMins) {
+                                    Alert.alert(
+                                      "Outside Shift Hours",
+                                      `Time must be between ${shiftBounds.startLabel} and ${shiftBounds.endLabel}.`
+                                    );
+                                    return;
+                                  }
+                                  if (halfDaySlot === "Morning Half") {
+                                    setPermissionFromTime(shiftBounds.startLabel);
+                                    setPermissionToTime(picked);
+                                  } else {
+                                    setPermissionFromTime(picked);
+                                    setPermissionToTime(shiftBounds.endLabel);
+                                  }
+                                }}
+                              />
+                            </View>
+                            <TouchableOpacity
+                              onPress={() => setShowPermissionClock(false)}
+                              style={{ backgroundColor: "#0284c7", borderRadius: 10, paddingVertical: 10, alignItems: "center" }}
+                            >
+                              <Text style={{ color: "#ffffff", fontSize: 13, fontWeight: "800" }}>Done</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      </Modal>
                     </View>
-                    <Ionicons name="chevron-down" size={14} color="#94a3b8" />
-                  </TouchableOpacity>
-                </View>
+                  )}
 
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.fieldLabel}>TO DATE *</Text>
-                  <TouchableOpacity
-                    style={styles.datePickerBtn}
-                    onPress={() => openCalendarPicker("to")}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="calendar-outline" size={18} color="#0284c7" />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.datePickerVal, !toDate && styles.datePickerPlaceholder]}>
-                        {toDate ? formatDisplayDate(toDate) : "Select Date"}
-                      </Text>
-                      {toDate ? (
-                        <Text style={styles.datePickerSub}>{toDate}</Text>
-                      ) : null}
+                  {/* Date Picker(s): Single Date for Half Day / Hours Leave; From + To + Return for Full Day */}
+                  {leaveType === "Half Day" || /^(\d+)\s*Hour/i.test(leaveType) ? (
+                    <View style={{ marginBottom: 14 }}>
+                      <Text style={styles.fieldLabel}>DATE *</Text>
+                      <TouchableOpacity
+                        style={styles.datePickerBtn}
+                        onPress={() => openCalendarPicker("from")}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="calendar-outline" size={18} color="#0284c7" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.datePickerVal, !fromDate && styles.datePickerPlaceholder]}>
+                            {fromDate ? formatDisplayDate(fromDate) : "Select Date"}
+                          </Text>
+                          {fromDate ? (
+                            <Text style={styles.datePickerSub}>{formatDDMMYYYY(fromDate)}</Text>
+                          ) : null}
+                        </View>
+                        <Ionicons name="chevron-down" size={14} color="#94a3b8" />
+                      </TouchableOpacity>
                     </View>
-                    <Ionicons name="chevron-down" size={14} color="#94a3b8" />
-                  </TouchableOpacity>
-                </View>
-              </View>
+                  ) : (
+                    <>
+                      <View style={styles.datesGrid}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.fieldLabel}>FROM DATE *</Text>
+                          <TouchableOpacity
+                            style={styles.datePickerBtn}
+                            onPress={() => openCalendarPicker("from")}
+                            activeOpacity={0.8}
+                          >
+                            <Ionicons name="calendar-outline" size={18} color="#0284c7" />
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.datePickerVal, !fromDate && styles.datePickerPlaceholder]}>
+                                {fromDate ? formatDisplayDate(fromDate) : "Select Date"}
+                              </Text>
+                              {fromDate ? (
+                                <Text style={styles.datePickerSub}>{formatDDMMYYYY(fromDate)}</Text>
+                              ) : null}
+                            </View>
+                            <Ionicons name="chevron-down" size={14} color="#94a3b8" />
+                          </TouchableOpacity>
+                        </View>
 
-              {/* Total Leave Duration Badge */}
-              {leaveDurationDays > 0 ? (
-                <View style={styles.durationBanner}>
-                  <Ionicons name="hourglass-outline" size={15} color="#0284c7" />
-                  <Text style={styles.durationText}>
-                    Total Leave Duration:{" "}
-                    <Text style={{ fontWeight: "800", color: "#0284c7" }}>
-                      {["1 Hour", "2 Hours", "3 Hours", "4 Hours", "5 Hours", "Half Day"].includes(leaveType) &&
-                        leaveDurationDays === 1
-                        ? leaveType
-                        : `${leaveDurationDays} ${leaveDurationDays === 1 ? "Day" : "Days"}`}
-                    </Text>
-                  </Text>
-                </View>
-              ) : null}
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.fieldLabel}>TO DATE *</Text>
+                          <TouchableOpacity
+                            style={styles.datePickerBtn}
+                            onPress={() => openCalendarPicker("to")}
+                            activeOpacity={0.8}
+                          >
+                            <Ionicons name="calendar-outline" size={18} color="#0284c7" />
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.datePickerVal, !toDate && styles.datePickerPlaceholder]}>
+                                {toDate ? formatDisplayDate(toDate) : "Select Date"}
+                              </Text>
+                              {toDate ? (
+                                <Text style={styles.datePickerSub}>{formatDDMMYYYY(toDate)}</Text>
+                              ) : null}
+                            </View>
+                            <Ionicons name="chevron-down" size={14} color="#94a3b8" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
 
-              {/* Return to Duty Date */}
-              <Text style={styles.fieldLabel}>RETURN TO DUTY (JOINING DATE)</Text>
-              <TouchableOpacity
-                style={styles.datePickerBtn}
-                onPress={() => openCalendarPicker("return")}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="enter-outline" size={18} color="#16a34a" />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.datePickerVal, !returnDate && styles.datePickerPlaceholder]}>
-                    {returnDate ? formatDisplayDate(returnDate) : "Select return / joining date"}
-                  </Text>
-                  {returnDate ? (
-                    <Text style={styles.datePickerSub}>{returnDate}</Text>
-                  ) : null}
-                </View>
-                <Ionicons name="chevron-down" size={14} color="#94a3b8" />
-              </TouchableOpacity>
+                      {leaveDurationDays > 0 ? (
+                        <View style={styles.durationBanner}>
+                          <Ionicons name="hourglass-outline" size={15} color="#0284c7" />
+                          <Text style={styles.durationText}>
+                            Total Leave Duration:{" "}
+                            <Text style={{ fontWeight: "800", color: "#0284c7" }}>
+                              {`${leaveDurationDays} ${leaveDurationDays === 1 ? "Day" : "Days"}`}
+                            </Text>
+                          </Text>
+                        </View>
+                      ) : null}
+
+                      <Text style={styles.fieldLabel}>RETURN TO DUTY (JOINING DATE)</Text>
+                      <TouchableOpacity
+                        style={styles.datePickerBtn}
+                        onPress={() => openCalendarPicker("return")}
+                        activeOpacity={0.8}
+                      >
+                        <Ionicons name="enter-outline" size={18} color="#16a34a" />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.datePickerVal, !returnDate && styles.datePickerPlaceholder]}>
+                            {returnDate ? formatDisplayDate(returnDate) : "Select return / joining date"}
+                          </Text>
+                          {returnDate ? (
+                            <Text style={styles.datePickerSub}>{formatDDMMYYYY(returnDate)}</Text>
+                          ) : null}
+                        </View>
+                        <Ionicons name="chevron-down" size={14} color="#94a3b8" />
+                      </TouchableOpacity>
+                    </>
+                  )}
 
               {/* Reason */}
               <Text style={styles.fieldLabel}>REASON / REMARKS *</Text>

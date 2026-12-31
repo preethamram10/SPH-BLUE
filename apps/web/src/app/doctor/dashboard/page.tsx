@@ -325,7 +325,7 @@ export default function DoctorDashboardPage() {
               <div>
                 <h2 className="text-sm font-bold text-slate-900 leading-tight">Doctor Patient Queue</h2>
                 <p className="text-[10px] text-slate-400">
-                  {doctorName} • {branchName} • {selectedDate}
+                  {doctorName} • {branchName} • {selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1")}
                 </p>
               </div>
             </div>
@@ -472,12 +472,12 @@ export default function DoctorDashboardPage() {
                 <Calendar className="w-3.5 h-3.5" />
                 <span>
                   {selectedDate === todayStr
-                    ? `Today: ${selectedDate}`
+                    ? `Today: ${selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1")}`
                     : tomorrowStr && selectedDate === tomorrowStr
-                    ? `Tomorrow: ${selectedDate}`
+                    ? `Tomorrow: ${selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1")}`
                     : yesterdayStr && selectedDate === yesterdayStr
-                    ? `Yesterday: ${selectedDate}`
-                    : `Date: ${selectedDate}`}
+                    ? `Yesterday: ${selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1")}`
+                    : `Date: ${selectedDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, "$3-$2-$1")}`}
                 </span>
               </div>
             </div>

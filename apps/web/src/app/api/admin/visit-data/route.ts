@@ -47,6 +47,13 @@ export async function GET(req: NextRequest) {
       lastDoctorName: string;
     };
 
+    const todayYMD = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+
     const profileMap = new Map<string, ProfileVisitRow>();
 
     for (const p of allPatients) {
@@ -54,7 +61,8 @@ export async function GET(req: NextRequest) {
       const regKey = (p.regId || "").trim().toUpperCase() || String(p.id || "");
       if (!regKey) continue;
       const createdYMD = normalizeDateStr(String(p.createdAt || "").slice(0, 10));
-      const patLastYMD = normalizeDateStr(String((p as any).lastVisitDate || ""));
+      const rawPatLastYMD = normalizeDateStr(String((p as any).lastVisitDate || ""));
+      const patLastYMD = rawPatLastYMD && rawPatLastYMD <= todayYMD ? rawPatLastYMD : "";
       const initialYMD =
         patLastYMD && (!createdYMD || patLastYMD >= createdYMD) ? patLastYMD : createdYMD;
 
@@ -71,13 +79,23 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Track ONLY the latest (maximum) visit date per profile regId
+    // Track ONLY completed/paid visits (exclude upcoming/scheduled/cancelled/no-show)
     for (const a of allAppts) {
-      if (a.isDeleted || String(a.status || "").toUpperCase() === "CANCELLED") continue;
+      const upperStatus = String(a.status || "").toUpperCase();
+      if (a.isDeleted || upperStatus === "CANCELLED" || upperStatus === "NO_SHOW") continue;
+      const isCompletedVisit =
+        Boolean(a.isFeeCollected) ||
+        Boolean(a.paidAt) ||
+        upperStatus === "COMPLETED" ||
+        Boolean((a as any).isOldEntry) ||
+        Boolean((a as any).isHistorical);
+      if (!isCompletedVisit) continue;
+
       const regKey = (a.registrationId || "").trim().toUpperCase();
       if (!regKey) continue;
 
       const visitYMD = normalizeDateStr(a.appointmentDate || String(a.createdAt || "").slice(0, 10));
+      if (!visitYMD || visitYMD > todayYMD) continue;
       const existing = profileMap.get(regKey);
 
       if (!existing) {

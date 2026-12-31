@@ -6840,6 +6840,7 @@ export const staffAttendanceService = {
     const store = getStaffAttendanceStore();
     const employees = await employeeService.getAllEmployees();
     const allLeaves = await staffLeaveService.getAllLeaves();
+    const holidayCfg = await branchHolidayService.getConfig();
 
     const emp = employees.find(
       (e) => e.id === staffId || (e.name && e.name.toLowerCase().trim() === staffId.toLowerCase().trim())
@@ -6891,15 +6892,15 @@ export const staffAttendanceService = {
     const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-    const startDate = new Date(`${startIso}T00:00:00`);
-    const endDate = new Date(`${endIso}T00:00:00`);
+    const startDate = new Date(`${startIso}T00:00:00Z`);
+    const endDate = new Date(`${endIso}T00:00:00Z`);
 
     const dateList: string[] = [];
     const cur = new Date(endDate);
     while (cur >= startDate) {
       const iso = cur.toISOString().split("T")[0];
       dateList.push(iso);
-      cur.setDate(cur.getDate() - 1);
+      cur.setUTCDate(cur.getUTCDate() - 1);
     }
 
     // Match employee leaves
@@ -6925,10 +6926,19 @@ export const staffAttendanceService = {
     let absentDays = 0;
     let weeklyOffs = 0;
 
+    const branchKey = branch.trim().toLowerCase();
+    const weeklyOffDays = Array.isArray(holidayCfg.weeklyHolidays?.[branchKey])
+      ? holidayCfg.weeklyHolidays[branchKey]
+      : [];
+
     const logs: StaffFullAttendanceDay[] = dateList.map((dateIso) => {
-      const dObj = new Date(`${dateIso}T00:00:00`);
-      const dayOfWeek = dObj.getDay();
-      const isSunday = dayOfWeek === 0;
+      const dObj = new Date(`${dateIso}T00:00:00Z`);
+      const dayOfWeek = dObj.getUTCDay();
+      const isAssignedHoliday =
+        weeklyOffDays.includes(dayOfWeek) ||
+        Boolean(holidayCfg.dateHolidays?.[`${branchKey}::${dateIso}`]) ||
+        Boolean(holidayCfg.dateHolidays?.[`all branches::${dateIso}`]) ||
+        Boolean(holidayCfg.staffHolidays?.[`${staffId}::${dateIso}`]);
       const isToday = dateIso === todayIso;
       const isFuture = dateIso > todayIso;
       const dayNum = dateIso.split("-")[2];
@@ -6977,7 +6987,7 @@ export const staffAttendanceService = {
       } else if (leave) {
         status = "On Leave";
         leaveDays++;
-      } else if (isSunday) {
+      } else if (isAssignedHoliday) {
         status = "Weekly Off";
         weeklyOffs++;
       } else if (isFuture) {
@@ -7007,7 +7017,7 @@ export const staffAttendanceService = {
         dayNum,
         dayName,
         monthShort,
-        isSunday,
+        isSunday: dayOfWeek === 0,
         isToday,
         isFuture,
         shiftType,
@@ -12089,6 +12099,15 @@ export const websiteEnquiryService = {
     saveWebsiteEnquiriesToDisk(store);
     return store[idx];
   },
+
+  async delete(id: string): Promise<boolean> {
+    const store = getWebsiteEnquiriesStore();
+    const idx = store.findIndex((e) => e.id === id);
+    if (idx === -1) return false;
+    store.splice(idx, 1);
+    saveWebsiteEnquiriesToDisk(store);
+    return true;
+  },
 };
 
 // ============================================================================
@@ -12256,9 +12275,20 @@ export interface BranchHolidayDateEntry {
   markedAt: string;
 }
 
+export interface StaffHolidayDateEntry {
+  staffId: string;
+  staffName: string;
+  branch: string;
+  date: string; // YYYY-MM-DD
+  reason?: string;
+  markedBy?: string;
+  markedAt: string;
+}
+
 export interface BranchHolidayConfig {
   weeklyHolidays: Record<string, number[]>; // key = branch.toLowerCase().trim(), values = 0(Sun)..6(Sat)
   dateHolidays: Record<string, BranchHolidayDateEntry>; // key = `${branchLower}::${YYYY-MM-DD}`
+  staffHolidays?: Record<string, StaffHolidayDateEntry>; // key = `${staffId}::${YYYY-MM-DD}`
 }
 
 declare global {
@@ -12298,12 +12328,13 @@ function getBranchHolidaysStore(): BranchHolidayConfig {
         global.__sphBranchHolidaysStore = {
           weeklyHolidays: parsed.weeklyHolidays && typeof parsed.weeklyHolidays === "object" ? parsed.weeklyHolidays : {},
           dateHolidays: parsed.dateHolidays && typeof parsed.dateHolidays === "object" ? parsed.dateHolidays : {},
+          staffHolidays: parsed.staffHolidays && typeof parsed.staffHolidays === "object" ? parsed.staffHolidays : {},
         };
         return global.__sphBranchHolidaysStore;
       }
     } catch { }
   }
-  global.__sphBranchHolidaysStore = { weeklyHolidays: {}, dateHolidays: {} };
+  global.__sphBranchHolidaysStore = { weeklyHolidays: {}, dateHolidays: {}, staffHolidays: {} };
   return global.__sphBranchHolidaysStore;
 }
 
@@ -12347,6 +12378,39 @@ export const branchHolidayService = {
     return store;
   },
 
+  async setStaffHoliday(input: {
+    staffId: string;
+    staffName: string;
+    branch: string;
+    date: string;
+    isHoliday: boolean;
+    reason?: string;
+    markedBy?: string;
+  }): Promise<BranchHolidayConfig> {
+    const store = getBranchHolidaysStore();
+    if (!store.staffHolidays) store.staffHolidays = {};
+    const sId = String(input.staffId || "").trim();
+    const dateKey = input.date.trim().slice(0, 10);
+    const mapKey = `${sId}::${dateKey}`;
+
+    if (input.isHoliday) {
+      store.staffHolidays[mapKey] = {
+        staffId: sId,
+        staffName: input.staffName?.trim() || "Staff Member",
+        branch: input.branch?.trim() || "Clinic",
+        date: dateKey,
+        reason: input.reason?.trim() || "Company Paid Holiday",
+        markedBy: input.markedBy || "Admin",
+        markedAt: new Date().toISOString(),
+      };
+    } else {
+      delete store.staffHolidays[mapKey];
+    }
+
+    saveBranchHolidaysStore(store);
+    return store;
+  },
+
   async setWeeklyHolidays(branch: string, weekdays: number[]): Promise<BranchHolidayConfig> {
     const store = getBranchHolidaysStore();
     const bKey = branch.trim().toLowerCase();
@@ -12358,11 +12422,23 @@ export const branchHolidayService = {
 
   async isBranchHoliday(
     branch: string,
-    dateYMD?: string
-  ): Promise<{ isHoliday: boolean; reason?: string; source?: "date" | "weekly" }> {
+    dateYMD?: string,
+    staffId?: string
+  ): Promise<{ isHoliday: boolean; reason?: string; source?: "date" | "weekly" | "staff" }> {
     const store = getBranchHolidaysStore();
     const targetDate = (dateYMD || getISTDateString()).trim().slice(0, 10);
     const bKey = String(branch || "").trim().toLowerCase();
+
+    if (staffId && store.staffHolidays) {
+      const staffSpecific = store.staffHolidays[`${String(staffId).trim()}::${targetDate}`];
+      if (staffSpecific) {
+        return {
+          isHoliday: true,
+          reason: staffSpecific.reason || "Company Paid Holiday",
+          source: "staff",
+        };
+      }
+    }
 
     const specific = store.dateHolidays[`${bKey}::${targetDate}`];
     if (specific) {
