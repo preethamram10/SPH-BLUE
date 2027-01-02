@@ -1342,7 +1342,7 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
   };
 
   // --- DURATION OPTIONS ---
-  const DURATION_OPTIONS = ["1 Month", "2 Months", "3 Months", "6 Months"];
+  const DURATION_OPTIONS = ["1 Month", "2 Months", "3 Months", "4 Months", "6 Months"];
 
   // --- CALCULATIONS ---
   const totalMedicineAmount = useMemo(() => {
@@ -3052,10 +3052,14 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                 {member.paymentType === "consult_and_med" && member.includeConsultFee && (
                                   <div className="mt-3 pt-3 border-t border-sky-200/80 space-y-2.5">
                                     <div className="flex items-center justify-between flex-wrap gap-2">
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex items-center gap-2 flex-wrap">
                                         <span className="text-xs font-bold text-slate-700">Prescription Duration:</span>
                                         <select
-                                          value={member.medicineDuration || ""}
+                                          value={
+                                            /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")
+                                              ? "Custom Date"
+                                              : member.medicineDuration || ""
+                                          }
                                           onChange={(e) =>
                                             handleUpdateMemberField(member.appointmentId, "medicineDuration", e.target.value)
                                           }
@@ -3067,7 +3071,30 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                               {d}
                                             </option>
                                           ))}
+                                          <option value="Custom Date">Custom Date</option>
                                         </select>
+                                        {(member.medicineDuration === "Custom Date" ||
+                                          /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")) && (
+                                          <input
+                                            type="date"
+                                            value={
+                                              /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")
+                                                ? `${member.medicineDuration!.slice(6, 10)}-${member.medicineDuration!.slice(3, 5)}-${member.medicineDuration!.slice(0, 2)}`
+                                                : ""
+                                            }
+                                            onChange={(e) => {
+                                              const v = e.target.value;
+                                              if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+                                                handleUpdateMemberField(
+                                                  member.appointmentId,
+                                                  "medicineDuration",
+                                                  `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}`
+                                                );
+                                              }
+                                            }}
+                                            className="rounded-lg border border-sky-300 bg-white px-2 py-1 text-xs font-bold text-slate-800"
+                                          />
+                                        )}
                                       </div>
 
                                       {!member.showDetailedMedicines ? (
@@ -3211,6 +3238,51 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                             {dur}
                                           </button>
                                         ))}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            handleUpdateMemberField(
+                                              member.appointmentId,
+                                              "medicineDuration",
+                                              member.medicineDuration === "Custom Date" ||
+                                                /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")
+                                                ? ""
+                                                : "Custom Date"
+                                            )
+                                          }
+                                          className={`px-2 py-0.5 rounded text-[10.5px] font-bold border transition cursor-pointer ${
+                                            member.medicineDuration === "Custom Date" ||
+                                            /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")
+                                              ? "bg-sky-600 text-white border-sky-600 shadow-2xs"
+                                              : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"
+                                          }`}
+                                        >
+                                          {/^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")
+                                            ? `Custom: ${member.medicineDuration}`
+                                            : "Custom Date"}
+                                        </button>
+                                        {(member.medicineDuration === "Custom Date" ||
+                                          /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")) && (
+                                          <input
+                                            type="date"
+                                            value={
+                                              /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")
+                                                ? `${member.medicineDuration!.slice(6, 10)}-${member.medicineDuration!.slice(3, 5)}-${member.medicineDuration!.slice(0, 2)}`
+                                                : ""
+                                            }
+                                            onChange={(e) => {
+                                              const v = e.target.value;
+                                              if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+                                                handleUpdateMemberField(
+                                                  member.appointmentId,
+                                                  "medicineDuration",
+                                                  `${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}`
+                                                );
+                                              }
+                                            }}
+                                            className="rounded border border-sky-300 bg-white px-2 py-0.5 text-[10.5px] font-bold text-slate-800"
+                                          />
+                                        )}
                                       </div>
                                     )}
                                   </div>
@@ -3798,10 +3870,14 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                           {paymentType === "consult_and_med" && includeConsultFee && (
                             <div className="mt-4 pt-3 border-t border-sky-200/80">
                               <div className="flex items-center justify-between mb-3">
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 flex-wrap">
                                   <span className="text-xs font-bold text-slate-700">Prescription Duration:</span>
                                   <select
-                                    value={medicineDuration}
+                                    value={
+                                      /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                        ? "Custom Date"
+                                        : medicineDuration
+                                    }
                                     onChange={(e) => setMedicineDuration(e.target.value)}
                                     className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-700"
                                   >
@@ -3811,7 +3887,26 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                         {d}
                                       </option>
                                     ))}
+                                    <option value="Custom Date">Custom Date</option>
                                   </select>
+                                  {(medicineDuration === "Custom Date" ||
+                                    /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")) && (
+                                    <input
+                                      type="date"
+                                      value={
+                                        /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                          ? `${medicineDuration.slice(6, 10)}-${medicineDuration.slice(3, 5)}-${medicineDuration.slice(0, 2)}`
+                                          : ""
+                                      }
+                                      onChange={(e) => {
+                                        const v = e.target.value;
+                                        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+                                          setMedicineDuration(`${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}`);
+                                        }
+                                      }}
+                                      className="rounded-lg border border-sky-300 bg-white px-2 py-1 text-xs font-bold text-slate-800"
+                                    />
+                                  )}
                                 </div>
 
                                 {!showDetailedMedicines ? (
@@ -3942,10 +4037,14 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
 
                             {includeMedicineFee && (
                               <div className="flex items-center gap-3">
-                                <div className="flex items-center gap-1.5">
+                                <div className="flex items-center gap-1.5 flex-wrap">
                                   <span className="text-[11px] font-bold text-slate-500">Duration:</span>
                                   <select
-                                    value={medicineDuration}
+                                    value={
+                                      /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                        ? "Custom Date"
+                                        : medicineDuration
+                                    }
                                     onChange={(e) => setMedicineDuration(e.target.value)}
                                     className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-bold text-slate-700"
                                   >
@@ -3955,7 +4054,26 @@ export const FeeCheckoutAndInvoiceModal: React.FC<FeeCheckoutModalProps> = ({
                                         {d}
                                       </option>
                                     ))}
+                                    <option value="Custom Date">Custom Date</option>
                                   </select>
+                                  {(medicineDuration === "Custom Date" ||
+                                    /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")) && (
+                                    <input
+                                      type="date"
+                                      value={
+                                        /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                          ? `${medicineDuration.slice(6, 10)}-${medicineDuration.slice(3, 5)}-${medicineDuration.slice(0, 2)}`
+                                          : ""
+                                      }
+                                      onChange={(e) => {
+                                        const v = e.target.value;
+                                        if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+                                          setMedicineDuration(`${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}`);
+                                        }
+                                      }}
+                                      className="rounded-lg border border-sky-300 bg-white px-2 py-1 text-xs font-bold text-slate-800"
+                                    />
+                                  )}
                                 </div>
 
                                 <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-300 bg-white shadow-2xs">

@@ -303,16 +303,32 @@ export default function AdminTotalRevenuePage() {
 
     transactions.forEach((t) => {
       const raw = t.doctorName?.trim();
-      if (!raw || raw === "Doctor" || raw === "Unknown") return;
-      const norm = raw
-        .toLowerCase()
-        .replace(/^(dr\.?|doctor)\s+/i, "")
-        .replace(/[^a-z0-9]/g, "");
+      if (!raw || /^dr\.?$/i.test(raw) || raw === "Doctor" || raw === "Unknown") return;
+      const cleanName = raw.replace(/^(dr\.?|doctor)\s*/i, "").trim();
+      const norm = cleanName.toLowerCase().replace(/[^a-z0-9]/g, "");
       if (!norm) return;
+      const normTokens = cleanName
+        .toLowerCase()
+        .split(/\s+/)
+        .filter((tok) => tok.length >= 3);
 
       let matchedKey: string | null = null;
-      for (const k of map.keys()) {
-        if (k === norm || (k.length > 5 && norm.length > 5 && (k.includes(norm) || norm.includes(k)))) {
+      for (const [k, existingVal] of map.entries()) {
+        if (k === norm || (k.length > 4 && norm.length > 4 && (k.includes(norm) || norm.includes(k)))) {
+          matchedKey = k;
+          break;
+        }
+        const existingTokens = existingVal
+          .replace(/^(dr\.?|doctor)\s*/i, "")
+          .toLowerCase()
+          .split(/\s+/)
+          .filter((tok) => tok.length >= 3);
+        const shorterToks = normTokens.length <= existingTokens.length ? normTokens : existingTokens;
+        const longerToks = normTokens.length > existingTokens.length ? normTokens : existingTokens;
+        if (
+          shorterToks.length >= 2 &&
+          shorterToks.every((st) => longerToks.some((lt) => lt === st || lt.includes(st) || st.includes(lt)))
+        ) {
           matchedKey = k;
           break;
         }
@@ -336,19 +352,20 @@ export default function AdminTotalRevenuePage() {
           if (i > 0) costs[shorter.length] = lastVal;
         }
         const sim = (longer.length - costs[shorter.length]) / parseFloat(String(longer.length));
-        if (sim >= 0.8) {
+        if (sim >= 0.75) {
           matchedKey = k;
           break;
         }
       }
 
+      const displayLabel = `Dr. ${cleanName}`;
       if (matchedKey) {
         const existing = map.get(matchedKey)!;
-        if ((raw.startsWith("Dr.") && !existing.startsWith("Dr.")) || raw.length > existing.length) {
-          map.set(matchedKey, raw);
+        if (displayLabel.length > existing.length) {
+          map.set(matchedKey, displayLabel);
         }
       } else {
-        map.set(norm, raw);
+        map.set(norm, displayLabel);
       }
     });
 

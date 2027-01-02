@@ -292,15 +292,25 @@ export function MobileRevenueLedgerView({
     return Array.from(map.values());
   }, [allRegisteredBranches, transactions]);
 
-  // Doctor List
+  // Doctor List (deduplicated across Dr./Doctor prefixes and spacing)
   const doctorList = useMemo(() => {
-    const set = new Set<string>();
-    set.add("Dr. Prashant K Vaidya");
-    registeredDoctors.forEach((d) => set.add(d));
-    transactions.forEach((t) => {
-      if (t.doctorName) set.add(t.doctorName);
-    });
-    return Array.from(set);
+    const map = new Map<string, string>();
+    const addDoc = (rawName?: string) => {
+      const raw = (rawName || "").trim();
+      if (!raw || /^dr\.?$/i.test(raw) || raw === "Doctor" || raw === "Unknown") return;
+      const cleanName = raw.replace(/^(dr\.?|doctor)\s*/i, "").trim();
+      const norm = cleanName.toLowerCase().replace(/[^a-z0-9]/g, "");
+      if (!norm) return;
+      const displayLabel = `Dr. ${cleanName}`;
+      const existing = map.get(norm);
+      if (!existing || displayLabel.length > existing.length) {
+        map.set(norm, displayLabel);
+      }
+    };
+    addDoc("Dr. Prashant K Vaidya");
+    registeredDoctors.forEach(addDoc);
+    transactions.forEach((t) => addDoc(t.doctorName));
+    return Array.from(map.values()).sort();
   }, [registeredDoctors, transactions]);
 
   // Amount Range Check
@@ -359,7 +369,9 @@ export function MobileRevenueLedgerView({
       // 3. Doctor Filter
       const activeDoctorFilter = doctorFilterName || (selectedDoctor !== "all" ? selectedDoctor : null);
       if (activeDoctorFilter && activeDoctorFilter !== "all") {
-        if (!tx.doctorName?.toLowerCase().includes(activeDoctorFilter.toLowerCase())) return false;
+        const normDoc = (tx.doctorName || "").replace(/^(dr\.?|doctor)\s*/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const normFilter = activeDoctorFilter.replace(/^(dr\.?|doctor)\s*/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (!normDoc || (!normDoc.includes(normFilter) && !normFilter.includes(normDoc))) return false;
       }
 
       // 4. Payment Method Filter (Separate Counter UPI from Online UPI)

@@ -913,7 +913,7 @@ export function AppointmentPaymentWebModal({
                         Medicine Duration:
                       </span>
                       <div className="flex flex-wrap gap-1.5">
-                        {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
+                        {["1 Month", "2 Months", "3 Months", "4 Months", "6 Months"].map((dur) => (
                           <button
                             key={dur}
                             type="button"
@@ -926,7 +926,51 @@ export function AppointmentPaymentWebModal({
                             {dur}
                           </button>
                         ))}
+                        {(() => {
+                          const isCustomDate =
+                            medicineDuration === "Custom Date" ||
+                            /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "");
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setMedicineDuration((prev) =>
+                                  prev === "Custom Date" || /^\d{2}-\d{2}-\d{4}$/.test(prev || "")
+                                    ? ""
+                                    : "Custom Date"
+                                )
+                              }
+                              className={`px-2.5 py-1 rounded-md text-[10px] font-bold border transition-all cursor-pointer ${isCustomDate
+                                ? "bg-sky-50 border-sky-500 text-sky-700 shadow-2xs ring-1 ring-sky-500"
+                                : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                                }`}
+                            >
+                              { /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                ? `Custom: ${medicineDuration}`
+                                : "Custom Date" }
+                            </button>
+                          );
+                        })()}
                       </div>
+                      {(medicineDuration === "Custom Date" || /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")) && (
+                        <div className="mt-2 flex items-center gap-2">
+                          <input
+                            type="date"
+                            value={
+                              /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                ? `${medicineDuration.slice(6, 10)}-${medicineDuration.slice(3, 5)}-${medicineDuration.slice(0, 2)}`
+                                : ""
+                            }
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+                                setMedicineDuration(`${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}`);
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-md border border-sky-300 bg-white text-[11px] font-bold text-slate-800"
+                          />
+                        </div>
+                      )}
                     </div>
 
                     {/* Itemized Medicines Header */}

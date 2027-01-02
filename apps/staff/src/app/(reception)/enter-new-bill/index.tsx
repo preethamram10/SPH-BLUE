@@ -17,6 +17,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Sharing from "expo-sharing";
 import { File, Paths } from "expo-file-system";
 import { API_BASE_URL } from "../../../config/api";
+import { CustomDateCalendarModal } from "../../../components/payment/CustomDateCalendarModal";
 import {
   apiFetch,
   getActiveBranch,
@@ -62,7 +63,7 @@ interface ManualBillRecord {
   createdAt: string;
 }
 
-const DURATION_OPTIONS = ["1 Month", "2 Months", "3 Months", "6 Months"];
+const DURATION_OPTIONS = ["1 Month", "2 Months", "3 Months", "4 Months", "6 Months"];
 const PAYMENT_MODES = ["Cash", "Counter UPI", "UPI / QR Code", "Card", "Split", "Free", "Acute"];
 const MEDICINE_TYPE_OPTIONS = [
   "Pills",
@@ -131,6 +132,7 @@ export default function EnterNewBillScreen() {
   const [showMedicineDetails, setShowMedicineDetails] = useState(false);
   const [discount, setDiscount] = useState("");
   const [medicineDuration, setMedicineDuration] = useState("");
+  const [showMedDateCal, setShowMedDateCal] = useState(false);
   const [medicinesList, setMedicinesList] = useState<MedicineRow[]>([]);
   const [paymentMethod, setPaymentMethod] = useState("Cash");
 
@@ -618,7 +620,31 @@ export default function EnterNewBillScreen() {
                           </TouchableOpacity>
                         );
                       })}
+                      <TouchableOpacity
+                        style={[
+                          styles.chip,
+                          /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "") && styles.chipActive,
+                        ]}
+                        onPress={() => setShowMedDateCal(true)}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "") && styles.chipTextActive,
+                          ]}
+                        >
+                          {/^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                            ? `Custom: ${medicineDuration}`
+                            : "Custom Date"}
+                        </Text>
+                      </TouchableOpacity>
                     </View>
+                    <CustomDateCalendarModal
+                      visible={showMedDateCal}
+                      initialDate={medicineDuration}
+                      onClose={() => setShowMedDateCal(false)}
+                      onSelectDate={(dmy) => setMedicineDuration(dmy)}
+                    />
 
                     <View style={styles.medDetailsToggleRow}>
                       <Text style={styles.medStandardText}>

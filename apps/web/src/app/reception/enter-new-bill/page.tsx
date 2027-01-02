@@ -59,7 +59,7 @@ interface ManualBillRecord {
   createdAt: string;
 }
 
-const DURATION_OPTIONS = ["1 Month", "2 Months", "3 Months", "6 Months"];
+const DURATION_OPTIONS = ["1 Month", "2 Months", "3 Months", "4 Months", "6 Months"];
 const PAYMENT_MODES = ["Cash", "Counter UPI", "UPI / QR Code", "Card", "Split", "Free", "Acute"];
 const MEDICINE_TYPE_OPTIONS = [
   "Pills",
@@ -820,7 +820,47 @@ export default function ReceptionEnterNewBillPage() {
                             {dur}
                           </button>
                         ))}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMedicineDuration((prev) =>
+                              prev === "Custom Date" || /^\d{2}-\d{2}-\d{4}$/.test(prev || "")
+                                ? ""
+                                : "Custom Date"
+                            )
+                          }
+                          className={`px-3 py-1 rounded-lg text-xs font-bold border cursor-pointer ${
+                            medicineDuration === "Custom Date" ||
+                            /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                              ? "bg-[#0284c7] text-white border-[#0284c7]"
+                              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          {/^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                            ? `Custom: ${medicineDuration}`
+                            : "Custom Date"}
+                        </button>
                       </div>
+                      {(medicineDuration === "Custom Date" ||
+                        /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")) && (
+                        <div className="mt-1.5">
+                          <input
+                            type="date"
+                            value={
+                              /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                ? `${medicineDuration.slice(6, 10)}-${medicineDuration.slice(3, 5)}-${medicineDuration.slice(0, 2)}`
+                                : ""
+                            }
+                            onChange={(e) => {
+                              const v = e.target.value;
+                              if (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) {
+                                setMedicineDuration(`${v.slice(8, 10)}-${v.slice(5, 7)}-${v.slice(0, 4)}`);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-lg border border-sky-300 bg-white text-xs font-bold text-slate-800"
+                          />
+                        </div>
+                      )}
 
                       <div className="flex items-center justify-between pt-1">
                         <span className="text-[11px] text-slate-500 font-medium">

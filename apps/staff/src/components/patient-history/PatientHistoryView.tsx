@@ -912,6 +912,15 @@ export const PatientHistoryView: React.FC<PatientHistoryViewProps> = ({ role, bo
                             </View>
                           )}
 
+                          {item.medicineDuration && String(item.medicineDuration).trim() !== "" && (
+                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#ecfdf5", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 6, marginTop: 6, borderWidth: 1, borderColor: "#a7f3d0" }}>
+                              <Ionicons name="calendar-outline" size={13} color="#059669" />
+                              <Text style={{ fontSize: 11, fontWeight: "700", color: "#047857", flex: 1 }}>
+                                Prescribed Medicine Date: {formatDDMMYYYY(item.medicineDuration)}
+                              </Text>
+                            </View>
+                          )}
+
                           {(() => {
                             const namedMedicines = Array.isArray(item.medicinesList)
                               ? item.medicinesList

@@ -1028,6 +1028,16 @@ export default function PatientHistoryWebView({ role, sidebar }: PatientHistoryW
                         </div>
                       )}
 
+                      {/* Prescribed Medicine Duration / Date */}
+                      {item.medicineDuration && String(item.medicineDuration).trim() !== "" && (
+                        <div className="flex items-center gap-2 text-xs font-bold text-emerald-700 bg-emerald-50/70 p-2 rounded-lg border border-emerald-100">
+                          <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>
+                            Prescribed Medicine Date: {formatDDMMYYYY(item.medicineDuration)}
+                          </span>
+                        </div>
+                      )}
+
                       {/* Rx Text & Added Medicines */}
                       {(() => {
                         const namedMedicines = Array.isArray(item.medicinesList)

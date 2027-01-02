@@ -26,6 +26,7 @@ import { apiFetch } from "../../services/auth";
 import { getBranchPhone } from "../../app/(reception)/medical-requests/pdf/generateMedicineRequestPDF";
 import { PrescriptionViewerModal } from "../patient-file/PrescriptionViewerModal";
 import { resolvePrescriptionImageUrl } from "../patient-file/PatientFileView";
+import { CustomDateCalendarModal } from "./CustomDateCalendarModal";
 
 const mobilePaymentDraftCache = new Map<string, any>();
 
@@ -163,6 +164,9 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
   // Medicine Details
   const [medicineDuration, setMedicineDuration] = useState<string>("");
+  const [customMedDateTarget, setCustomMedDateTarget] = useState<
+    { type: "single" } | { type: "member"; appointmentId: string } | null
+  >(null);
   const [medicines, setMedicines] = useState<MedicineItem[]>([
     {
       id: "med-1",
@@ -3351,7 +3355,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                   {member.paymentType === "consult_and_med" && member.includeConsultFee && (
                                     <View style={{ marginTop: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: "#e2e8f0", gap: 8 }}>
                                       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: "row" }}>
-                                        {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
+                                        {["1 Month", "2 Months", "3 Months", "4 Months", "6 Months"].map((dur) => (
                                           <TouchableOpacity
                                             key={dur}
                                             style={[
@@ -3371,6 +3375,25 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                             </Text>
                                           </TouchableOpacity>
                                         ))}
+                                        <TouchableOpacity
+                                          style={[
+                                            styles.multiPayDurationChip,
+                                            /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "") && styles.multiPayDurationChipActive,
+                                          ]}
+                                          onPress={() => setCustomMedDateTarget({ type: "member", appointmentId: member.appointmentId })}
+                                          activeOpacity={0.7}
+                                        >
+                                          <Text
+                                            style={[
+                                              styles.multiPayDurationText,
+                                              /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "") && styles.multiPayDurationTextActive,
+                                            ]}
+                                          >
+                                            {/^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")
+                                              ? `Custom: ${member.medicineDuration}`
+                                              : "Custom Date"}
+                                          </Text>
+                                        </TouchableOpacity>
                                       </ScrollView>
 
                                       {!member.showDetailedMedicines ? (
@@ -3476,7 +3499,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                       <View style={{ marginTop: 8, gap: 8 }}>
                                         {/* Duration Pills */}
                                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexDirection: "row" }}>
-                                          {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
+                                          {["1 Month", "2 Months", "3 Months", "4 Months", "6 Months"].map((dur) => (
                                             <TouchableOpacity
                                               key={dur}
                                               style={[
@@ -3496,6 +3519,25 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                               </Text>
                                             </TouchableOpacity>
                                           ))}
+                                          <TouchableOpacity
+                                            style={[
+                                              styles.multiPayDurationChip,
+                                              /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "") && styles.multiPayDurationChipActive,
+                                            ]}
+                                            onPress={() => setCustomMedDateTarget({ type: "member", appointmentId: member.appointmentId })}
+                                            activeOpacity={0.7}
+                                          >
+                                            <Text
+                                              style={[
+                                                styles.multiPayDurationText,
+                                                /^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "") && styles.multiPayDurationTextActive,
+                                              ]}
+                                            >
+                                              {/^\d{2}-\d{2}-\d{4}$/.test(member.medicineDuration || "")
+                                                ? `Custom: ${member.medicineDuration}`
+                                                : "Custom Date"}
+                                            </Text>
+                                          </TouchableOpacity>
                                         </ScrollView>
 
                                         {/* Medicine Items List */}
@@ -4003,7 +4045,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
 
                                   {/* Duration selector chips */}
                                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
-                                    {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
+                                    {["1 Month", "2 Months", "3 Months", "4 Months", "6 Months"].map((dur) => (
                                       <TouchableOpacity
                                         key={dur}
                                         style={[styles.durationChip, medicineDuration === dur && styles.durationChipActive]}
@@ -4015,6 +4057,25 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                         </Text>
                                       </TouchableOpacity>
                                     ))}
+                                    <TouchableOpacity
+                                      style={[
+                                        styles.durationChip,
+                                        /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "") && styles.durationChipActive,
+                                      ]}
+                                      onPress={() => setCustomMedDateTarget({ type: "single" })}
+                                      activeOpacity={0.7}
+                                    >
+                                      <Text
+                                        style={[
+                                          styles.durationChipText,
+                                          /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "") && styles.durationChipTextActive,
+                                        ]}
+                                      >
+                                        {/^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                          ? `Custom: ${medicineDuration}`
+                                          : "Custom Date"}
+                                      </Text>
+                                    </TouchableOpacity>
                                   </ScrollView>
 
                                   {showDetailedMedicines ? (
@@ -4197,7 +4258,7 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                       Prescription Duration
                                     </Text>
                                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
-                                      {["1 Month", "2 Months", "3 Months", "6 Months"].map((dur) => (
+                                      {["1 Month", "2 Months", "3 Months", "4 Months", "6 Months"].map((dur) => (
                                         <TouchableOpacity
                                           key={dur}
                                           style={[styles.durationChip, medicineDuration === dur && styles.durationChipActive]}
@@ -4209,7 +4270,42 @@ export const AppointmentPaymentModal: React.FC<AppointmentPaymentModalProps> = (
                                           </Text>
                                         </TouchableOpacity>
                                       ))}
+                                      <TouchableOpacity
+                                        style={[
+                                          styles.durationChip,
+                                          /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "") && styles.durationChipActive,
+                                        ]}
+                                        onPress={() => setCustomMedDateTarget({ type: "single" })}
+                                        activeOpacity={0.7}
+                                      >
+                                        <Text
+                                          style={[
+                                            styles.durationChipText,
+                                            /^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "") && styles.durationChipTextActive,
+                                          ]}
+                                        >
+                                          {/^\d{2}-\d{2}-\d{4}$/.test(medicineDuration || "")
+                                            ? `Custom: ${medicineDuration}`
+                                            : "Custom Date"}
+                                        </Text>
+                                      </TouchableOpacity>
                                     </ScrollView>
+                                    <CustomDateCalendarModal
+                                      visible={Boolean(customMedDateTarget)}
+                                      initialDate={
+                                        customMedDateTarget?.type === "member"
+                                          ? multiPayMembers.find((m) => m.appointmentId === customMedDateTarget.appointmentId)?.medicineDuration
+                                          : medicineDuration
+                                      }
+                                      onClose={() => setCustomMedDateTarget(null)}
+                                      onSelectDate={(dmy) => {
+                                        if (customMedDateTarget?.type === "member") {
+                                          handleUpdateMemberField(customMedDateTarget.appointmentId, "medicineDuration", dmy);
+                                        } else {
+                                          setMedicineDuration(dmy);
+                                        }
+                                      }}
+                                    />
                                   </View>
                                   {showDetailedMedicines ? (
                                     <>

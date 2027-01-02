@@ -2,7 +2,7 @@
   "expo": {
     "name": "Spiritual Homeo Staff",
     "slug": "spiritualhomeo-staff",
-    "version": "1.0.16",
+    "version": "1.0.17",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "spiritualhomeo-staff",
@@ -14,7 +14,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.spiritualhomeo.staff",
-      "buildNumber": "28",
+      "buildNumber": "29",
       "icon": "./assets/images/icon.png",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -24,7 +24,7 @@
       }
     },
     "android": {
-      "versionCode": 28,
+      "versionCode": 29,
       "package": "com.spiritualhomeo.staff",
       "googleServicesFile": "./google-services.json",
       "usesCleartextTraffic": true,
